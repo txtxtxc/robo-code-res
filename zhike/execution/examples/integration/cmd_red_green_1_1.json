@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.1",
+  "command_id": "cmd_fixture_red_green",
+  "session_id": "s_fixture",
+  "order_version": 3,
+  "created_at_ms": 2000,
+  "action": "execute_batch",
+  "plan_id": "plan_fixture_red_green",
+  "targets": [],
+  "arm": "both",
+  "grasp_profile": null,
+  "expected_scene_id": "scene_fixture_001",
+  "confirmation_id": "confirm_fixture_001",
+  "tasks": [
+    {
+      "task_id": "task_red",
+      "request_id": "req_red",
+      "action": "transfer_one",
+      "target_id": "cup_red_01",
+      "partner_target_id": null,
+      "source_id": "S1",
+      "drop_id": "D_LEFT",
+      "arm": "left",
+      "depends_on": [],
+      "resources": ["arm:left", "source:S1", "drop:D_LEFT"],
+      "skill_profile": "transfer_one.isolated.mock",
+      "expected_scene_id": "scene_fixture_001"
+    },
+    {
+      "task_id": "task_green",
+      "request_id": "req_green",
+      "action": "transfer_one",
+      "target_id": "cup_green_01",
+      "partner_target_id": null,
+      "source_id": "S2",
+      "drop_id": "D_RIGHT",
+      "arm": "right",
+      "depends_on": [],
+      "resources": ["arm:right", "source:S2", "drop:D_RIGHT"],
+      "skill_profile": "transfer_one.isolated.mock",
+      "expected_scene_id": "scene_fixture_001"
+    }
+  ]
+}

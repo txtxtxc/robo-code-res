@@ -1,0 +1,135 @@
+{
+  "profile_id": "cap_bottle.mock",
+  "skill": "cap_bottle",
+  "protocol_version": "1.1",
+  "validated": false,
+  "simulated": true,
+  "mode": "mock",
+  "applies_to": {"actions": ["cap_bottle"]},
+  "default_arm": "left",
+  "requires": {"routes": false, "calibration": false, "capability_flags": ["supports_cap_bottle"]},
+  "resources_template": ["arm:{arm}", "fixture:F_CAP", "object:{target_id}"],
+  "notes": [
+    "夹具固定瓶身 + 单臂转盖方案；夹具固定不算双臂协同，答辩须如实说明",
+    "模拟 profile：只覆盖阶段与判据，不代表真机可拧紧；力/电流/角度阈值必须现场实验确定",
+    "腕部角度有限，需要分段转动和重新夹持；电流上升可能是卡住或歪拧，不等于拧紧成功",
+    "只完成放盖时必须报告“放盖”，不能写“拧盖完成”"
+  ],
+  "stages": [
+    {
+      "name": "pre_align",
+      "kind": "joint",
+      "arms": ["{arm}"],
+      "named": {
+        "{arm}_shoulder_pitch": -0.28,
+        "{arm}_elbow_pitch": 0.58,
+        "{arm}_wrist_pitch": 0.10
+      },
+      "speed_scale": 0.15,
+      "timeout_s": 20.0,
+      "sim_duration_ms": 800,
+      "resources": ["arm:{arm}", "fixture:F_CAP"]
+    },
+    {
+      "name": "approach_cap",
+      "kind": "joint",
+      "arms": ["{arm}"],
+      "named": {
+        "{arm}_shoulder_pitch": -0.22,
+        "{arm}_elbow_pitch": 0.70,
+        "{arm}_wrist_yaw": 0.0
+      },
+      "speed_scale": 0.1,
+      "timeout_s": 20.0,
+      "sim_duration_ms": 700,
+      "resources": ["arm:{arm}", "fixture:F_CAP"]
+    },
+    {
+      "name": "grip_cap",
+      "kind": "gripper_close",
+      "arms": ["{arm}"],
+      "min_opening_m": 0.003,
+      "expect": {"phase": ["contact"], "held": true},
+      "timeout_s": 15.0,
+      "sim_duration_ms": 1200,
+      "resources": ["arm:{arm}", "fixture:F_CAP"]
+    },
+    {
+      "name": "align_thread",
+      "kind": "joint",
+      "arms": ["{arm}"],
+      "named": {"{arm}_wrist_yaw": 0.05, "{arm}_wrist_roll": 0.0},
+      "speed_scale": 0.05,
+      "timeout_s": 20.0,
+      "sim_duration_ms": 500,
+      "resources": ["arm:{arm}", "fixture:F_CAP"]
+    },
+    {
+      "name": "rotate_segment_1",
+      "kind": "joint",
+      "arms": ["{arm}"],
+      "named": {"{arm}_wrist_yaw": 0.95},
+      "speed_scale": 0.05,
+      "timeout_s": 25.0,
+      "sim_duration_ms": 900,
+      "resources": ["arm:{arm}", "fixture:F_CAP"]
+    },
+    {
+      "name": "regrasp",
+      "kind": "gripper_open",
+      "arms": ["{arm}"],
+      "expect": {"phase": ["done"], "held": false},
+      "timeout_s": 15.0,
+      "sim_duration_ms": 1000,
+      "resources": ["arm:{arm}", "fixture:F_CAP"]
+    },
+    {
+      "name": "regrip_cap",
+      "kind": "gripper_close",
+      "arms": ["{arm}"],
+      "min_opening_m": 0.003,
+      "expect": {"phase": ["contact"], "held": true},
+      "timeout_s": 15.0,
+      "sim_duration_ms": 1200,
+      "resources": ["arm:{arm}", "fixture:F_CAP"]
+    },
+    {
+      "name": "rotate_segment_2",
+      "kind": "joint",
+      "arms": ["{arm}"],
+      "named": {"{arm}_wrist_yaw": 1.70},
+      "speed_scale": 0.05,
+      "timeout_s": 25.0,
+      "sim_duration_ms": 900,
+      "resources": ["arm:{arm}", "fixture:F_CAP"]
+    },
+    {
+      "name": "settle",
+      "kind": "sleep",
+      "arms": ["{arm}"],
+      "wait_ms": 200,
+      "timeout_s": 5.0,
+      "sim_duration_ms": 200,
+      "resources": ["arm:{arm}", "fixture:F_CAP"]
+    },
+    {
+      "name": "release_cap",
+      "kind": "gripper_open",
+      "arms": ["{arm}"],
+      "expect": {"phase": ["done"], "held": false},
+      "timeout_s": 15.0,
+      "sim_duration_ms": 1500,
+      "resources": ["arm:{arm}", "fixture:F_CAP"]
+    },
+    {
+      "name": "retract",
+      "kind": "joint",
+      "arms": ["{arm}"],
+      "named": {"{arm}_shoulder_pitch": -0.30, "{arm}_elbow_pitch": 0.55},
+      "speed_scale": 0.2,
+      "timeout_s": 20.0,
+      "sim_duration_ms": 600,
+      "resources": ["arm:{arm}"]
+    }
+  ]
+}

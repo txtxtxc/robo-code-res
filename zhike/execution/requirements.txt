@@ -1,0 +1,13 @@
+# 执行版块依赖（la）
+#
+# 基础模式（mock / 单元测试 / demo）只使用 Python 标准库，Python >= 3.10。
+# 实测环境：Python 3.12.16（Windows），无第三方包。
+#
+# 真机模式（mode=mcp / organizer）需要的运行时依赖由版块四统一管理：
+#   - zhike/infrastructure/mcp_gateway.py（txc 提供，不在本目录复制）
+#   - mcp SDK：版本必须匹配机器人侧 PC 实际安装的版本
+#       指南分别介绍 mcp 1.x（streamablehttp_client）与 2.x（streamable_http_client + httpx2），
+#       不要把一个版本的导入语句当成所有机器都适用。
+#   - httpx（或 mcp 2.x 所需的 httpx2），由网关负责
+#
+# 本版块不直接 import 上述包，只通过注入的 gateway 对象调用 list_tools/call_tool/close。
