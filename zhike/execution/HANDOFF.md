@@ -48,6 +48,7 @@ zhike/execution/PROBE_CHECKLIST.md
 zhike/execution/RUNBOOK.md
 zhike/execution/ASSEMBLY_SHEET.md
 zhike/execution/EMERGENCY_CARD.md
+zhike/execution/DEMO_SCRIPT.md
 zhike/execution/TXC_HANDOFF.md
 zhike/execution/ISSUES.md
 zhike/execution/examples/integration/README.md

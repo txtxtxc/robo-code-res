@@ -82,6 +82,7 @@ zhike/execution/
   RUNBOOK.md           # 现场运行手册：arm 前检查 → 单臂 → 双臂 → 拧盖 → 证据清单
   ASSEMBLY_SHEET.md    # 装配记录表：16 维关节、夹爪实测、头部相机、上电检查、阶段验收
   EMERGENCY_CARD.md    # 口袋应急卡：症状→断电/排查/话术，A5 打印
+  DEMO_SCRIPT.md       # 8 分钟路演脚本骨架（时间轴、演示细节、降级话术、答辩五问）
   experiments/         # 抓取对比实验计划/记录卡/示例报告（records/ 已忽略，不入库）
   examples/integration/ # 联调 fixture：红绿杯命令（1.0/1.1）、拧盖命令、Scene 1.1
   examples/            # 示例配置与模拟技能 profile
