@@ -29,7 +29,7 @@
 | 运行数据 | `runtime/execution/`（账本、demo 产物），不进版本库 |
 
 ```bash
-# 全部单元测试（187 个，约 13 s）
+# 全部单元测试（201 个，约 13 s）
 python -m unittest discover -s tests/execution -t tests/execution -v
 
 # mock 自检演示：双臂并行 / 资源冲突 / 拧盖 / 1.0 兼容 / 停止 / 产物检查
@@ -246,6 +246,9 @@ progress_stalled_s / alerts / advisory_only`。
 15. 联调 fixture（`examples/integration/`，4 个文件）由 11 个测试压测：红杯+绿杯 1.1 批处理、
     拧盖命令、1.0 `dual_transfer` 都能在 mock 下跑到终态；1.1 命令在 1.0 适配器上必须被拒。
     这轮 fixture 反向压测又发现两个真 bug（见 `AUDIT.md` 第 7、8 条）。
+16. 鲁棒性：6 个 fuzz 测试对命令/产物/坐标/账本/profile/健康快照随机注入垃圾，只允许结构化
+    拒绝；8 个盲区测试覆盖 organizer 委托、`pose_global` 两条路径、`gripper_set`、账本状态
+    与 demo CLI。fuzz 抓到第 9 个缺陷（账本坏行 `TypeError` → `JournalError`）。
 
 未验证（真机相关，不能声称已实现）：
 

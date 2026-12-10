@@ -3,7 +3,7 @@
 范围：`zhike/execution/` 全部模块与 `tests/execution/`。方法：全量测试、`compileall`、
 未用导入 AST 扫描、重点路径人工复查（提交/校验、阶段轮询、夹爪参数、停止、CLI），
 以及用联调 fixture 反向压测命令展开（第二轮又发现 2 个）。
-结论：**发现 8 个问题，全部已修复并加回归测试**；另有 5 项已知限制（未修，记录如下）。
+结论：**发现 9 个问题，全部已修复并加回归测试**；另有 5 项已知限制（未修，记录如下）。
 
 ## 已修复
 
@@ -17,6 +17,7 @@
 | 6 | selfcheck 允许被指向真机配置 | CLI 抛 `ConfigError` traceback；可能被误读为"巡检已通过" | 只接受 `mode=mock`，CLI 捕获后返回码 2 并打印原因；另加"stop 只对在途命令记账"避免集合增长 |
 | 7 | 1.0 `dual_transfer` 展开出的任务动作仍是 `dual_transfer` | 白名单 profile 只声明 `transfer_one`，导致 1.0 双臂命令被 `PRECONDITION_UNMET` 拒绝 | 展开成两个 `transfer_one` 任务（`dual_transfer` 只是旧命令外壳） |
 | 8 | 1.0 能力清单裁剪后没有 `max_parallel_tasks`，批处理按 1 判定 | 1.0 `dual_transfer` 被误判"超过并行上限" | 新增 `_max_parallel()`：1.0 回退配置值；`dual_transfer` + `supports_dual_transfer` 至少允许 2 |
+| 9 | 账本坏行里 `command_id` 是列表/对象时，`Journal._fold` 抛 `TypeError` | 一个字段类型错误让整个模块初始化崩溃，而不是结构化 `JournalError` | `_fold` 先校验事件是对象、`command_id` 是非空字符串，否则抛 `JournalError` |
 
 顺带清理了 6 个模块里的未使用导入（`adapter/artifact_parser/coordinates/demo/executor/drivers`），
 `compileall` 与 AST 扫描均无残留（`__init__` 的再导出和 `from __future__ import annotations` 属预期）。
@@ -35,6 +36,11 @@
 第二轮由 `tests/execution/test_fixtures.py`（11 个）反向压测：1.0 `dual_transfer` 必须展开成
 两个 `transfer_one` 并成功跑到终态；1.1 命令在 1.0 适配器上必须被版本校验拒绝；Scene fixture
 的坐标系/三维目标/指向候选不得与代码脱节。
+
+第三轮：`tests/execution/test_robustness.py`（6 个 fuzz）对命令、产物、坐标、账本、profile、
+健康快照随机注入垃圾；`tests/execution/test_gaps.py`（8 个）覆盖 organizer 委托、`pose_global`
+（规划可用/不可用两条路）、`gripper_set`、账本状态转移与 demo CLI。fuzz 抓到第 9 个缺陷，
+其余路径均按预期拒绝/降级，没有异常外泄。
 
 ## 已知限制（未修，但不影响当前阶段）
 

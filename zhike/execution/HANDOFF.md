@@ -91,6 +91,8 @@ tests/execution/test_probe.py
 tests/execution/test_selfcheck.py
 tests/execution/test_audit_fixes.py
 tests/execution/test_fixtures.py
+tests/execution/test_robustness.py
+tests/execution/test_gaps.py
 ```
 
 未修改：`zhike/__init__.py`、`zhike/protocol.py`、`config/`、根依赖、其他模块目录（均属 txc 或他人）。
@@ -121,9 +123,9 @@ python -m zhike.execution.demo --mode mock --scenario artifact
 
 实测结果（本机 Python 3.12.16，2026-12-10）：
 
-- 单元测试：`Ran 187 tests ... OK`，约 13 s；覆盖幂等、批处理、部分失败、未知/重启、停止、组装、
+- 单元测试：`Ran 201 tests ... OK`，约 13 s；覆盖幂等、批处理、部分失败、未知/重启、停止、组装、
   产物、版本、技能、配置、MCP 路径、健康快照、抓取策略对比、坐标契约、只读探测、一键巡检、
-  自查修复与联调 fixture。
+  自查修复、联调 fixture、fuzz 鲁棒性与盲区路径。
 - demo `dual`：2 任务受理 → 5 次联合关节目标（同一 named 含左右臂）→ 两任务 completed，
   `12.2 s` 虚拟时间（每阶段 0.4–1.5 s 模拟时长）。
 - demo `shared`：`RESOURCE_CONFLICT`（`drop:D_CENTER`/`source:S3`/`zone:shared`），未发任何运动。
