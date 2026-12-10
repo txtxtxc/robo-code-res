@@ -1,0 +1,41 @@
+{"id": "u01", "text": "两瓶水", "expect": {"changes": [{"operation": "set_quantity", "kind": "item", "item_id": "water", "rank": null, "quantity": 2}]}}
+{"id": "u02", "text": "我要两瓶水", "expect": {"changes": [{"operation": "set_quantity", "kind": "item", "item_id": "water", "rank": null, "quantity": 2}]}}
+{"id": "u03", "text": "纸一份", "expect": {"changes": [{"operation": "set_quantity", "kind": "item", "item_id": "paper", "rank": null, "quantity": 1}]}}
+{"id": "u04", "text": "一份资料", "expect": {"changes": [{"operation": "set_quantity", "kind": "item", "item_id": "paper", "rank": null, "quantity": 1}]}}
+{"id": "u05", "text": "纪念品两个", "expect": {"changes": [{"operation": "set_quantity", "kind": "item", "item_id": "souvenir", "rank": null, "quantity": 2}]}}
+{"id": "u06", "text": "水 2 瓶", "expect": {"changes": [{"operation": "set_quantity", "kind": "item", "item_id": "water", "rank": null, "quantity": 2}]}}
+{"id": "u07", "text": "两瓶水，一份资料", "expect": {"changes": [{"operation": "set_quantity", "kind": "item", "item_id": "water", "rank": null, "quantity": 2}, {"operation": "set_quantity", "kind": "item", "item_id": "paper", "rank": null, "quantity": 1}]}}
+{"id": "u08", "text": "纸一份，水两瓶，纪念品不要", "expect": {"changes": [{"operation": "set_quantity", "kind": "item", "item_id": "paper", "rank": null, "quantity": 1}, {"operation": "set_quantity", "kind": "item", "item_id": "water", "rank": null, "quantity": 2}, {"operation": "remove_item", "kind": "item", "item_id": "souvenir", "rank": null, "quantity": null}]}}
+{"id": "u09", "text": "一份资料和一瓶水", "expect": {"changes": [{"operation": "set_quantity", "kind": "item", "item_id": "paper", "rank": null, "quantity": 1}, {"operation": "set_quantity", "kind": "item", "item_id": "water", "rank": null, "quantity": 1}]}}
+{"id": "u10", "text": "再加两瓶", "expect": {"changes": [{"operation": "add_quantity", "kind": "item", "item_id": "water", "rank": null, "quantity": 2}]}}
+{"id": "u11", "text": "矿泉水再来三瓶", "expect": {"changes": [{"operation": "add_quantity", "kind": "item", "item_id": "water", "rank": null, "quantity": 3}]}}
+{"id": "u12", "text": "改成一瓶水", "expect": {"changes": [{"operation": "set_quantity", "kind": "item", "item_id": "water", "rank": null, "quantity": 1}]}}
+{"id": "u13", "text": "先把水改成三瓶", "expect": {"changes": [{"operation": "set_quantity", "kind": "item", "item_id": "water", "rank": null, "quantity": 3}]}}
+{"id": "u14", "text": "改成一瓶", "last_item_id": "water", "expect": {"changes": [{"operation": "set_quantity", "kind": "item", "item_id": "water", "rank": null, "quantity": 1}]}}
+{"id": "u15", "text": "改成两份", "expect": {"changes": [{"operation": "set_quantity", "kind": "item", "item_id": "paper", "rank": null, "quantity": 2}]}}
+{"id": "u16", "text": "水不要了", "expect": {"changes": [{"operation": "remove_item", "kind": "item", "item_id": "water", "rank": null, "quantity": null}]}}
+{"id": "u17", "text": "纪念品不要", "expect": {"changes": [{"operation": "remove_item", "kind": "item", "item_id": "souvenir", "rank": null, "quantity": null}]}}
+{"id": "u18", "text": "水就别要了", "expect": {"changes": [{"operation": "remove_item", "kind": "item", "item_id": "water", "rank": null, "quantity": null}]}}
+{"id": "u19", "text": "水不要两瓶，要一瓶", "expect": {"changes": [{"operation": "set_quantity", "kind": "item", "item_id": "water", "rank": null, "quantity": 1}]}}
+{"id": "u20", "text": "不要两瓶，要一瓶", "last_item_id": "water", "expect": {"changes": [{"operation": "set_quantity", "kind": "item", "item_id": "water", "rank": null, "quantity": 1}]}}
+{"id": "u21", "text": "这个来两份", "expect": {"changes": [{"operation": "set_quantity", "kind": "pointing", "item_id": null, "rank": null, "quantity": 2}]}}
+{"id": "u22", "text": "那个一份", "expect": {"changes": [{"operation": "set_quantity", "kind": "pointing", "item_id": null, "rank": null, "quantity": 1}]}}
+{"id": "u23", "text": "这个不要了", "expect": {"changes": [{"operation": "remove_item", "kind": "pointing", "item_id": null, "rank": null, "quantity": null}]}}
+{"id": "u24", "text": "从我左边第二个", "expect": {"changes": [{"operation": "set_quantity", "kind": "rank", "item_id": null, "rank": 2, "quantity": 1}]}}
+{"id": "u25", "text": "从右边第二个", "expect": {"changes": [], "needs_clarification": true}}
+{"id": "u26", "text": "你的左边那个", "expect": {"changes": [], "needs_clarification": true}}
+{"id": "u27", "text": "面包来两个", "expect": {"changes": [], "needs_clarification": true}}
+{"id": "u28", "text": "十瓶水", "expect": {"changes": [], "needs_clarification": true}}
+{"id": "u29", "text": "零瓶水", "expect": {"changes": [], "needs_clarification": true}}
+{"id": "u30", "text": "取消本次领取", "expect": {"changes": [], "cancel_order": true}}
+{"id": "u31", "text": "停一下", "expect": {"changes": [], "cancel_order": false, "clarification_text_required": true}}
+{"id": "u32", "text": "活动几点开始", "expect": {"changes": [], "question": true}}
+{"id": "u33", "text": "水两瓶，活动几点开始", "expect": {"changes": [{"operation": "set_quantity", "kind": "item", "item_id": "water", "rank": null, "quantity": 2}], "question": true}}
+{"id": "u34", "text": "OK", "expect": {"changes": [], "confirmation": null, "needs_clarification": true}}
+{"id": "u35", "text": "OK", "pending": {"id": "confirm_1", "purpose": "order", "order_version": 0, "opened_at_ms": 500, "expires_at_ms": 9000}, "now_ms": 1000, "expect": {"changes": [], "confirmation": "accept", "confirmation_id": "confirm_1"}}
+{"id": "u36", "text": "好的，再加一瓶水", "pending": {"id": "confirm_1", "purpose": "order", "order_version": 0, "opened_at_ms": 500, "expires_at_ms": 9000}, "now_ms": 1000, "expect": {"changes": [{"operation": "add_quantity", "kind": "item", "item_id": "water", "rank": null, "quantity": 1}], "confirmation": "accept", "confirmation_id": "confirm_1"}}
+{"id": "u37", "text": "不对", "pending": {"id": "confirm_1", "purpose": "order", "order_version": 0, "opened_at_ms": 500, "expires_at_ms": 9000}, "now_ms": 1000, "expect": {"changes": [], "confirmation": "reject", "confirmation_id": "confirm_1"}}
+{"id": "u38", "text": "对", "pending": {"id": "confirm_1", "purpose": "order", "order_version": 0, "opened_at_ms": 500, "expires_at_ms": 9000}, "now_ms": 10000, "expect": {"changes": [], "confirmation": null, "needs_clarification": true}}
+{"id": "u39", "text": "你好", "expect": {"changes": [], "needs_clarification": true}}
+{"id": "u40", "text": "我要水", "expect": {"changes": [{"operation": "set_quantity", "kind": "item", "item_id": "water", "rank": null, "quantity": 1}]}}
+{"id": "u41", "text": "哈哈哈", "expect": {"changes": [], "needs_clarification": true}}

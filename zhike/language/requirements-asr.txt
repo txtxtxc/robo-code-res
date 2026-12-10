@@ -1,0 +1,7 @@
+# Optional local Chinese ASR; install into the Windows client environment only.
+funasr-onnx==0.4.12
+numpy==1.26.4
+librosa==0.11.0
+numba==0.61.2
+onnxruntime==1.32.0
+scipy==1.17.1

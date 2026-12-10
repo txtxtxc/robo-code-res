@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "session_id": "s_demo",
+  "turn_id": "t_demo_2",
+  "order_version": 0,
+  "ts_ms": 2000,
+  "changes": [
+    {
+      "operation": "set_quantity",
+      "reference": {
+        "kind": "rank",
+        "item_id": null,
+        "rank": 2,
+        "perspective": "visitor",
+        "raw_text": "从我左边第二个来一份"
+      },
+      "quantity": 1
+    }
+  ],
+  "confirmation": null,
+  "confirmation_id": null,
+  "cancel_order": false,
+  "question": null,
+  "needs_clarification": false,
+  "clarification_text": null
+}
