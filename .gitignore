@@ -1,0 +1,24 @@
+# 屏蔽虚拟环境和 Python 缓存
+.venv/
+__pycache__/
+*.pyc
+
+# 屏蔽大文件（文档和图片）
+*.pdf
+*.png
+*.jpg
+*.jpeg
+
+# 本地 Python 依赖目录（mediapipe 等，约 300MB，不能入库）
+.pydeps/
+.pydeps_old/
+.pydeps*/
+
+# MediaPipe 模型文件（7.5MB，按 SETUP.md 自行下载）
+zhike/vision/models/*.task
+
+# 临时/中间产物
+.pdftext/
+.aclreports/
+.piptmp*/
+__pycache__/
