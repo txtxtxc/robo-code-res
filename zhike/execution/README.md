@@ -77,6 +77,7 @@ zhike/execution/
   AUDIT.md             # 自查报告：修复项、回归测试与已知限制
   DEPTH_CONTRACT.md    # 给 ml 的深度与坐标字段契约
   PROBE_CHECKLIST.md   # 真机只读探测清单（手工检查 + 判定规则 + 记录表）
+  RUNBOOK.md           # 现场运行手册：arm 前检查 → 单臂 → 双臂 → 拧盖 → 证据清单
   experiments/         # 抓取对比实验计划与记录（records/ 已忽略，不入库）
   examples/            # 示例配置与模拟技能 profile
 tests/execution/       # 幂等、批处理、部分失败、未知、重启、停止、组装、产物、MCP、健康快照、抓取对比

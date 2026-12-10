@@ -44,6 +44,7 @@ zhike/execution/coordinates.py
 zhike/execution/DEPTH_CONTRACT.md
 zhike/execution/probe.py
 zhike/execution/PROBE_CHECKLIST.md
+zhike/execution/RUNBOOK.md
 zhike/execution/selfcheck.py
 zhike/execution/clock.py
 zhike/execution/errors.py
