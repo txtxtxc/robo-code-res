@@ -28,7 +28,7 @@
 | 运行数据 | `runtime/execution/`（账本、demo 产物），不进版本库 |
 
 ```bash
-# 全部单元测试（160 个，约 15 s）
+# 全部单元测试（167 个，约 18 s）
 python -m unittest discover -s tests/execution -t tests/execution -v
 
 # mock 自检演示：双臂并行 / 资源冲突 / 拧盖 / 1.0 兼容 / 停止 / 产物检查
@@ -39,6 +39,10 @@ python -m zhike.execution.demo --mode mock --scenario legacy
 python -m zhike.execution.demo --mode mock --scenario stop
 python -m zhike.execution.demo --mode mock --scenario artifact
 python -m zhike.execution.demo --mode mock --scenario health
+
+# 一键巡检（离线 mock）：能力 + 只读探测 + health + 样例任务 + 账本
+python -m zhike.execution.selfcheck
+python -m zhike.execution.selfcheck --json report.json --out report.md
 ```
 
 `demo` 只用注入时钟与 mock 驱动，不连接真机、不需要 ROS 2、不发送任何真实运动命令。
@@ -68,6 +72,7 @@ zhike/execution/
   grasp_compare.py     # 抓取策略对比：记录校验 + 统计 + Markdown 报告（不产生运动）
   coordinates.py       # 三维目标与坐标契约：world_root/米/四元数/标定版本、像素→世界变换
   probe.py             # arm 之前的只读探测清单（不调用 arm/move/gripper/stop）
+  selfcheck.py         # 一键巡检：能力 + 探测 + health + 一条样例任务 + 账本
   DEPTH_CONTRACT.md    # 给 ml 的深度与坐标字段契约
   PROBE_CHECKLIST.md   # 真机只读探测清单（手工检查 + 判定规则 + 记录表）
   experiments/         # 抓取对比实验计划与记录（records/ 已忽略，不入库）
@@ -225,6 +230,10 @@ progress_stalled_s / alerts / advisory_only`。
     `camera_optical`/`image_uv` 拒绝；像素→世界必须显式标定对象（23 个测试）。
 12. 只读探测（probe.py）：11 项检查、pass/degraded/block、`probe --mock` 可演示；
     全程不调用 arm/move/gripper/stop（8 个测试含"绝不动作"断言）。
+13. 一键巡检（selfcheck.py）：能力 + 探测 + 样例任务 + health + 账本串成一份 JSON/Markdown 报告，
+    开赛前或改配置后跑一次即可确认离线链没坏（7 个测试）。
+    注意：默认示例配置会如实报告"深度不可用"缺口，因此退出码为 1；想看全绿用
+    `--config` 指向一份 `head_camera=realsense` 的模拟配置。
 
 未验证（真机相关，不能声称已实现）：
 
