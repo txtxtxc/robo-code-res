@@ -1,4 +1,4 @@
-﻿# la 交接报告（执行版块）
+# la 交接报告（执行版块）
 
 日期：2026-12-10　成员：la（动作适配、双臂执行、组装技能）
 依据：官方《Using the Prime Lite MCP Server》指南 1.1 与 la 团队任务书（本地资料，未入库）
@@ -46,6 +46,8 @@ zhike/execution/DEPTH_CONTRACT.md
 zhike/execution/probe.py
 zhike/execution/PROBE_CHECKLIST.md
 zhike/execution/RUNBOOK.md
+zhike/execution/ASSEMBLY_SHEET.md
+zhike/execution/EMERGENCY_CARD.md
 zhike/execution/TXC_HANDOFF.md
 zhike/execution/ISSUES.md
 zhike/execution/examples/integration/README.md

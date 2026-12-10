@@ -1,4 +1,4 @@
-﻿# 知客执行版块（版块三 / la）
+# 知客执行版块（版块三 / la）
 
 动作适配、双臂执行、组装技能与反馈语义。本目录是 la 的唯一修改范围；
 真机尚未接入，**当前所有能力数字来自 mock 与 fake gateway，不代表真机已验证**。
@@ -80,6 +80,8 @@ zhike/execution/
   DEPTH_CONTRACT.md    # 给 ml 的深度与坐标字段契约
   PROBE_CHECKLIST.md   # 真机只读探测清单（手工检查 + 判定规则 + 记录表）
   RUNBOOK.md           # 现场运行手册：arm 前检查 → 单臂 → 双臂 → 拧盖 → 证据清单
+  ASSEMBLY_SHEET.md    # 装配记录表：16 维关节、夹爪实测、头部相机、上电检查、阶段验收
+  EMERGENCY_CARD.md    # 口袋应急卡：症状→断电/排查/话术，A5 打印
   experiments/         # 抓取对比实验计划/记录卡/示例报告（records/ 已忽略，不入库）
   examples/integration/ # 联调 fixture：红绿杯命令（1.0/1.1）、拧盖命令、Scene 1.1
   examples/            # 示例配置与模拟技能 profile
