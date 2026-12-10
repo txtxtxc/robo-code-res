@@ -40,6 +40,10 @@ LEFT_JOINTS = (
 RIGHT_JOINTS = tuple(name.replace("left_", "right_", 1) for name in LEFT_JOINTS)
 JOINT_NAMES = LEFT_JOINTS + RIGHT_JOINTS
 JOINT_INDEX = {name: index for index, name in enumerate(JOINT_NAMES)}
+# 指南 Appendix A 的 16 维状态顺序：左臂 7、右臂 7、左夹爪、右夹爪（夹爪单位为米）。
+# 关节目标（move_joints_linear）只接受 JOINT_NAMES；夹爪走 open/close/set_gripper 工具。
+JOINT_STATE_NAMES = JOINT_NAMES + ("left_gripper", "right_gripper")
+JOINT_STATE_DIM = len(JOINT_STATE_NAMES)
 
 GRIPPER_TRAVEL_M = 0.047  # 指南：0 闭合，0.047 全开；opening_m 为单指位移
 

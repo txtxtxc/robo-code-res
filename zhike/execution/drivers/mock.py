@@ -166,7 +166,7 @@ class MockTransport(ToolTransport):
                 "pose_frame": "world_root",
                 "armed": self._armed,
                 "interfaces": ["move_joints_linear", "move_pose_linear"]
-                + (["move_pose_global"] if self._planner else []),
+                + (["pose_global"] if self._planner else []),
                 "planning": {"backend": "mock", "state": "ready" if self._planner else "unavailable",
                              "ready": self._planner, "detail": "mock", "checked_at": self._now()},
                 "cameras": {"head": {"available": True}, "service_available": True, "detail": None},
@@ -214,12 +214,15 @@ class MockTransport(ToolTransport):
         return _ok({"status": status})
 
     def _tool_get_joint_state(self, args: dict, stage) -> dict:
+        positions = [self._joints[name] for name in cm.JOINT_NAMES]
+        positions.extend([self._gripper_cmd["left"].get("opening_m") or 0.0,
+                          self._gripper_cmd["right"].get("opening_m") or 0.0])
         return _ok(
             {
-                "names": list(cm.JOINT_NAMES),
-                "positions": [self._joints[name] for name in cm.JOINT_NAMES],
-                "velocities": [0.0] * len(cm.JOINT_NAMES),
-                "efforts": [0.0] * len(cm.JOINT_NAMES),
+                "names": list(cm.JOINT_STATE_NAMES),
+                "positions": positions,
+                "velocities": [0.0] * cm.JOINT_STATE_DIM,
+                "efforts": [0.0] * cm.JOINT_STATE_DIM,
                 "age_s": 0.01,
             }
         )
@@ -256,6 +259,29 @@ class MockTransport(ToolTransport):
                 "opening_fraction": float(entry.get("opening_m") or 0.0) / cm.GRIPPER_TRAVEL_M,
             }
         return _ok({"travel_m": cm.GRIPPER_TRAVEL_M, "grippers": grippers, "command": command})
+
+    def _tool_get_camera_image(self, args: dict, stage) -> dict:
+        camera = args.get("camera") or "head"
+        if camera not in ("head", "left", "right", "wrist_left", "wrist_right", "all"):
+            return _fail(f"未知 camera={camera!r}")
+        return _ok(
+            {
+                "camera": camera,
+                "age_s": 0.02,
+                "latency_ms": 5,
+                "waited_s": 0.02,
+                "width": int(args.get("max_width") or 640),
+                "height": 480,
+                "note": "mock 图像：只有元数据，不产生真实画面",
+            }
+        )
+
+    def _tool_get_depth_image(self, args: dict, stage) -> dict:
+        # 默认模拟普通 USB 头部：深度工具已注册但返回明确的 not a RealSense。
+        if self._cfg.get("head_camera") == "realsense":
+            return _ok({"min_m": 0.2, "max_m": 1.1, "mean_m": 0.42, "median_m": 0.4,
+                        "valid_ratio": 0.93, "png_path": None, "preview_path": None})
+        return _fail("not a RealSense: mock head_camera=usb_cam", "tool_rejected")
 
     # ---- 运动工具 -------------------------------------------------------
     def _motion_guard(self, stage: dict | None) -> dict | None:

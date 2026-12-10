@@ -172,6 +172,14 @@ class RobotAdapter:
             return 0.0
         return max(0.0, (ts - previous["since_ms"]) / 1000.0)
 
+    # ---- 只读探测（arm 之前） ------------------------------------------
+    def probe_readonly(self, now_ms: int | None = None) -> dict:
+        """运行只读探测清单；不调用 arm/move/gripper/stop。"""
+
+        from .probe import run_readonly_probe
+
+        return run_readonly_probe(self.driver, self.config, self._require_ms(now_ms))
+
     # ---- 现场人工操作（不提供任何自动 arm） -------------------------------
     def arm(self, confirm: bool = False) -> dict:
         """只有现场人员明确 confirm=true 才转发；程序里不存在自动 arm 路径。"""

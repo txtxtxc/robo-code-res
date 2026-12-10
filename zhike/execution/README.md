@@ -28,7 +28,7 @@
 | 运行数据 | `runtime/execution/`（账本、demo 产物），不进版本库 |
 
 ```bash
-# 全部单元测试（129 个，约 16 s）
+# 全部单元测试（160 个，约 15 s）
 python -m unittest discover -s tests/execution -t tests/execution -v
 
 # mock 自检演示：双臂并行 / 资源冲突 / 拧盖 / 1.0 兼容 / 停止 / 产物检查
@@ -66,6 +66,10 @@ zhike/execution/
   errors.py            # 错误码与异常类型
   demo.py              # python -m zhike.execution.demo
   grasp_compare.py     # 抓取策略对比：记录校验 + 统计 + Markdown 报告（不产生运动）
+  coordinates.py       # 三维目标与坐标契约：world_root/米/四元数/标定版本、像素→世界变换
+  probe.py             # arm 之前的只读探测清单（不调用 arm/move/gripper/stop）
+  DEPTH_CONTRACT.md    # 给 ml 的深度与坐标字段契约
+  PROBE_CHECKLIST.md   # 真机只读探测清单（手工检查 + 判定规则 + 记录表）
   experiments/         # 抓取对比实验计划与记录（records/ 已忽略，不入库）
   examples/            # 示例配置与模拟技能 profile
 tests/execution/       # 幂等、批处理、部分失败、未知、重启、停止、组装、产物、MCP、健康快照、抓取对比
@@ -83,6 +87,7 @@ tests/execution/       # 幂等、批处理、部分失败、未知、重启、�
 | `request_stop(command_id, now_ms)` | RobotFeedback | 直达驱动停止通道，不排队；不支持时 `STOP_UNSUPPORTED` |
 | `inspect_artifact(artifact, context)` | `{status, reason, profile_id, investigation}` | 只判断可映射性，不驱动硬件 |
 | `health(now_ms)` | 健康快照 dict | 只读、只给建议；不自动 hold/stop/arm（供调度层做安全监督） |
+| `probe_readonly(now_ms)` | 只读探测报告 dict | arm 之前的 11 项检查；不调用 arm/move/gripper/stop |
 | `recovered_commands()` | list | 启动时被标 unknown 的在途命令，交 txc 显示待核对 |
 | `arm(confirm)` / `disarm()` / `status()` | dict | 现场人工操作；程序内不存在自动 arm 路径 |
 | `close()` | None | 停工作线程、关驱动、关账本 |
@@ -115,6 +120,22 @@ progress_stalled_s / alerts / advisory_only`。
 
 技能清单与"给 txc 的编排契约"见 [SKILL_CATALOG.md](SKILL_CATALOG.md)（含需要协议扩展的项：不自行新增字段，
 先提 Issue 给版块四）。
+
+### 4.2 三维目标与坐标契约
+
+`coordinates.py` 规定 la 只接受 **world_root、米、单位四元数、标定版本一致** 的三维目标；
+`camera_optical`/`image_uv` 一律拒绝（需要标定变换或本身就是二维），
+`pixel_to_target()` 必须收到显式标定对象（`translation_m` + `orientation_xyzw` +
+`calibration_revision`），缺失返回 `TRANSFORM_UNAVAILABLE`，不猜偏移。
+字段清单与责任划分见 [DEPTH_CONTRACT.md](DEPTH_CONTRACT.md)。
+
+### 4.3 只读探测（arm 之前）
+
+`probe_readonly(now_ms)` 跑 11 项检查：服务可达、工具清单、模式与坐标帧、规划后端、arm 状态、
+关节、末端、夹爪、头部图像、深度、状态查询延迟；结论分 `pass/degraded/block`，
+有 `block` 就不能进入 arm 阶段。**全程不调用 arm/move/gripper/stop**。
+手工检查（ping、端口、curl 握手、DDS domain、安全条件）与记录表见
+[PROBE_CHECKLIST.md](PROBE_CHECKLIST.md)；mock 演示：`python -m zhike.execution.probe --mock`。
 
 ## 5. 版本严格区分
 
@@ -200,6 +221,10 @@ progress_stalled_s / alerts / advisory_only`。
 9. 健康快照 `health()`：在途任务、进度停滞、夹爪异常、未知命令、stop 后状态都会进 `alerts`，
    且全部标 `advisory_only`；20 个专项测试覆盖规则与快照形状。
 10. 技能目录与编排契约（SKILL_CATALOG.md）：现状、失败码重试策略、需要协议扩展的两项（已写成 Issue 草案）。
+11. 坐标契约（coordinates.py）：world_root/米/单位四元数/±10 m/标定版本一致才接受；
+    `camera_optical`/`image_uv` 拒绝；像素→世界必须显式标定对象（23 个测试）。
+12. 只读探测（probe.py）：11 项检查、pass/degraded/block、`probe --mock` 可演示；
+    全程不调用 arm/move/gripper/stop（8 个测试含"绝不动作"断言）。
 
 未验证（真机相关，不能声称已实现）：
 
