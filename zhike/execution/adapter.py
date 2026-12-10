@@ -12,6 +12,7 @@ from .clock import SystemClock, clock_from_config
 from .drivers import create_driver
 from .errors import ConfigError, InvalidCommand
 from .executor import ExecutionExecutor
+from .health import build_snapshot
 from .journal import Journal, default_journal_path
 
 SUPPORTED_PROTOCOL_VERSIONS = ("1.0", "1.1")
@@ -40,6 +41,7 @@ class RobotAdapter:
         self.executor = ExecutionExecutor(self.config, self.driver, self.journal, self.clock)
         self.inspector = ArtifactInspector(self.config)
         self._closed = False
+        self._health_prev: dict | None = None
 
     # ---- 配置 -----------------------------------------------------------
     def _validate_config(self) -> None:
@@ -106,6 +108,69 @@ class RobotAdapter:
         if not isinstance(artifact, dict):
             raise ValueError("inspect_artifact 需要 dict 产物描述")
         return self.inspector.inspect(artifact, context)
+
+    # ---- 健康快照（供调度层做“安全监督器”，只读 + 只建议） ------------------
+    def health(self, now_ms: int | None = None) -> dict:
+        """返回一份可 JSON 化的健康快照；不会调用 hold/stop/arm，也不会改在途命令。"""
+
+        ts = self._require_ms(now_ms)
+        cfg = dict(self.config.get("health") or {})
+        timeout = float(cfg.get("timeout_s") or 2.0)
+        try:
+            probe = self.driver.status(timeout_s=timeout)
+        except Exception as exc:  # noqa: BLE001 - 探针失败按不可达上报
+            probe = {"available": False, "detail": f"{type(exc).__name__}: {exc}"}
+        grippers: dict = {"available": False, "detail": "include_gripper=false", "arms": {}}
+        if cfg.get("include_gripper", True):
+            try:
+                grippers = self.driver.gripper_state(timeout_s=timeout)
+            except Exception as exc:  # noqa: BLE001
+                grippers = {"available": False,
+                            "detail": f"{type(exc).__name__}: {exc}", "arms": {}}
+        in_flight = self.executor.in_flight()
+        for item in in_flight:
+            try:
+                item["age_ms"] = max(0, ts - int(item.get("created_at_ms")))
+            except (TypeError, ValueError):
+                item["age_ms"] = 0
+        unknown_commands = sum(
+            1 for record in self.journal.all_records().values()
+            if record.get("state") == "unknown"
+        )
+        return build_snapshot(
+            status_probe=probe,
+            grippers=grippers,
+            in_flight=in_flight,
+            unknown_commands=unknown_commands,
+            progress_stalled_s=self._progress_stalled_s(probe, in_flight, ts),
+            mode=self.mode,
+            config=cfg,
+            now_ms=ts,
+        )
+
+    def _progress_stalled_s(self, status_probe: dict, in_flight: list[dict],
+                            ts: int) -> float | None:
+        """进度停滞秒数；没有在途任务或没有进度字段时返回 None（不是 0）。"""
+
+        status = status_probe.get("status") if isinstance(status_probe, dict) else None
+        if status_probe.get("available") is not True or not isinstance(status, dict):
+            status = None
+        if isinstance(status, dict) and isinstance(status.get("status"), dict):
+            status = status["status"]
+        plan = (status or {}).get("plan") or {}
+        progress = plan.get("progress") if isinstance(plan, dict) else None
+        if not in_flight or progress is None:
+            self._health_prev = None
+            return None
+        try:
+            value = float(progress)
+        except (TypeError, ValueError):
+            value = 0.0
+        previous = self._health_prev
+        if previous is None or abs(value - previous["progress"]) > 1e-6:
+            self._health_prev = {"progress": value, "since_ms": ts}
+            return 0.0
+        return max(0.0, (ts - previous["since_ms"]) / 1000.0)
 
     # ---- 现场人工操作（不提供任何自动 arm） -------------------------------
     def arm(self, confirm: bool = False) -> dict:

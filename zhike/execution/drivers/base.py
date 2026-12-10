@@ -88,12 +88,33 @@ class DriverBase(ABC):
     def disarm(self) -> dict:
         raise DriverUnsupported("该驱动不支持 disarm 接口")
 
-    def status(self) -> dict:
-        result = self.transport().call("get_status", {}, timeout_s=5.0)
+    def status(self, timeout_s: float | None = None) -> dict:
+        result = self.transport().call("get_status", {}, timeout_s=timeout_s or 5.0)
         ok, data, message = cm.unwrap_tool_result(result)
         if not ok:
             return {"available": False, "detail": message}
         return {"available": True, "status": data.get("status", data)}
+
+    def gripper_state(self, timeout_s: float | None = None) -> dict:
+        """夹爪状态摘要；只读，失败返回 available=False，不用空字典掩盖。"""
+
+        result = self.transport().call("get_gripper_state", {}, timeout_s=timeout_s or 5.0)
+        ok, data, message = cm.unwrap_tool_result(result)
+        if not ok:
+            return {"available": False, "detail": message, "arms": {}}
+        command = data.get("command") or {}
+        arms = {}
+        for arm, entry in command.items():
+            if not isinstance(entry, dict):
+                continue
+            arms[arm] = {
+                "phase": entry.get("phase"),
+                "held": entry.get("held"),
+                "opening_m": entry.get("opening_m", entry.get("measured_m")),
+                "contact_gap_m": entry.get("contact_gap_m"),
+                "aborted": entry.get("aborted"),
+            }
+        return {"available": True, "detail": "", "arms": arms}
 
     @property
     def armed(self) -> bool | None:

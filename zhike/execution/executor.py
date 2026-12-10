@@ -667,6 +667,23 @@ class ExecutionExecutor:
             for item in failed
         )
 
+    def in_flight(self) -> list[dict]:
+        """当前在途（accepted/running）的命令摘要，供健康快照使用；不触发任何动作。"""
+
+        with self._lock:
+            items = []
+            for command_id, record in self._live.items():
+                if record.get("state") in ("accepted", "running"):
+                    items.append(
+                        {
+                            "command_id": command_id,
+                            "state": record.get("state"),
+                            "created_at_ms": record.get("created_at_ms"),
+                            "detail": record.get("detail") or "",
+                        }
+                    )
+            return items
+
     # ---- 轮询 -----------------------------------------------------------
     def poll(self, command_id: str, now_ms: int) -> dict:
         live = self._live_record(command_id)

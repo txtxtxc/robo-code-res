@@ -156,6 +156,13 @@ def drive(adapter: RobotAdapter, clock: ManualClock, command_id: str, step_ms: i
     return feedback
 
 
+def _print_health(adapter: RobotAdapter, clock: ManualClock, label: str) -> None:
+    snapshot = adapter.health(clock.now_ms())
+    keys = ("available", "armed", "stopped", "plan_progress", "in_flight", "alerts")
+    print(f"\n-- health（{label}，只读、只建议，不自动 hold/stop）--")
+    print(json.dumps({key: snapshot.get(key) for key in keys}, ensure_ascii=False, indent=2))
+
+
 def scenario_artifact(config: dict) -> None:
     import hashlib
     import tempfile
@@ -206,7 +213,8 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="知客执行版块 mock 自检")
     parser.add_argument("--mode", default="mock", choices=["mock"])
     parser.add_argument("--scenario", default="dual",
-                        choices=["dual", "shared", "cap", "legacy", "stop", "artifact"])
+                        choices=["dual", "shared", "cap", "legacy", "stop", "artifact",
+                                 "health"])
     parser.add_argument("--config", default=DEFAULT_CONFIG)
     parser.add_argument("--journal", default=None,
                         help="账本路径；默认按包位置放在 <repo>/runtime/execution/journal.jsonl")
@@ -246,7 +254,18 @@ def main(argv=None) -> int:
     for note in caps.get("notes") or []:
         print(f"  note: {note}")
 
-    command = make_command(config, args.scenario if args.scenario != "stop" else "dual")
+    command_scenario = "dual" if args.scenario in ("stop", "health") else args.scenario
+    command = make_command(config, command_scenario)
+    if args.scenario == "health":
+        feedback = adapter.submit(command, 1000)
+        print(f"\nsubmit -> state={feedback['state']}")
+        clock.advance(200)
+        clock.advance(200)
+        _print_health(adapter, clock, "运行中")
+        feedback = drive(adapter, clock, command["command_id"], args.step_ms, args.max_steps)
+        _print_health(adapter, clock, "结束后")
+        adapter.close()
+        return 0 if feedback["state"] in ("completed", "cancelled") else 1
     feedback = adapter.submit(command, 1000)
     print(f"\nsubmit -> state={feedback['state']} error={feedback.get('error_code')}")
     print(f"  {feedback['detail']}")

@@ -49,6 +49,13 @@
   },
   "clock_kind": "system",
   "poll_ms": 100,
+  "health": {
+    "planning_stuck_s": 10.0,
+    "progress_stall_s": 8.0,
+    "in_flight_warn_s": 120.0,
+    "timeout_s": 2.0,
+    "include_gripper": true
+  },
   "artifact": {
     "supported_format_versions": [],
     "accepted_frames": ["world_root"],

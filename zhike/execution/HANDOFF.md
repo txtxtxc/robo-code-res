@@ -35,6 +35,8 @@ zhike/execution/skills.py
 zhike/execution/resources.py
 zhike/execution/journal.py
 zhike/execution/artifact_parser.py
+zhike/execution/health.py
+zhike/execution/SKILL_CATALOG.md
 zhike/execution/clock.py
 zhike/execution/errors.py
 zhike/execution/demo.py
@@ -64,6 +66,7 @@ tests/execution/test_versions.py
 tests/execution/test_skills.py
 tests/execution/test_config.py
 tests/execution/test_mcp_driver.py
+tests/execution/test_health.py
 ```
 
 未修改：`zhike/__init__.py`、`zhike/protocol.py`、`config/`、根依赖、其他模块目录（均属 txc 或他人）。
@@ -94,8 +97,8 @@ python -m zhike.execution.demo --mode mock --scenario artifact
 
 实测结果（本机 Python 3.12.16，2026-12-10）：
 
-- 单元测试：`Ran 90 tests ... OK`，约 10 s；覆盖幂等、批处理、部分失败、未知/重启、停止、组装、
-  产物、版本、技能、配置、MCP 路径。
+- 单元测试：`Ran 110 tests ... OK`，约 15 s；覆盖幂等、批处理、部分失败、未知/重启、停止、组装、
+  产物、版本、技能、配置、MCP 路径与健康快照（health）。
 - demo `dual`：2 任务受理 → 5 次联合关节目标（同一 named 含左右臂）→ 两任务 completed，
   `12.2 s` 虚拟时间（每阶段 0.4–1.5 s 模拟时长）。
 - demo `shared`：`RESOURCE_CONFLICT`（`drop:D_CENTER`/`source:S3`/`zone:shared`），未发任何运动。
@@ -122,9 +125,12 @@ planner_available, tools[], notes[]
 `NOT_CONNECTED`、`STOP_UNSUPPORTED`、`STAGE_TIMEOUT`、`STAGE_FAILED`、`PLAN_FAILED`、`GRASP_EMPTY`、
 `GRASP_ABORTED`、`GRIPPER_STALE`、`RELEASE_INCOMPLETE`、`RECOVERED_UNKNOWN`、`COMMAND_UNKNOWN`。
 
-交接字段约定：`resources` 采用固定命名（`arm:*`/`source:S1`/`drop:D_*`/`zone:shared`/
-`fixture:F_*`/`object:*`）；`safe_for_pickup` 恒 `null`；`recovered_commands()` 必须在界面显示为
+交接字段约定：`resources` 采用固定命名（`arm:*`/`source:S1`/`drop:D_*`/`zone:shared`/`fixture:F_*`/`object:*`）；`safe_for_pickup` 恒 `null`；`recovered_commands()` 必须在界面显示为
 “待核对”，不得自动重放；`arm()` 只能由现场人员调用。
+
+新增只读接口（非协议消息，不新增字段）：`health(now_ms)` 返回健康快照 + `alerts[]`，每条 `advisory_only=true`，
+用于调度层做安全监督器；是否 hold/stop 由 txc 决定，la 不自动执行。技能清单与编排契约见
+`zhike/execution/SKILL_CATALOG.md`（含 `pre_position`/`hand_over` 需要协议扩展的 Issue 草案）。
 
 ## 6. 给 ml 的字段需求
 

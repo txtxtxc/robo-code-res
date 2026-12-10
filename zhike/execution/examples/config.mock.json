@@ -56,6 +56,13 @@
   "clock_kind": "manual",
   "clock_start_ms": 0,
   "poll_ms": 100,
+  "health": {
+    "planning_stuck_s": 10.0,
+    "progress_stall_s": 8.0,
+    "in_flight_warn_s": 120.0,
+    "timeout_s": 2.0,
+    "include_gripper": true
+  },
   "mock": {
     "armed": true,
     "stop_unsupported": false,

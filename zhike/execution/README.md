@@ -28,7 +28,7 @@
 | 运行数据 | `runtime/execution/`（账本、demo 产物），不进版本库 |
 
 ```bash
-# 全部单元测试（90 个，约 10 s）
+# 全部单元测试（110 个，约 15 s）
 python -m unittest discover -s tests/execution -t tests/execution -v
 
 # mock 自检演示：双臂并行 / 资源冲突 / 拧盖 / 1.0 兼容 / 停止 / 产物检查
@@ -38,6 +38,7 @@ python -m zhike.execution.demo --mode mock --scenario cap
 python -m zhike.execution.demo --mode mock --scenario legacy
 python -m zhike.execution.demo --mode mock --scenario stop
 python -m zhike.execution.demo --mode mock --scenario artifact
+python -m zhike.execution.demo --mode mock --scenario health
 ```
 
 `demo` 只用注入时钟与 mock 驱动，不连接真机、不需要 ROS 2、不发送任何真实运动命令。
@@ -58,6 +59,8 @@ zhike/execution/
   skills.py            # 白名单 profile、前置条件、执行请求编译、路线匹配
   resources.py         # arm/source/drop/zone/fixture/object 资源命名与冲突
   journal.py           # 提交意图先落盘、幂等比对、重启恢复
+  health.py            # 健康快照与看门狗规则（只读、只建议，不自动 hold/stop）
+  SKILL_CATALOG.md     # 技能目录与给 txc 的编排契约、需要协议扩展的项
   artifact_parser.py   # .jyson/PhysBrain 调查表、坐标/单位/版本校验
   clock.py             # SystemClock / ManualClock
   errors.py            # 错误码与异常类型
@@ -77,12 +80,39 @@ tests/execution/       # 幂等、批处理、部分失败、未知、重启、�
 | `poll(command_id, now_ms)` | RobotFeedback | 从内存记录或账本读取；未知命令返回 `unknown`，不伪造成功 |
 | `request_stop(command_id, now_ms)` | RobotFeedback | 直达驱动停止通道，不排队；不支持时 `STOP_UNSUPPORTED` |
 | `inspect_artifact(artifact, context)` | `{status, reason, profile_id, investigation}` | 只判断可映射性，不驱动硬件 |
+| `health(now_ms)` | 健康快照 dict | 只读、只给建议；不自动 hold/stop/arm（供调度层做安全监督） |
 | `recovered_commands()` | list | 启动时被标 unknown 的在途命令，交 txc 显示待核对 |
 | `arm(confirm)` / `disarm()` / `status()` | dict | 现场人工操作；程序内不存在自动 arm 路径 |
 | `close()` | None | 停工作线程、关驱动、关账本 |
 
 参数非法抛 `ValueError`；配置缺项抛 `ConfigError`（`RuntimeError` 子类）；驱动未配置抛
 `DriverNotConfigured`。命令受理后的设备异常一律通过 RobotFeedback 回传。
+
+### 4.1 健康快照 `health()` 与安全监督器
+
+`health(now_ms)` 返回一份可 JSON 化的快照：`available / armed / stopped / planning /
+plan_progress / last_plan_error / downstream / grippers / in_flight / unknown_commands /
+progress_stalled_s / alerts / advisory_only`。
+
+- **只读 + 只建议**：`alerts` 每条都带 `suggested_action` 与 `advisory_only: true`，
+  本层**不会**自动 `hold/stop/arm`，也不会重发在途命令；是否暂停/停止由 txc 决定。
+- 规则（阈值在 `config.health`，默认 10 s / 8 s / 120 s）：
+
+| code | 触发条件 | severity | 建议 |
+|---|---|---|---|
+| `DRIVER_UNREACHABLE` | `get_status` 取不到 | critical | 人工核对，勿盲发 |
+| `PLAN_ERROR` | `last_plan_error` 非空 | critical | 查规划后端，勿重试循环 |
+| `NOT_ARMED_WITH_RUN` | 有在途任务但未 arm | critical | 人工核对（stop 后不会自动 arm） |
+| `GRIPPER_ABORTED` | 夹爪 `aborted` 非空 | critical | 人工复核，勿循环重用 |
+| `PLANNING_STUCK` | `planning.elapsed_s` 超阈值 | warn | 建议 hold/stop，由人决定 |
+| `PROGRESS_STALLED` | `plan.progress` 长时间不变 | warn | 建议 hold/stop，由人决定 |
+| `GRIPPER_STALE` | 夹爪反馈 `stale_feedback`/`no_feedback` | warn | 查反馈链路，禁止重试闭合 |
+| `UNKNOWN_IN_FLIGHT` | 账本里有 unknown 命令 | warn | 待核对，禁止自动重放 |
+| `LONG_RUNNING` | 在途超过 120 s | info | 人工查看 |
+| `STOPPED` | 服务端已停止 | info | 需现场人员重新 arm |
+
+技能清单与"给 txc 的编排契约"见 [SKILL_CATALOG.md](SKILL_CATALOG.md)（含需要协议扩展的项：不自行新增字段，
+先提 Issue 给版块四）。
 
 ## 5. 版本严格区分
 
@@ -165,6 +195,9 @@ tests/execution/       # 幂等、批处理、部分失败、未知、重启、�
 6. 1.0/1.1 严格版本区分与旧命令兼容。
 7. `.jyson`/PhysBrain 产物的 mapped/unsupported/invalid 判定。
 8. MCP 驱动路径（fake gateway）：只读 probe、工具发现、真机模式 stage 流程、网关异常结构化。
+9. 健康快照 `health()`：在途任务、进度停滞、夹爪异常、未知命令、stop 后状态都会进 `alerts`，
+   且全部标 `advisory_only`；20 个专项测试覆盖规则与快照形状。
+10. 技能目录与编排契约（SKILL_CATALOG.md）：现状、失败码重试策略、需要协议扩展的两项（已写成 Issue 草案）。
 
 未验证（真机相关，不能声称已实现）：
 
