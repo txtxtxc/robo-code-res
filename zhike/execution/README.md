@@ -28,7 +28,7 @@
 | 运行数据 | `runtime/execution/`（账本、demo 产物），不进版本库 |
 
 ```bash
-# 全部单元测试（110 个，约 15 s）
+# 全部单元测试（129 个，约 16 s）
 python -m unittest discover -s tests/execution -t tests/execution -v
 
 # mock 自检演示：双臂并行 / 资源冲突 / 拧盖 / 1.0 兼容 / 停止 / 产物检查
@@ -65,8 +65,10 @@ zhike/execution/
   clock.py             # SystemClock / ManualClock
   errors.py            # 错误码与异常类型
   demo.py              # python -m zhike.execution.demo
+  grasp_compare.py     # 抓取策略对比：记录校验 + 统计 + Markdown 报告（不产生运动）
+  experiments/         # 抓取对比实验计划与记录（records/ 已忽略，不入库）
   examples/            # 示例配置与模拟技能 profile
-tests/execution/       # 幂等、批处理、部分失败、未知、重启、停止、组装、产物、MCP
+tests/execution/       # 幂等、批处理、部分失败、未知、重启、停止、组装、产物、MCP、健康快照、抓取对比
 ```
 
 ## 4. 对外接口（`zhike.execution.RobotAdapter`）
@@ -210,7 +212,25 @@ progress_stalled_s / alerts / advisory_only`。
 7. ESL/物理急停不存在；现场必须保持电源可达与人员在工作区外。
 8. 真实 PhysBrain 接口与 `.jyson` 样例。
 
-## 12. 交接
+## 12. 抓取策略对比（实验脚手架）
+
+主办方方向 3。工具只做记录与统计，不产生运动；实验计划见
+[experiments/grasp_compare.md](experiments/grasp_compare.md)。
+
+```bash
+python -m zhike.execution.grasp_compare add --record my_record.json
+python -m zhike.execution.grasp_compare validate
+python -m zhike.execution.grasp_compare summarize --out experiments/records/report.md
+```
+
+- 两种策略：`one_step_close` 与 `two_step_approach`；每组「物品 × 策略」≥10 次。
+- 成功口径写死在 `validate_record`：`phase=contact` + `held=true` + 视觉核验 `lifted=true`，
+  缺一项不能写 success；mock 记录不得引用真实视觉证据。
+- 统计按 `mode`（mock/real）分开，**不合并成一个“真机成功率”**；失败分
+  `empty/aborted/dropped/unknown` 四类。
+- 记录默认写 `experiments/records/grasp_records.jsonl`，已加入模块 `.gitignore`，不入库。
+
+## 13. 交接
 
 - 给 txc：`capabilities()` 全字段、错误码清单、`recovered_commands()`、`inspect_artifact` 结果形状、
   资源命名约定、`config` 示例。真机能力未验证前保持 false。
@@ -218,7 +238,7 @@ progress_stalled_s / alerts / advisory_only`。
   `expected_scene_id`；能证明的只有“控制阶段完成”，放置/领取证据由 ml 与 txc 判定。
 - 给 ctl：语言层不生成关节动作；`skill`/`partner_reference` 由计划层转成 `skill_profile`。
 
-## 13. 缺项（当前环境实测）
+## 14. 缺项（当前环境实测）
 
 1. 团队仓库已克隆并可读：`main` 与 `Vision` 两个分支，仓库内容只有根 `README.md`；
    **没有 `develop` 集成分支、没有 `config/team_branches.json`、没有 `.gitignore`**。
