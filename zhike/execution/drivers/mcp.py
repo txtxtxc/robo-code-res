@@ -14,7 +14,6 @@ import json
 
 from .. import coordinated_motion as cm
 from ..errors import (
-    DRIVER_NOT_CONFIGURED,
     NOT_ARMED,
     STOP_UNSUPPORTED,
     DriverNotConfigured,

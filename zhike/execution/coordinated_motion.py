@@ -575,6 +575,12 @@ def poll_stage(transport, clock, stage: dict, started_ms: int, should_stop=None)
         if current["state"] in ("completed", "failed", "unknown", "cancelled"):
             return current
         clock.sleep_ms(poll_ms)
+        # 注入时钟（ManualClock）如果没人推进，虚拟时间永远不到 deadline：
+        # 必须显式退出，否则工作线程会静默死循环。
+        if getattr(clock, "last_timeout", False):
+            return {"state": "unknown", "error_code": STAGE_TIMEOUT,
+                    "detail": "注入时钟未被推进：无法确认阶段完成（不是设备超时，也不是成功）",
+                    "progress": 0.0}
 
 
 def execute_stage(transport, clock, stage: dict, limits: dict | None = None,
@@ -600,9 +606,12 @@ def execute_stage(transport, clock, stage: dict, limits: dict | None = None,
             raise InvalidCommand("夹爪阶段必须指定单臂 left/right")
         arguments = {"arm": arm}
         if kind == "gripper_close":
-            match = -1.0
+            # 指南示例是 min_opening_m: 0.0；不能默认发负数（真机会拒绝/行为未定义）。
+            match = 0.0
             if stage.get("min_opening_m") is not None:
                 match = float(stage["min_opening_m"])
+            if match < 0:
+                raise InvalidCommand("min_opening_m 不能为负（单位米，0 表示闭合）")
             arguments["min_opening_m"] = match
             tool = "close_gripper"
         elif kind == "gripper_open":

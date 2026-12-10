@@ -165,7 +165,6 @@ def _print_health(adapter: RobotAdapter, clock: ManualClock, label: str) -> None
 
 def scenario_artifact(config: dict) -> None:
     import hashlib
-    import tempfile
 
     adapter = RobotAdapter(config)
     outdir = os.path.join(HERE, "..", "..", "runtime", "execution", "demo_artifacts")

@@ -15,7 +15,6 @@ import json
 import os
 
 from . import skills as skill_mod
-from .errors import ARTIFACT_INVALID, ARTIFACT_UNSUPPORTED
 
 REQUIRED_FIELDS = (
     "request_id",

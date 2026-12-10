@@ -13,20 +13,15 @@ import threading
 from . import coordinated_motion as cm
 from . import skills as skill_mod
 from .errors import (
-    CAPABILITY_UNSUPPORTED,
-    COMMAND_IN_PROGRESS,
     INVALID_COMMAND,
     NOT_ARMED,
     NOT_CONNECTED,
-    RESOURCE_CONFLICT,
     SKILL_PROFILE_UNKNOWN,
     STOP_UNSUPPORTED,
     CapabilityUnsupported,
-    ConfigError,
     ExecutionError,
     InvalidCommand,
     ResourceConflict,
-    SkillError,
     UnsupportedAction,
 )
 from .resources import check_batch_conflicts, normalize_resources
@@ -173,12 +168,19 @@ class ExecutionExecutor:
             action = self._check_action(command)
             self._check_arming()
             tasks, programs, stages, policy_note = self._prepare(command, action)
-        except ExecutionError as exc:
+        except (ExecutionError, ValueError) as exc:
+            # 配置/技能数据里的 ValueError 也必须变成结构化拒绝，不能把异常抛给调用方
+            if isinstance(exc, ExecutionError):
+                code = getattr(exc, "code", INVALID_COMMAND)
+                detail = str(exc)
+            else:
+                code = INVALID_COMMAND
+                detail = f"配置/技能数据非法：{exc}"
             feedback = self._feedback(command_id, session_id, 1, "rejected",
-                                      getattr(exc, "code", INVALID_COMMAND), str(exc))
+                                      code, detail)
             if command_id:
                 self._update_live(command_id, session_id=session_id, seq=1, state="rejected",
-                                  detail=str(exc), error_code=feedback["error_code"],
+                                  detail=detail, error_code=code,
                                   task_results=[], stages=[], created_at_ms=now_ms)
             return feedback
 
@@ -734,9 +736,12 @@ class ExecutionExecutor:
             return feedback
         detail = ("已发送停止请求（停止目标流/取消规划/解除 arm）；不保证立即机械停住，"
                   "下游仍按自己的超时行为保持或进入 DWELL")
-        # 只有服务端确认收到停止后，才停止本地后续阶段的提交。
-        with self._lock:
-            self._stop_requested.add(command_id)
+        # 只有服务端确认收到停止、且命令确实还在跑时，才停止本地后续阶段的提交；
+        # 已结束的命令不往 stop_requested 里堆积（否则集合会无界增长）。
+        was_active = (live or {}).get("state") in ("accepted", "running")
+        if was_active:
+            with self._lock:
+                self._stop_requested.add(command_id)
         feedback = self._feedback(command_id, (live or {}).get("session_id") or "",
                                   seq, base_state, None, detail,
                                   (live or {}).get("task_results") or [], now_ms)

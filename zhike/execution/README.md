@@ -28,7 +28,7 @@
 | 运行数据 | `runtime/execution/`（账本、demo 产物），不进版本库 |
 
 ```bash
-# 全部单元测试（167 个，约 18 s）
+# 全部单元测试（176 个，约 12 s）
 python -m unittest discover -s tests/execution -t tests/execution -v
 
 # mock 自检演示：双臂并行 / 资源冲突 / 拧盖 / 1.0 兼容 / 停止 / 产物检查
@@ -73,6 +73,7 @@ zhike/execution/
   coordinates.py       # 三维目标与坐标契约：world_root/米/四元数/标定版本、像素→世界变换
   probe.py             # arm 之前的只读探测清单（不调用 arm/move/gripper/stop）
   selfcheck.py         # 一键巡检：能力 + 探测 + health + 一条样例任务 + 账本
+  AUDIT.md             # 自查报告：修复项、回归测试与已知限制
   DEPTH_CONTRACT.md    # 给 ml 的深度与坐标字段契约
   PROBE_CHECKLIST.md   # 真机只读探测清单（手工检查 + 判定规则 + 记录表）
   experiments/         # 抓取对比实验计划与记录（records/ 已忽略，不入库）
@@ -234,6 +235,10 @@ progress_stalled_s / alerts / advisory_only`。
     开赛前或改配置后跑一次即可确认离线链没坏（7 个测试）。
     注意：默认示例配置会如实报告"深度不可用"缺口，因此退出码为 1；想看全绿用
     `--config` 指向一份 `head_camera=realsense` 的模拟配置。
+14. 自查修复（9 个回归测试钉住）：`close_gripper` 默认 `min_opening_m=0.0`（不再发负数）；
+    ManualClock 无人推进时阶段快速返回 unknown 而不是死循环；`driver=real` 别名；
+    配置层 ValueError 变成 `rejected` 而不是抛给调用方；1.0 能力清单不再带 `notes`；
+    selfcheck 只接受 mock（CLI 明确报错而非 traceback）；stop 只对在途命令记账。
 
 未验证（真机相关，不能声称已实现）：
 

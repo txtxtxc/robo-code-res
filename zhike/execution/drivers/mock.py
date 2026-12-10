@@ -13,7 +13,6 @@ import threading
 from .. import coordinated_motion as cm
 from ..errors import (
     DRIVER_UNSUPPORTED,
-    GRASP_ABORTED,
     STOP_UNSUPPORTED,
 )
 from .base import DriverBase, ToolTransport

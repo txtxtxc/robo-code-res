@@ -17,6 +17,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 
 from .adapter import RobotAdapter
 from .clock import ManualClock
@@ -87,12 +88,15 @@ def _sample_command(capabilities: dict, command_id: str) -> dict:
 
 
 def _drive(adapter: RobotAdapter, clock: ManualClock, command_id: str,
-           step_ms: int = 50, max_steps: int = 4000) -> dict:
+           step_ms: int = 100, max_steps: int = 4000) -> dict:
+    """推进注入时钟并轮询；每次推进让出一点真实时间，避免主线程把虚拟时间抢跑。"""
+
     feedback = adapter.poll(command_id)
     for _ in range(max_steps):
         if feedback["state"] in TERMINAL:
             return feedback
         clock.advance(step_ms)
+        time.sleep(0.001)
         feedback = adapter.poll(command_id)
     return feedback
 
@@ -117,6 +121,13 @@ def run_selfcheck(config: dict | None = None, *, journal_path: str | None = None
         journal_dir = tempfile.mkdtemp(prefix="zhike-selfcheck-")
         journal_path = os.path.join(journal_dir, "journal.jsonl")
     cfg["journal"] = {"path": journal_path, "fsync": False, "recover_on_startup": False}
+
+    mode = str(cfg.get("mode") or cfg.get("driver") or "").lower()
+    if mode != "mock":
+        raise ValueError(
+            "selfcheck 只做离线 mock 巡检；真机请分别调用 probe_readonly() 与 health()，"
+            "不要用 mock 样例命令代替现场动作"
+        )
 
     steps: list[dict] = []
     blockers: list[str] = []
@@ -269,7 +280,14 @@ def main(argv=None) -> int:
     if args.config:
         with open(args.config, "r", encoding="utf-8") as handle:
             config = json.load(handle)
-    report = run_selfcheck(config)
+    try:
+        report = run_selfcheck(config)
+    except ValueError as exc:
+        print(f"巡检未运行：{exc}")
+        return 2
+    except Exception as exc:  # noqa: BLE001 - CLI 不抛堆栈，给人看清原因
+        print(f"巡检失败：{type(exc).__name__}: {exc}")
+        return 2
     probe_markdown = render_probe_markdown(report["probe"]) if report.get("probe") else None
     markdown = render_markdown(report, probe_markdown)
     if args.json:

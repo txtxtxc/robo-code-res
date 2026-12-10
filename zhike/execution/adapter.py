@@ -8,9 +8,9 @@ from __future__ import annotations
 
 from . import coordinated_motion as cm
 from .artifact_parser import ArtifactInspector
-from .clock import SystemClock, clock_from_config
+from .clock import clock_from_config
 from .drivers import create_driver
-from .errors import ConfigError, InvalidCommand
+from .errors import ConfigError
 from .executor import ExecutionExecutor
 from .health import build_snapshot
 from .journal import Journal, default_journal_path
@@ -80,12 +80,10 @@ class RobotAdapter:
     def capabilities(self) -> dict:
         caps = self.executor.capabilities()
         caps["schema_version"] = self.protocol_version
-        notes = list(caps.get("notes") or [])
-        if cm.GRIPPER_TRAVEL_M != 0.047:  # pragma: no cover - 常量被改动时的保护
-            notes.append("夹爪行程常量与指南 0.047 m 不一致，需按实测标定")
-        if self.protocol_version == "1.0":
-            caps["notes"] = notes
-        else:
+        if self.protocol_version == "1.1":
+            notes = list(caps.get("notes") or [])
+            if cm.GRIPPER_TRAVEL_M != 0.047:  # pragma: no cover - 常量被改动时的保护
+                notes.append("夹爪行程常量与指南 0.047 m 不一致，需按实测标定")
             caps["notes"] = notes
         return caps
 

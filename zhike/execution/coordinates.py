@@ -19,7 +19,6 @@ import math
 from .errors import (
     CALIBRATION_REVISION_MISMATCH,
     COORDINATE_FRAME_UNSUPPORTED,
-    COORDINATE_INVALID,
     TRANSFORM_UNAVAILABLE,
     CalibrationMissing,
     CoordinatesError,
