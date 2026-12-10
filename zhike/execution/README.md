@@ -1,4 +1,4 @@
-﻿# 知客执行版块（版块三 / la）
+# 知客执行版块（版块三 / la）
 
 动作适配、双臂执行、组装技能与反馈语义。本目录是 la 的唯一修改范围；
 真机尚未接入，**当前所有能力数字来自 mock 与 fake gateway，不代表真机已验证**。
@@ -292,14 +292,18 @@ python -m zhike.execution.grasp_compare digest --out experiments/records/digest.
   `expected_scene_id`；能证明的只有“控制阶段完成”，放置/领取证据由 ml 与 txc 判定。
 - 给 ctl：语言层不生成关节动作；`skill`/`partner_reference` 由计划层转成 `skill_profile`。
 
-## 14. 缺项（当前环境实测）
+## 14. 缺项（2026-12-10 核对）
 
-1. 团队仓库已克隆并可读：`main` 与 `Vision` 两个分支，仓库内容只有根 `README.md`；
-   **没有 `develop` 集成分支、没有 `config/team_branches.json`、没有 `.gitignore`**。
+1. 团队仓库已克隆并可读，当前有 4 个分支：`main`（集成分支，受保护）、`Vision`（已并入 main）、
+   `la_execution`（本模块永久分支）、`ctl_language`（语言模块，未合并）。
+   **仍没有 `develop` 集成分支、没有 `config/team_branches.json`**；根 `.gitignore` 已存在，
+   屏蔽 venv / 缓存 / `*.jpg` `*.png` `*.pdf` / `.pydeps*` / `*.task`。
 2. 无 txc 的 `zhike/protocol.py`，因此 `validate_message/canonical_json` 未接入；本模块内部只做执行侧
    字段校验与账本内容比对（不是公共协议实现）。
 3. 无 `zhike/infrastructure/mcp_gateway.py`、无机器人侧主机（成员另一台 Ubuntu）地址/token、
    无现场开发包，MCP 路径仅用 fake gateway 验证。
 4. 推送与 PR 需要仓库写权限：本机 git 未存 GitHub 凭据，`gh` CLI 也未安装，因此 PR 需成员或 txc
    在网页创建（目标分支暂为 `main`）。
+5. 本目录文档与代码在 `main` 上为 204 项测试的版本；动作包（`ACTION_PACKS.md`、`examples/packs/`）
+   与 209 项测试只在 `la_execution` 分支，**合并前请以该分支的 README 为准**。
 
