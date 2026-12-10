@@ -1,0 +1,59 @@
+{
+  "_comment": [
+    "真机模板：gateway 由 txc 的 zhike/infrastructure/mcp_gateway.py 注入（构造参数或 config['gateway']）。",
+    "这里故意把 gateway 留为 null：未注入时 RobotAdapter 会抛 ConfigError，不会退回 mock。",
+    "capabilities 全部保持 false，直到真机 record 证明；未标定前 calibration_revision 必须保持 null。",
+    "token 不写进配置/仓库：用环境变量或主程序注入。"
+  ],
+  "mode": "mcp",
+  "driver": "mcp",
+  "protocol_version": "1.1",
+  "gateway": null,
+  "mcp_timeout_s": 10.0,
+  "motion_submission_mode": "single_global_target",
+  "dual_arm_mode": "coordinated_joint_target",
+  "skills": {
+    "dir": "zhike/execution/examples/skills",
+    "profiles": [],
+    "grasp_profile_map": {},
+    "default_transfer_profile": null,
+    "default_cap_profile": null
+  },
+  "validated_skill_profiles": [],
+  "capabilities": {
+    "supports_dual_transfer": false,
+    "supports_execute_batch": true,
+    "supports_cap_bottle": false,
+    "supports_bimanual_grasp": false,
+    "max_parallel_tasks": 1
+  },
+  "routes": [],
+  "limits": {
+    "speed_scale_min": 0.05,
+    "speed_scale_max": 1.0,
+    "pose_linear_max_distance_m": 0.15,
+    "pose_linear_max_rotation_rad": 0.60,
+    "trajectory_max_s": 30.0,
+    "first_power_on_speed_scale_max": 0.2
+  },
+  "batch": {"conflict_policy": "reject", "dual_arms": ["left", "right"]},
+  "journal": {"recover_on_startup": true, "fsync": true},
+  "hardware_profile": {
+    "base_mobile": false,
+    "reference_plane_id": null,
+    "reference_height_m": null,
+    "layout_revision": null,
+    "calibration_revision": null,
+    "gripper_variant": null,
+    "camera_ids": ["head", "left_wrist", "right_wrist"]
+  },
+  "clock_kind": "system",
+  "poll_ms": 100,
+  "artifact": {
+    "supported_format_versions": [],
+    "accepted_frames": ["world_root"],
+    "accepted_conventions": ["world_root"],
+    "task_type_profile_map": {},
+    "max_bytes": 8388608
+  }
+}

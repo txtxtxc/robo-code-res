@@ -1,0 +1,107 @@
+{
+  "profile_id": "transfer_one.isolated.mock",
+  "skill": "deliver",
+  "protocol_version": "1.1",
+  "validated": false,
+  "simulated": true,
+  "mode": "mock",
+  "applies_to": {"actions": ["transfer_one"]},
+  "default_arm": "left",
+  "requires": {"routes": true, "calibration": false, "capability_flags": []},
+  "resources_template": ["arm:{arm}", "source:{source_id}", "drop:{drop_id}"],
+  "notes": [
+    "模拟 profile：与 transfer_one.mock 结构相同，但显式走互不相交的路线（不经过 zone:shared）",
+    "仅当路线确实不相交时才能证明“可并行”；真实路线仍待现场标定与验证"
+  ],
+  "stages": [
+    {
+      "name": "pre_position",
+      "kind": "joint",
+      "arms": ["{arm}"],
+      "named": {
+        "{arm}_shoulder_pitch": -0.32,
+        "{arm}_shoulder_roll": -0.12,
+        "{arm}_elbow_pitch": 0.52
+      },
+      "speed_scale": 0.2,
+      "timeout_s": 20.0,
+      "sim_duration_ms": 800,
+      "resources": ["arm:{arm}"]
+    },
+    {
+      "name": "open_gripper",
+      "kind": "gripper_open",
+      "arms": ["{arm}"],
+      "timeout_s": 15.0,
+      "sim_duration_ms": 1500,
+      "resources": ["arm:{arm}"]
+    },
+    {
+      "name": "approach_source",
+      "kind": "joint",
+      "arms": ["{arm}"],
+      "named": {
+        "{arm}_shoulder_pitch": -0.20,
+        "{arm}_elbow_pitch": 0.76,
+        "{arm}_wrist_roll": 0.05
+      },
+      "speed_scale": 0.15,
+      "timeout_s": 20.0,
+      "sim_duration_ms": 800,
+      "resources": ["arm:{arm}", "source:{source_id}"]
+    },
+    {
+      "name": "grasp",
+      "kind": "gripper_close",
+      "arms": ["{arm}"],
+      "min_opening_m": 0.004,
+      "expect": {"phase": ["contact"], "held": true},
+      "timeout_s": 15.0,
+      "sim_duration_ms": 1200,
+      "resources": ["arm:{arm}", "source:{source_id}"]
+    },
+    {
+      "name": "lift",
+      "kind": "joint",
+      "arms": ["{arm}"],
+      "named": {"{arm}_shoulder_pitch": -0.38, "{arm}_elbow_pitch": 0.48},
+      "speed_scale": 0.15,
+      "timeout_s": 20.0,
+      "sim_duration_ms": 600,
+      "resources": ["arm:{arm}", "source:{source_id}"]
+    },
+    {
+      "name": "transfer_above_drop",
+      "kind": "joint",
+      "arms": ["{arm}"],
+      "named": {
+        "{arm}_shoulder_pitch": -0.26,
+        "{arm}_shoulder_roll": -0.22,
+        "{arm}_elbow_pitch": 0.60
+      },
+      "speed_scale": 0.15,
+      "timeout_s": 25.0,
+      "sim_duration_ms": 900,
+      "resources": ["arm:{arm}", "drop:{drop_id}"]
+    },
+    {
+      "name": "release",
+      "kind": "gripper_open",
+      "arms": ["{arm}"],
+      "expect": {"phase": ["done"], "held": false},
+      "timeout_s": 15.0,
+      "sim_duration_ms": 1500,
+      "resources": ["arm:{arm}", "drop:{drop_id}"]
+    },
+    {
+      "name": "retract",
+      "kind": "joint",
+      "arms": ["{arm}"],
+      "named": {"{arm}_shoulder_pitch": -0.32, "{arm}_elbow_pitch": 0.52},
+      "speed_scale": 0.2,
+      "timeout_s": 20.0,
+      "sim_duration_ms": 600,
+      "resources": ["arm:{arm}"]
+    }
+  ]
+}
