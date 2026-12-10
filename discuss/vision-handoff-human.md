@@ -121,13 +121,19 @@
 
 ## 7. 产物位置
 
-| 路径 | 内容 |
-|---|---|
-| `zhike/vision/menu_locator.py` | 全部代码（定位 + 校准 + 指尖 + 判定 + 批量） |
-| `zhike/vision/SETUP.md` | 安装/自检/跑判定的逐条说明，含已踩过的坑 |
-| `vision-test-data/photos-session1/` | 第一组样张 25 张（1 张空白对照 + 24 张指向） |
-| `vision-test-data/results-final/` | 当前唯一有效判定结果（report.csv + 24 张判定图） |
-| `vision-test-data/reference-standard-logos.jpg` | 三张商标的原始对照图（色相实测用） |
+| 路径 | 内容 | 在 GitHub 上？ |
+|---|---|---|
+| `zhike/vision/menu_locator.py` | 全部代码（定位 + 校准 + 指尖 + 判定 + 批量） | ✅ 有 |
+| `zhike/vision/SETUP.md` | 安装/自检/跑判定的逐条说明，含已踩过的坑 | ✅ 有 |
+| `vision-test-data/results-final/report.csv` | 24 张判定明细（状态/判定/指尖坐标） | ✅ 有 |
+| `vision-test-data/photos-session1/` | 第一组样张 25 张（1 张空白对照 + 24 张指向） | ❌ 无（被 `*.jpg` 屏蔽） |
+| `vision-test-data/results-final/*.png` | 24 张判定叠加图（绿框 = 判定的目标） | ❌ 无（被 `*.png` 屏蔽） |
+| `vision-test-data/reference-standard-logos.jpg` | 三张商标的原始对照图 | ❌ 无 |
+| `zhike/vision/models/hand_landmarker.task` | 手部模型 7.5MB | ❌ 无（按 SETUP.md 自行下载） |
+
+> ⚠️ **图片不在仓库里**：队里的 `.gitignore` 屏蔽了 `*.jpg / *.png / *.pdf`。
+> 所以你 clone 下来只能看到代码和 `report.csv`，**看不到样张和判定图**。
+> 需要看图直接找视觉组要，或者让我们单独打包发你。
 
 跑一次判定（供你复现）：
 
