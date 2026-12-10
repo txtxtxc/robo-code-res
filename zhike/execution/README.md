@@ -7,7 +7,8 @@
 （均为本地资料，未放入公开仓库，避免把主办方文档与内部任务书公开）。
 团队自定义“协议 1.1”与指南“1.1”是两个版本体系。
 
-仓库：`https://github.com/txtxtxc/robo-code-res`，la 分支 `codex/la-motion`。
+仓库：`https://github.com/txtxtxc/robo-code-res`，la 永久分支 `la_execution`
+（所有 la 提交都在此分支；每天先 `git merge origin/main` 再开工）。
 
 ## 1. 责任边界（不做的事）
 

@@ -9,20 +9,21 @@
 |---|---|
 | 仓库 | `https://github.com/txtxtxc/robo-code-res`（公开） |
 | 本地克隆 | `C:\Users\30471\Downloads\robo-code-res` |
-| la 分支 | `codex/la-motion`（从 `main` 新建；团队此前只有 `main`、`Vision`） |
-| commit | 本次提交见 `git log`，提交信息 `feat(execution): ...` |
-| PR | **未创建**：无 `gh` CLI、本机未存 GitHub 推送凭据；需 la 本人或 txc 在网页创建，目标分支暂为 `main`（团队还没有 `develop`） |
+| **la 永久分支** | **`la_execution`** — 基于 `main`，已合并此前 6 个任务分支的全部 7 个提交；**以后所有 la 工作都提交到这个分支**，不再新开分支 |
+| 分支同步方式 | 每天开工先 `git fetch origin && git merge origin/main`（集成分支优先 merge，不改写已推送历史） |
+| commit | 见 `git log --oneline`，提交信息 `feat(execution): ...` / `fix(execution): ...` |
+| PR | 由 `la_execution` 指向 `main` 的一条持续 PR（txc 合入后继续在同一分支推后续提交）；团队暂无 `develop` |
 | `config/team_branches.json` | 不存在（txc 待建） |
 | `zhike/protocol.py`（txc） | 不存在 |
 | `zhike/infrastructure/mcp_gateway.py`（txc） | 不存在 |
-| 根 `.gitignore` | 不存在（txc 待建），本模块自带 `zhike/execution/.gitignore` 忽略 `__pycache__/` |
+| 根 `.gitignore` | 不存在（txc 待建），本模块自带 `zhike/execution/.gitignore` 忽略 `__pycache__/` 与实验记录 |
 | 仓库原有内容 | 仅根 `README.md`，无 `zhike/`、`config/`、`tests/` 目录 |
 
 提交方式：只暂存自己的路径 `git add zhike/execution tests/execution`，不要 `git add .`。
 推送由 la 本人在自己的终端执行（Credential Manager 会提示登录），或请仓库所有者把
 `liai-work` 加为 collaborator。
-本次提交时本机到 github.com 的网络不可达（TCP 443 超时/重置、无本地代理），因此远端还没有
-`codex/la-motion`；已另存离线包 `la-motion.bundle` 与补丁 `0001-*.patch` 供换机推送。
+此前网络多次中断时留下的离线包（`la-motion.bundle`、`depth-and-probe.bundle`、`patch*/`）
+已不再需要，不提交、可删除。
 
 ## 2. 变更文件
 
