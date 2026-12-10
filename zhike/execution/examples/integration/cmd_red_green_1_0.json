@@ -1,0 +1,16 @@
+{
+  "schema_version": "1.0",
+  "command_id": "cmd_fixture_red_green_1_0",
+  "session_id": "s_fixture",
+  "order_version": 1,
+  "created_at_ms": 4000,
+  "action": "dual_transfer",
+  "targets": [
+    {"item_id": "cup", "source_id": "S1", "drop_id": "D_LEFT", "quantity": 1},
+    {"item_id": "cup", "source_id": "S2", "drop_id": "D_RIGHT", "quantity": 1}
+  ],
+  "arm": "both",
+  "grasp_profile": "cup_iso_demo",
+  "expected_scene_id": "scene_fixture_001",
+  "confirmation_id": "confirm_fixture_003"
+}
