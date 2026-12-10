@@ -37,6 +37,7 @@
 python -m zhike.execution.grasp_compare add --record my_record.json
 python -m zhike.execution.grasp_compare validate
 python -m zhike.execution.grasp_compare summarize --out experiments/records/report.md
+python -m zhike.execution.grasp_compare digest --out experiments/records/digest.md   # 一页摘要（答辩用）
 ```
 
 ## 4. 记录字段（校验规则写死在代码里）

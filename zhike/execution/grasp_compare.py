@@ -316,6 +316,53 @@ def _cmd_validate(args) -> int:
     return 0
 
 
+def render_digest(summary: dict) -> str:
+    """一页摘要：给答辩/交接用；样本不足时明确禁止下结论。"""
+
+    lines = ["## 抓取对比摘要", ""]
+    total = summary.get("total", 0)
+    if not total:
+        return "## 抓取对比摘要\n\n没有记录：先按 `experiments/grasp_compare.md` 采集。\n"
+
+    modes = summary.get("modes", {})
+    for mode, stats in modes.items():
+        caveat = "（样本 < 10，只能当初步观察）" if stats["attempts"] < 10 else ""
+        lines.append(f"- {mode}：共 {stats['attempts']} 次，成功 {stats['success']}"
+                     f"（{stats['success_rate']}）{caveat}")
+
+    for mode in modes:
+        rows = {key.split("|", 1)[1]: stats
+                for key, stats in summary.get("by_mode_strategy", {}).items()
+                if key.startswith(mode + "|")}
+        if len(rows) < 2:
+            continue
+        names = sorted(rows, key=lambda name: rows[name]["success_rate"] or 0,
+                       reverse=True)
+        best, other = names[0], names[-1]
+        if all(rows[name]["attempts"] >= 10 for name in names):
+            lines.append(
+                f"- {mode} 策略：{best} 成功率更高"
+                f"（{rows[best]['success_rate']} vs {rows[other]['success_rate']}），"
+                "可写“在该样本与条件下更稳”，不要外推到别的物品/夹爪"
+            )
+        else:
+            lines.append(
+                f"- {mode} 策略：样本不足"
+                f"（{best}={rows[best]['attempts']} 次，{other}={rows[other]['attempts']} 次），"
+                "只写“初步观察，不下结论”"
+            )
+
+    failure_bits = [
+        f"{mode}: empty={stats['empty']} aborted={stats['aborted']} "
+        f"dropped={stats['dropped']} unknown={stats['unknown']}"
+        for mode, stats in modes.items()
+    ]
+    lines.append("- 失败构成：" + "；".join(failure_bits))
+    lines.append("- 口径：只有 `phase=contact` + `held=true` + 视觉 `lifted=true` 算成功；"
+                 "`held` 是开度启发式，不是力或牢固证明；mock 与 real 必须分开说。")
+    return "\n".join(lines) + "\n"
+
+
 def _cmd_summarize(args) -> int:
     records = load_records(args.records)
     summary = summarize(records)
@@ -328,6 +375,20 @@ def _cmd_summarize(args) -> int:
         print(f"报告已写入 {args.out}")
     else:
         print(markdown)
+    return 0
+
+
+def _cmd_digest(args) -> int:
+    records = load_records(args.records)
+    digest = render_digest(summarize(records))
+    if args.out:
+        out_dir = os.path.dirname(os.path.abspath(args.out))
+        os.makedirs(out_dir, exist_ok=True)
+        with open(args.out, "w", encoding="utf-8") as handle:
+            handle.write(digest)
+        print(f"摘要已写入 {args.out}")
+    else:
+        print(digest)
     return 0
 
 
@@ -348,6 +409,10 @@ def main(argv=None) -> int:
     summarize_cmd = sub.add_parser("summarize", help="生成 Markdown 统计报告")
     summarize_cmd.add_argument("--out", default=None, help="输出 md 路径；省略则打印")
     summarize_cmd.set_defaults(func=_cmd_summarize)
+
+    digest_cmd = sub.add_parser("digest", help="生成一页摘要（答辩/交接用）")
+    digest_cmd.add_argument("--out", default=None, help="输出 md 路径；省略则打印")
+    digest_cmd.set_defaults(func=_cmd_digest)
 
     args = parser.parse_args(argv)
     return args.func(args)
