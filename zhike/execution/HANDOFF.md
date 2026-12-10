@@ -12,7 +12,8 @@
 | **la 永久分支** | **`la_execution`** — 基于 `main`，已合并此前 6 个任务分支的全部 7 个提交；**以后所有 la 工作都提交到这个分支**，不再新开分支 |
 | 分支同步方式 | 每天开工先 `git fetch origin && git merge origin/main`（集成分支优先 merge，不改写已推送历史） |
 | commit | 见 `git log --oneline`，提交信息 `feat(execution): ...` / `fix(execution): ...` |
-| PR | 由 `la_execution` 指向 `main` 的一条持续 PR（txc 合入后继续在同一分支推后续提交）；团队暂无 `develop` |
+| PR #4 | **已合并进 `main`**（merge commit `39b5d4f`，合并时含 10 个提交，到 `c769fce` 为止） |
+| 待合 PR #5 | `la_execution → main`：`965592b`（dual_transfer 修复）+ `c98a626`（fixtures/报告模板/txc 交接）+ 同步用的 merge commit。合并后 `la_execution` 与 `main` 重新对齐 |
 | `config/team_branches.json` | 不存在（txc 待建） |
 | `zhike/protocol.py`（txc） | 不存在 |
 | `zhike/infrastructure/mcp_gateway.py`（txc） | 不存在 |
@@ -178,7 +179,8 @@ la 只能证明“控制阶段完成”，放置数、领取数、组装是否�
 ## 8. 分支与「合并后同步」流程（la 唯一永久分支）
 
 **约定**：`la_execution` 是 la 的**唯一永久分支**。所有后续工作都提交到这里，不再按任务新开分支；
-PR 只保留一条（当前 #4，`la_execution → main`），合并后继续在同一分支推后续提交。
+PR 按“当前待合的那一条”走：PR #4 已合并，后续提交由 **PR #5**（`la_execution → main`）承接；
+合并后继续在同一分支推，逐条开补充 PR。
 
 ### 每天开工
 
