@@ -72,9 +72,11 @@ class Journal:
             return self._records
 
     def _fold(self, event: dict) -> None:
+        if not isinstance(event, dict):
+            raise JournalError("账本事件必须是 JSON 对象")
         command_id = event.get("command_id")
-        if not command_id:
-            return
+        if not isinstance(command_id, str) or not command_id:
+            raise JournalError("账本事件缺少合法的 command_id（必须是非空字符串）")
         record = self._records.setdefault(
             command_id,
             {

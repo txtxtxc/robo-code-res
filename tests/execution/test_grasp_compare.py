@@ -195,5 +195,52 @@ class CliTest(unittest.TestCase):
         self.assertIn("real", text)
 
 
+class DigestTest(unittest.TestCase):
+    def _records(self, strategy: str, successes: int, total: int) -> list[dict]:
+        records = []
+        for index in range(total):
+            if index < successes:
+                records.append(gc.make_record(
+                    mode="real", item_id="cup", strategy=strategy,
+                    grasp_profile="cup_iso_demo", phase="contact", held=True,
+                    opening_m=0.012, contact_gap_m=0.024, lifted=True,
+                    outcome="success", recorded_at_ms=1000 + index))
+            else:
+                records.append(gc.make_record(
+                    mode="real", item_id="cup", strategy=strategy,
+                    grasp_profile="cup_iso_demo", phase="done", held=False,
+                    opening_m=0.001, outcome="empty", recorded_at_ms=2000 + index))
+        return records
+
+    def test_small_sample_forbids_conclusion(self):
+        records = self._records("one_step_close", 1, 3) + \
+            self._records("two_step_approach", 2, 3)
+        digest = gc.render_digest(gc.summarize(records))
+        self.assertIn("样本不足", digest)
+        self.assertIn("初步观察", digest)
+        self.assertNotIn("成功率更高", digest)
+
+    def test_enough_sample_allows_comparison(self):
+        records = self._records("one_step_close", 5, 10) + \
+            self._records("two_step_approach", 8, 10)
+        digest = gc.render_digest(gc.summarize(records))
+        self.assertIn("成功率更高", digest)
+        self.assertIn("two_step_approach", digest)
+        self.assertIn("0.8", digest)
+        self.assertIn("不要外推", digest)
+
+    def test_digest_cli_writes_file(self):
+        tmpdir = tempfile.mkdtemp(prefix="zhike-digest-")
+        records = os.path.join(tmpdir, "records.jsonl")
+        for record in self._records("one_step_close", 5, 10):
+            gc.append_record(records, record)
+        out = os.path.join(tmpdir, "digest.md")
+        self.assertEqual(gc.main(["--records", records, "digest", "--out", out]), 0)
+        with open(out, "r", encoding="utf-8") as handle:
+            text = handle.read()
+        self.assertIn("抓取对比摘要", text)
+        self.assertIn("口径", text)
+
+
 if __name__ == "__main__":
     unittest.main()

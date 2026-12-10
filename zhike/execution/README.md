@@ -1,4 +1,4 @@
-# 知客执行版块（版块三 / la）
+﻿# 知客执行版块（版块三 / la）
 
 动作适配、双臂执行、组装技能与反馈语义。本目录是 la 的唯一修改范围；
 真机尚未接入，**当前所有能力数字来自 mock 与 fake gateway，不代表真机已验证**。
@@ -29,7 +29,7 @@
 | 运行数据 | `runtime/execution/`（账本、demo 产物），不进版本库 |
 
 ```bash
-# 全部单元测试（187 个，约 13 s）
+# 全部单元测试（204 个，约 13 s）
 python -m unittest discover -s tests/execution -t tests/execution -v
 
 # mock 自检演示：双臂并行 / 资源冲突 / 拧盖 / 1.0 兼容 / 停止 / 产物检查
@@ -75,12 +75,13 @@ zhike/execution/
   probe.py             # arm 之前的只读探测清单（不调用 arm/move/gripper/stop）
   selfcheck.py         # 一键巡检：能力 + 探测 + health + 一条样例任务 + 账本
   AUDIT.md             # 自查报告：修复项、回归测试与已知限制
-TXC_HANDOFF.md       # 给 txc 的一页交接：合并 PR、gateway 接口、协议扩展、部署配置
+  TXC_HANDOFF.md       # 给 txc 的一页交接：合并 PR、gateway 接口、协议扩展、部署配置
+  ISSUES.md            # 可直接粘贴的协议 Issue 文本（+ 一条 Scene 对齐）
   DEPTH_CONTRACT.md    # 给 ml 的深度与坐标字段契约
   PROBE_CHECKLIST.md   # 真机只读探测清单（手工检查 + 判定规则 + 记录表）
   RUNBOOK.md           # 现场运行手册：arm 前检查 → 单臂 → 双臂 → 拧盖 → 证据清单
   experiments/         # 抓取对比实验计划/记录卡/示例报告（records/ 已忽略，不入库）
-examples/integration/ # 联调 fixture：红绿杯命令（1.0/1.1）、拧盖命令、Scene 1.1
+  examples/integration/ # 联调 fixture：红绿杯命令（1.0/1.1）、拧盖命令、Scene 1.1
   examples/            # 示例配置与模拟技能 profile
 tests/execution/       # 幂等、批处理、部分失败、未知、重启、停止、组装、产物、MCP、健康快照、抓取对比
 ```
@@ -246,6 +247,9 @@ progress_stalled_s / alerts / advisory_only`。
 15. 联调 fixture（`examples/integration/`，4 个文件）由 11 个测试压测：红杯+绿杯 1.1 批处理、
     拧盖命令、1.0 `dual_transfer` 都能在 mock 下跑到终态；1.1 命令在 1.0 适配器上必须被拒。
     这轮 fixture 反向压测又发现两个真 bug（见 `AUDIT.md` 第 7、8 条）。
+16. 鲁棒性：6 个 fuzz 测试对命令/产物/坐标/账本/profile/健康快照随机注入垃圾，只允许结构化
+    拒绝；8 个盲区测试覆盖 organizer 委托、`pose_global` 两条路径、`gripper_set`、账本状态
+    与 demo CLI。fuzz 抓到第 9 个缺陷（账本坏行 `TypeError` → `JournalError`）。
 
 未验证（真机相关，不能声称已实现）：
 
@@ -270,6 +274,7 @@ progress_stalled_s / alerts / advisory_only`。
 python -m zhike.execution.grasp_compare add --record my_record.json
 python -m zhike.execution.grasp_compare validate
 python -m zhike.execution.grasp_compare summarize --out experiments/records/report.md
+python -m zhike.execution.grasp_compare digest --out experiments/records/digest.md
 ```
 
 - 两种策略：`one_step_close` 与 `two_step_approach`；每组「物品 × 策略」≥10 次。
