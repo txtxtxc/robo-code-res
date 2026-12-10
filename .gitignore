@@ -1,0 +1,10 @@
+# 屏蔽虚拟环境和 Python 缓存
+.venv/
+__pycache__/
+*.pyc
+
+# 屏蔽大文件（文档和图片）
+*.pdf
+*.png
+*.jpg
+*.jpeg
