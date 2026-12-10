@@ -163,3 +163,57 @@ la 只能证明“控制阶段完成”，放置数、领取数、组装是否�
 5. PhysBrain 真实产物样例与 `.jyson` 实际格式。
 6. 仓库写权限与 PR：`liai-work` 需要 collaborator 权限或在本人终端登录推送；txc 补 `develop`
    集成分支与 `config/team_branches.json` 后，PR 目标改为 `develop`。
+
+## 8. 分支与「合并后同步」流程（la 唯一永久分支）
+
+**约定**：`la_execution` 是 la 的**唯一永久分支**。所有后续工作都提交到这里，不再按任务新开分支；
+PR 只保留一条（当前 #4，`la_execution → main`），合并后继续在同一分支推后续提交。
+
+### 每天开工
+
+```bash
+cd C:\Users\30471\Downloads\robo-code-res
+git switch la_execution
+git fetch origin
+git merge origin/main        # txc 建了 develop 之后改成 git merge origin/develop
+git status                   # 确认干净后再改代码
+```
+
+### 提交与推送
+
+```bash
+python -m unittest discover -s tests/execution     # 必须绿
+git add zhike/execution tests/execution            # 只暂存自己的路径，不要 git add .
+git commit -m "feat(execution): ..."
+git push
+```
+
+推送前检查：① 测试通过；② `git status` 里没有别人的文件；③ 提交信息用 `feat|fix|docs(execution):` 前缀。
+
+### 合并 PR 之后（关键一步）
+
+```bash
+git switch la_execution
+git fetch origin
+git merge origin/main        # 把合并后的 main 拉回永久分支
+git push                      # la_execution 与 main 重新对齐
+```
+
+要点：
+
+- 合并 PR 时选 **Merge pull request（merge commit）**，不要 Squash —— 保留 8 个提交的语义分界；
+- **不要点 “Delete branch”**：`la_execution` 是长期分支，删了就要重建；
+- 若 GitHub 按钮为灰色或提示需要 review，说明分支保护生效，必须等 txc（或仓库所有者）合；
+- 合并后如果 `git log --oneline` 顶部出现 merge commit 属正常；`git merge` 只前进、不改写已推送历史；
+- 冲突处理：自己实现内的冲突自行解决；`zhike/protocol.py`、根配置、跨模块冲突交 txc，不擅自 ours/theirs；
+- 网络不稳时重试 `git push`（本机实测多次 443 超时后重试可成功）；不要为了推送去改历史。
+
+### 分支现状（保持更新）
+
+| 分支 | 用途 |
+|---|---|
+| `main` | 集成分支（txc 验证后发布） |
+| `la_execution` | **la 永久分支**，所有提交来源 |
+| `ctl_language` / `Vision` | 其他成员的开发分支 |
+| `develop`（待 txc 创建） | 未来 PR 目标 |
+
