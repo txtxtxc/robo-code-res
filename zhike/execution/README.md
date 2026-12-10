@@ -29,7 +29,7 @@
 | 运行数据 | `runtime/execution/`（账本、demo 产物），不进版本库 |
 
 ```bash
-# 全部单元测试（176 个，约 12 s）
+# 全部单元测试（187 个，约 13 s）
 python -m unittest discover -s tests/execution -t tests/execution -v
 
 # mock 自检演示：双臂并行 / 资源冲突 / 拧盖 / 1.0 兼容 / 停止 / 产物检查
@@ -75,10 +75,12 @@ zhike/execution/
   probe.py             # arm 之前的只读探测清单（不调用 arm/move/gripper/stop）
   selfcheck.py         # 一键巡检：能力 + 探测 + health + 一条样例任务 + 账本
   AUDIT.md             # 自查报告：修复项、回归测试与已知限制
+TXC_HANDOFF.md       # 给 txc 的一页交接：合并 PR、gateway 接口、协议扩展、部署配置
   DEPTH_CONTRACT.md    # 给 ml 的深度与坐标字段契约
   PROBE_CHECKLIST.md   # 真机只读探测清单（手工检查 + 判定规则 + 记录表）
   RUNBOOK.md           # 现场运行手册：arm 前检查 → 单臂 → 双臂 → 拧盖 → 证据清单
-  experiments/         # 抓取对比实验计划与记录（records/ 已忽略，不入库）
+  experiments/         # 抓取对比实验计划/记录卡/示例报告（records/ 已忽略，不入库）
+examples/integration/ # 联调 fixture：红绿杯命令（1.0/1.1）、拧盖命令、Scene 1.1
   examples/            # 示例配置与模拟技能 profile
 tests/execution/       # 幂等、批处理、部分失败、未知、重启、停止、组装、产物、MCP、健康快照、抓取对比
 ```
@@ -241,6 +243,9 @@ progress_stalled_s / alerts / advisory_only`。
     ManualClock 无人推进时阶段快速返回 unknown 而不是死循环；`driver=real` 别名；
     配置层 ValueError 变成 `rejected` 而不是抛给调用方；1.0 能力清单不再带 `notes`；
     selfcheck 只接受 mock（CLI 明确报错而非 traceback）；stop 只对在途命令记账。
+15. 联调 fixture（`examples/integration/`，4 个文件）由 11 个测试压测：红杯+绿杯 1.1 批处理、
+    拧盖命令、1.0 `dual_transfer` 都能在 mock 下跑到终态；1.1 命令在 1.0 适配器上必须被拒。
+    这轮 fixture 反向压测又发现两个真 bug（见 `AUDIT.md` 第 7、8 条）。
 
 未验证（真机相关，不能声称已实现）：
 
@@ -256,7 +261,10 @@ progress_stalled_s / alerts / advisory_only`。
 ## 12. 抓取策略对比（实验脚手架）
 
 主办方方向 3。工具只做记录与统计，不产生运动；实验计划见
-[experiments/grasp_compare.md](experiments/grasp_compare.md)。
+[experiments/grasp_compare.md](experiments/grasp_compare.md)，现场填表用
+[experiments/grasp_record_cards.md](experiments/grasp_record_cards.md)，报告格式见
+[experiments/grasp_report_example.md](experiments/grasp_report_example.md)
+（示例为 `mode=mock` 模拟数据，不是真机结果）。
 
 ```bash
 python -m zhike.execution.grasp_compare add --record my_record.json

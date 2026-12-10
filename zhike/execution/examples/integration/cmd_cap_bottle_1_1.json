@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.1",
+  "command_id": "cmd_fixture_cap_bottle",
+  "session_id": "s_fixture",
+  "order_version": 4,
+  "created_at_ms": 3000,
+  "action": "execute_task",
+  "plan_id": "plan_fixture_cap_bottle",
+  "targets": [],
+  "arm": "left",
+  "grasp_profile": null,
+  "expected_scene_id": "scene_fixture_001",
+  "confirmation_id": "confirm_fixture_002",
+  "tasks": [
+    {
+      "task_id": "task_cap_bottle",
+      "request_id": "req_bottle",
+      "action": "cap_bottle",
+      "target_id": "bottle_01",
+      "partner_target_id": "cap_01",
+      "source_id": "S1",
+      "drop_id": null,
+      "arm": "left",
+      "depends_on": [],
+      "resources": ["arm:left", "fixture:F_CAP", "object:bottle_01"],
+      "skill_profile": "cap_bottle.mock",
+      "expected_scene_id": "scene_fixture_001"
+    }
+  ]
+}

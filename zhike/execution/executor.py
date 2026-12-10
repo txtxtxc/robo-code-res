@@ -359,6 +359,19 @@ class ExecutionExecutor:
         return feedback
 
 
+    def _max_parallel(self, caps: dict) -> int:
+        """读取并行上限；1.0 能力清单不含该字段时回退到配置，未验证双臂则强制 1。"""
+
+        caps_cfg = dict(self._cfg.get("capabilities") or {})
+        raw = caps.get("max_parallel_tasks", caps_cfg.get("max_parallel_tasks", 1))
+        try:
+            value = int(raw)
+        except (TypeError, ValueError):
+            value = 1
+        if not caps.get("supports_dual_transfer"):
+            value = 1
+        return max(1, value)
+
     # ---- 任务展开 -------------------------------------------------------
     def _prepare(self, command: dict, action: str) -> tuple[list, list, list, str]:
         caps = self._capabilities
@@ -390,7 +403,11 @@ class ExecutionExecutor:
         policy = str(batch_cfg.get("conflict_policy") or "reject")
         note = ""
         if len(tasks) > 1:
-            max_parallel = int(caps.get("max_parallel_tasks") or 1)
+            max_parallel = self._max_parallel(caps)
+            # 1.0 的 dual_transfer 本身就是“已验证的双臂入口”；能力清单裁剪掉
+            # max_parallel_tasks 时不能因此把两个任务误判为超限。
+            if action == "dual_transfer" and caps.get("supports_dual_transfer"):
+                max_parallel = max(max_parallel, 2)
             if len(tasks) > max_parallel:
                 if policy != "serialize":
                     raise CapabilityUnsupported(
@@ -480,7 +497,9 @@ class ExecutionExecutor:
                     "task_id": f"{command['command_id']}:task_{index + 1}",
                     "request_id": None,
                     "reference_id": None,
-                    "action": action,
+                    # dual_transfer 是“两次 transfer_one”的旧命令外壳；每个任务的动作仍是 transfer_one，
+                    # 否则白名单 profile（applies_to=["transfer_one"]）会被错误拒绝。
+                    "action": "transfer_one" if action == "dual_transfer" else action,
                     "item_id": target.get("item_id"),
                     "source_id": target.get("source_id"),
                     "drop_id": target.get("drop_id"),
