@@ -1,0 +1,25 @@
+﻿文件,状态,判定,指尖x,距卡心,遮挡辅助,说明
+test1.jpg,unique,雪碧,686,50,,指尖在卡片框外，取最近卡心「雪碧」 50px（卡片位置取自calib）
+test2.jpg,unique,雪碧,654,82,,指尖在卡片框外，取最近卡心「雪碧」 82px（卡片位置取自calib）
+test3.jpg,unique,雪碧,713,23,,指尖在卡片框外，取最近卡心「雪碧」 23px（卡片位置取自calib）
+test4.jpg,unique,雪碧,616,57,,指尖在卡片框外，取最近卡心「雪碧」 57px（卡片位置取自live）
+test5.jpg,unique,可口可乐,417,35,,指尖在卡片框外，取最近卡心「可口可乐」 35px（卡片位置取自live）
+test6.jpg,unique,雪碧,580,156,,指尖在卡片框外，取最近卡心「雪碧」 156px（卡片位置取自calib）
+test7.jpg,unique,雪碧,783,175,,指尖在卡片框外，取最近卡心「雪碧」 175px（卡片位置取自live）
+test8.jpg,unique,雪碧,578,158,,指尖在卡片框外，取最近卡心「雪碧」 158px（卡片位置取自calib）
+test9.jpg,unique,可口可乐,358,3,,指尖在卡片框外，取最近卡心「可口可乐」 3px（卡片位置取自calib）
+test10.jpg,unique,可口可乐,439,92,,指尖在卡片框外，取最近卡心「可口可乐」 92px（卡片位置取自live）
+test11.jpg,unique,雪碧,831,95,,指尖在卡片框外，取最近卡心「雪碧」 95px（卡片位置取自calib）
+test12.jpg,unique,可口可乐,482,80,,指尖在卡片框外，取最近卡心「可口可乐」 80px（卡片位置取自live）
+test13.jpg,unique,芬达,955,46,,指尖在卡片框外，取最近卡心「芬达」 46px（卡片位置取自live）
+test14.jpg,unknown,,,,,solutions 不可用（ImportError）；MediaPipe(tasks) 没检测到手
+test15.jpg,unique,芬达,815,,,"食指指尖 (815,331) 落在「芬达」卡框内"
+test16.jpg,unique,芬达,914,39,,指尖在卡片框外，取最近卡心「芬达」 39px（卡片位置取自live）
+test17.jpg,unique,可口可乐,436,60,,指尖在卡片框外，取最近卡心「可口可乐」 60px（卡片位置取自live）
+test18.jpg,unique,可口可乐,287,68,,指尖在卡片框外，取最近卡心「可口可乐」 68px（卡片位置取自calib）
+test19.jpg,unique,可口可乐,305,50,,指尖在卡片框外，取最近卡心「可口可乐」 50px（卡片位置取自calib）
+test20.jpg,unique,芬达,979,23,,指尖在卡片框外，取最近卡心「芬达」 23px（卡片位置取自live）
+test21.jpg,unique,雪碧,731,5,,指尖在卡片框外，取最近卡心「雪碧」 5px（卡片位置取自calib）
+test22.jpg,unique,芬达,917,,,"食指指尖 (917,370) 落在「芬达」卡框内"
+test23.jpg,unique,雪碧,590,146,,指尖在卡片框外，取最近卡心「雪碧」 146px（卡片位置取自calib）
+test24.jpg,unique,雪碧,709,160,,指尖在卡片框外，取最近卡心「雪碧」 160px（卡片位置取自live）
