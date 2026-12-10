@@ -1,0 +1,31 @@
+{
+  "profile_id": "place_cup_left",
+  "skill": "deliver",
+  "protocol_version": "1.1",
+  "validated": false,
+  "simulated": true,
+  "applies_to": {"actions": ["transfer_one"], "items": ["cup"]},
+  "default_arm": "left",
+  "requires": {"routes": false, "calibration": false},
+  "stages": [
+    {"name": "pre", "kind": "joint", "arms": ["{arm}"],
+     "named": {"{arm}_shoulder_pitch": 0.15, "{arm}_elbow_pitch": -0.3},
+     "speed_scale": 0.1, "timeout_s": 8, "sim_duration_ms": 150, "resources": ["arm:{arm}"]},
+    {"name": "move", "kind": "pose_linear", "arms": ["{arm}"],
+     "pose": {"pose_ref": "drop_above"}, "speed_scale": 0.1, "timeout_s": 8,
+     "sim_duration_ms": 150, "resources": ["arm:{arm}", "drop:{drop_id}"]},
+    {"name": "lower", "kind": "joint", "arms": ["{arm}"],
+     "named": {"{arm}_elbow_pitch": -0.4},
+     "speed_scale": 0.1, "timeout_s": 8, "sim_duration_ms": 150, "resources": ["arm:{arm}"]},
+    {"name": "release", "kind": "gripper_open", "arms": ["{arm}"],
+     "timeout_s": 5, "sim_duration_ms": 100, "resources": ["arm:{arm}", "drop:{drop_id}"]},
+    {"name": "retract", "kind": "joint", "arms": ["{arm}"],
+     "named": {"{arm}_shoulder_pitch": 0.2, "{arm}_elbow_pitch": -0.35},
+     "speed_scale": 0.1, "timeout_s": 8, "sim_duration_ms": 150, "resources": ["arm:{arm}"]}
+  ],
+  "notes": [
+    "动作包骨架：关节值/位姿均为占位，必须现场录点后替换",
+    "放置完成只代表控制阶段结束，物品是否到位需视觉核验",
+    "真机启用前补齐 routes/calibration 前置条件"
+  ]
+}
