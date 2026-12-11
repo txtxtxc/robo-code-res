@@ -25,6 +25,19 @@
 | 设备 | PICO 4 Ultra / PICO 5 Space Pro / Quest 3 / 3S；simulation 或 hardware | README |
 | 标定输出 | `lite_config/calibration.yaml`；CAN 端口绑定在 `lite_config/can_ports.yaml` | README |
 | 本机日志 | `log-vr/launcher/`（含 Git 版本、ROS 参数、退出原因） | README |
+| HTTP API | `/api/status`（含 `scan`、`calibration` 段）、`/api/motors/scan`、`/api/calibration/start`、`/api/constants`、`/api/session/*`、`/api/options`、`/api/can/ports`、`/api/devices/scan` | VALIDATION.md、INTERFACE-WEB.md |
+
+## 2.1 官方已验证范围（VALIDATION.md，2026-12-09）
+
+| 项 | 结论 |
+|---|---|
+| 只读电机扫描（真机） | 实际跑过：`confirmed_total/expected_total=16/16`，can0 `11–18`、can1 `21–28`，两路「通过」；扫描不使能电机 |
+| 真机标定 | **未做**：需要操作员现场托稳双臂完成 full/quick 采样，未连接 CAN/电机/头显、未写标定文件 |
+| ROS 遥操会话 / 标定采样 | **仍需实机验收**（该文档明说） |
+| 软件测试规模 | 核心 745 passed / 脚本层 579 passed（官方口径） |
+| 网页控制台 | 无头 Chrome mock 渲染核对；真机页面只读可用 |
+
+这直接决定 12/11 的安排：**扫描可以放心用，标定必须人扶着做，遥操会话第一次跑要按“第一次”对待。**
 
 ## 3. ROS 接口（INTERFACE.md 摘要）
 
