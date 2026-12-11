@@ -29,7 +29,7 @@
 | 运行数据 | `runtime/execution/`（账本、demo 产物），不进版本库 |
 
 ```bash
-# 全部单元测试（223 个，约 13 s）
+# 全部单元测试（224 个，约 13 s）
 python -m unittest discover -s tests/execution -t tests/execution -v
 
 # mock 自检演示：双臂并行 / 资源冲突 / 拧盖 / 1.0 兼容 / 停止 / 产物检查
@@ -87,6 +87,7 @@ zhike/execution/
   ASSEMBLY_SHEET.md    # 装配记录表：16 维关节、夹爪实测、头部相机、上电检查、阶段验收
   EMERGENCY_CARD.md    # 口袋应急卡：症状→断电/排查/话术，A5 打印
   DEMO_SCRIPT.md       # 8 分钟路演脚本骨架（时间轴、演示细节、降级话术、答辩五问）
+  FIELD_TODAY.md       # 到场 60 分钟清单：studio 自检→标定核对→录点→生成包→MCP 缺失时怎么办
   experiments/         # 抓取对比实验计划/记录卡/示例报告（records/ 已忽略，不入库）
   examples/integration/ # 联调 fixture：红绿杯命令（1.0/1.1）、拧盖命令、Scene 1.1
   examples/packs/      # 动作包骨架：pick_cup_left / place_cup_left / cap_place（占位值、mock-only）
