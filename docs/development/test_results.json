@@ -94,6 +94,19 @@
       "outcome": "passed",
       "evidence": "tests/visual_language_agent/test_colloquial.py",
       "note": "Distinct historical version, not a new test execution during log backfill."
+    },
+    {
+      "id": "RUN-PLANNER-194",
+      "stage": "DEV-018",
+      "date": "2026-12-11",
+      "executed_at": "2026-12-11T14:44:56+08:00",
+      "source_kind": "local_test_execution",
+      "language_tests": 94,
+      "agent_tests": 100,
+      "total_tests": 194,
+      "outcome": "passed",
+      "evidence": "tests/visual_language_agent/test_task_planner.py",
+      "note": "Offline task planner and prompt builder; simulated observations only; no real vision, model, microphone or robot execution."
     }
   ],
   "measurements": [
@@ -533,20 +546,21 @@
   "notes": [
     "No raw audio, credentials, original personal paths or full runtime reports included.",
     "Historical recorded results were not rerun during documentation backfill.",
-    "Current counts are 94 language + 80 agent = 174; do not sum historical totals."
+    "Current counts are 94 language + 100 agent = 194 (offline task planner added 20 tests)."
   ],
   "pending_designs": [
     {
       "path": "visual_language_agent/TASK_PLANNER_UPGRADE.md",
       "source_kind": "committed_design_document",
-      "implementation_status": "not_implemented",
+      "implementation_status": "offline_planner_implemented",
       "drop_points_calibrated": false,
       "publication_status": "design_published_separately",
       "design_commits": {
         "personal_main": "2c6a97c",
         "team_ctl_language": "fde529c"
       },
-      "discussion_time": null
+      "discussion_time": null,
+      "implementation_note": "纯离线规划器、提示词构造与模拟观察测试已实现；真实视觉观察、站点现场标定与 PhysBrain 提交未接入。"
     }
   ]
 }
