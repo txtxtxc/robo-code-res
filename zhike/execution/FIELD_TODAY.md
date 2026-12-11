@@ -51,14 +51,21 @@ python -m zhike.execution.teach_in \
 - [ ] 真机单包：`speed_scale=0.1`、安全员就位、人员在工作区外；只验证一个包；
 - [ ] 通过后再加 `--real --evidence "12/11 HH:MM 单臂实测通过"` 重新生成。
 
-## 4. 如果 MCP 8765 不存在
+## 4. MCP 已确认存在：先 smoke，再谈 gateway
 
-不要改 la 的 driver 去猜接口。按顺序做：
+txc 已确认机器人 PC 上有 MCP server（8765）。到场后按顺序：
 
-1. 用 studio 完成标定、扫描、录点（这些不需要 MCP）；
-2. la 层用 mock 演示“选包→阶段流→失败语义”，真机动作由 studio 遥操完成；
-3. 把 8765 的结论发给 txc，由他决定 gateway 走 ROS 还是网页 API；
-4. 答辩时明确：“执行层已就绪；官方栈当前以 ROS 为运动入口，MCP 通道待集成”。
+1. 只读检查（不 arm、不动）：
+
+```bash
+python -m zhike.execution.mcp_smoke --url http://<pc-ip>:8765/mcp
+```
+
+- 会话头有、15 个工具齐全、`capabilities.pose_frame` 有值 → 通道成立；
+- 401/403 → 找 token；缺工具 → 记下缺哪个，发 txc；
+2. 通过后，等 txc 注入 gateway，再跑 `RobotAdapter.probe_readonly()`；
+3. 若 MCP 与 studio 遥操共用数据源：先 `/vr_teleop/enable false` 退出遥操，再动；
+4. 做不到的环节照实写“未验证”，不用 studio 遥操冒充 la 的执行结果。
 
 ## 5. 证据（今天结束前）
 

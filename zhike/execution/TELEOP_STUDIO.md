@@ -72,16 +72,21 @@ left_gripper:
 - 已提供工具：`python -m zhike.execution.calibration_io --calibration lite_config/calibration.yaml`
   → 输出 16 维核对表，检查缺轴/多轴/方向/夹爪端点，退出码 0/1/2。
 
-## 5. 缺口：MCP 端点没有在文档里出现
+## 5. MCP 端点：已由 txc 确认真机存在（2026-12-11）
 
-- README 说依赖里有 `lite_mcp_server`，但 `main` 的文件树里**没有任何路径包含 mcp**（702 条目全量检查）；
-- README/INTERFACE/VALIDATION 里也**没有 8765/MCP 的描述**；网页控制台是 8766 且仅本机；
-- 结论：**“机器人 PC 上跑 MCP over HTTP 8765”这个假设还没有证据**。可能：
-  a) `lite_mcp_server` 由 `install_vr.sh` 从外部源安装（`SOURCE-VERSIONS.json` 可能列出，网络太差没拉下来）；
-  b) 官方改用 ROS 接口 + 网页控制台 API，MCP 是旧版集成方式；
-  c) 另有仓库/分支提供。
+- **txc 已确认：机器人 PC 上确实有 MCP server（8765）**，la 的 mcp driver 方案成立；
+- 本仓库 `main` 分支的文件树里没有该目录（702 条目），说明它由 `install_vr.sh` 从外部源安装或单独部署；
+  官方文档仍未描述 8765 —— 所以“存在”是事实，但“怎么启动、和 studio 共用哪些资源”仍需现场确认；
+- la 已提供只读检查脚本，到 PC 上一条命令即可确认握手/工具/能力：
 
-**在确认之前，la 的 mcp driver 不能假定 8765 存在。** 这是当前最大的集成风险。
+  ```bash
+  python -m zhike.execution.mcp_smoke --url http://127.0.0.1:8765/mcp     # 机器人 PC 本机
+  python -m zhike.execution.mcp_smoke --url http://<pc-ip>:8765/mcp       # 笔记本（需网络可达）
+  ```
+
+  只调用 initialize / tools/list / capabilities / get_status，不碰 arm/move/stop。
+
+仍待确认：MCP 的启动方式、token 分发、与 studio 数据源是否互斥。
 
 ## 6. 对 la 的计划意味着什么
 

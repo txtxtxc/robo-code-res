@@ -92,21 +92,14 @@ la 侧调用点：`RobotAdapter.probe_readonly()`、`health()`、`submit()`；mo
 - **文档与文件树里没有 MCP 8765**：README 声称依赖含 `lite_mcp_server`，但 702 个条目里没有该目录，
   也没有 8765 的描述。见 `TELEOP_STUDIO.md` 第 5 节。
 
-**因此 gateway 需要你裁决（la 的执行语义不变）：**
+**方案已定（2026-12-11）：你确认了机器人 PC 上有 MCP server，按方案 A 走。**
 
-| 方案 | 做法 | 代价 |
-|---|---|---|
-| A. 确认 studio 自带 MCP | 找到 `lite_mcp_server` 的启动方式，维持 la 现有 mcp driver | 最省事，但需证据 |
-| B. gateway 包 ROS 接口 | 启停走 `/vr_teleop/*`，运动走 `/lite_bridge/motion_command`，状态读 `/lite_bridge/get_status` | 要处理 16 维顺序与数据源锁，不能混用遥操 |
-| C. gateway 包网页 API | 用 `127.0.0.1:8766` + `X-VR-Console-Token` | 只本机、能力有限，不推荐做运动主通道 |
-
-**要问你的 5 个问题**：
-
-1. 机器人 PC 上有没有 MCP server（8765）？是 studio 拉起的还是单独装的？
-2. 若只有 ROS，gateway 选 B 还是 C？谁写、什么时候能给 la？
-3. `/joint_states` 的 16 维顺序是否等于标定文件块顺序（夹爪位置）？
-4. 演示时数据源怎么切（遥操示教 → 关节通路），谁按 START/stop？
-5. la 的 gateway 若跑在笔记本上，是否允许 SSH 隧道到 127.0.0.1:8766？
+- la 的 mcp driver 不需要改；只等你按第 2 节注入 gateway（`list_tools/call_tool/close`）。
+- 到现场先用只读脚本确认，不依赖 gateway：
+  `python -m zhike.execution.mcp_smoke --url http://<pc-ip>:8765/mcp`（只读，不 arm/不动）。
+- 仍需你确认：MCP 的启动命令与日志位置、token 怎么分发、**MCP 与 studio 遥操是否共用数据源**
+  （若共用，先按 studio 的 `/vr_teleop/enable false` 与 `/lite_bridge/set_source` 退出遥操）。
+- 其余关于 studio 的说明见 `TELEOP_STUDIO.md`。
 
 la 已交付 `calibration_io`：拿到 `lite_config/calibration.yaml` 就能核对 16 轴缺/多/方向/夹爪端点，
 **不依赖 txc**。
