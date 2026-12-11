@@ -111,6 +111,7 @@ agent.py：状态机与融合；frames.py：同帧绑定与回执包装；parser
 
 - task_goal.py：TaskGoal 结构；drop_selector.py：最近交付点选择；task_planner.py：plan_delivery / TaskPlanner / load_stations_config；task_prompt_builder.py：中英文提示词；delivery_stations.example.json：D1—D3 样例配置。
 - 样例中的 D1/D2/D3 全部 disabled、坐标与标定版本为 null，禁止直接用于真实规划；现场标定后按 world_root 米制坐标、放置区域和 calibration_revision 填入。
+- Demo：运行根目录 `启动任务规划演示.cmd`，或 `python -m visual_language_agent.planner_demo`；其中 D1—D3 为模拟坐标。
 - 运行测试：`python -m unittest discover -s tests/visual_language_agent -v`。
 - 规划结果只作预览：execution_authorized 与 physbrain_called 恒为 False，提示词不代表机器人执行授权。
 - 下一步：接入 ml 的目标、客户服务位置与交付区状态观察，再由独立适配层提交 PhysBrain。
