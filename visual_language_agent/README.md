@@ -3,6 +3,8 @@
 2026-12-11：首个可运行版本。Windows 同机运行语言和 ml 视觉前端，图像来自 Ubuntu 官方服务。
 已实现：任务解析、分流、有限状态机、同帧结果融合。未实现：网络传输、真实相机/PhysBrain 调用、运动。
 
+**两个运行版本**：本目录是两版共享的理解核心；Windows 测试版继续使用根目录 `.cmd` 和语音 Demo，Ubuntu 遥操版见 [ubuntu_edition/](../ubuntu_edition/README.md)。版本边界见 [VERSIONS.md](../VERSIONS.md)。
+
 ## 运行与验收
 
 历史开发与测试数据见 [开发日志](../开发日志.md)；后续每个阶段持续追加。

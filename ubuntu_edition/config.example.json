@@ -1,0 +1,18 @@
+{
+  "camera": {
+    "backend": "ros2_service",
+    "camera": "head",
+    "service": "/lite_vision/frame/capture",
+    "topic": "",
+    "timeout_s": 2.0,
+    "directory": ""
+  },
+  "physbrain": {
+    "url": "http://127.0.0.1:8800/mcp",
+    "token": "",
+    "token_env": "PHYSBRAIN_MCP_TOKEN",
+    "timeout_s": 30.0,
+    "dry_run": true
+  },
+  "frame_save_dir": "runtime/ubuntu_edition/frames"
+}

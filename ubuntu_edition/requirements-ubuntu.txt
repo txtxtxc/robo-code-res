@@ -1,0 +1,3 @@
+# Ubuntu 遥操版最小依赖；ROS 2 与音频/ASR 依赖由系统或现有 requirements 提供。
+transitions==0.9.3
+mcp>=1.0,<3

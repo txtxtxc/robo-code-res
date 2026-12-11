@@ -66,16 +66,25 @@ TaskGoal + “目标—源位置—终止点”提示词（仍只是预览）
 - 输出 `TaskGoal`：目标、源位置、终止点、选择记录、完成条件、中英文提示词。
 - 缺目标、缺客户位置或无可用点时返回 `waiting_target / waiting_visitor / waiting_drop`，不伪造字段，不默认选 D1。
 
-### 3.6 适配与执行层（未实现）
+### 3.6 适配与执行层（ubuntu_edition/，默认 dry-run）
 
-- 现场支持任务/轨迹接口时，可提交完整任务文本；只有 `pb_locate` 时，完整任务保留，工具参数只传具体目标描述。
-- 终止点来自已标定配置；模型返回的二维轨迹只作空间证据，不直接作为关节轨迹。
-- 提示词不等于执行授权，模型输出不等于电机指令。
+- Ubuntu 遥操版已实现传输无关适配：`ubuntu_edition/camera.py` 只消费官方 `/lite_vision/frame/capture` 服务或压缩话题，不打开 `/dev/video*`，不干扰遥操画面。
+- `ubuntu_edition/physbrain.py` 直连官方 MCP，只调用 `pb_capabilities` / `pb_locate`；默认 dry-run 预览参数，`--live` 才发请求。
+- PhysBrain 1.5 只做单目标定位，不接收完整任务文本、不做步骤规划、不执行投递；适配层不把定位点冒充执行授权。
+- Windows 测试版仍不发起真实网络或 PhysBrain 请求。
+
+### 3.7 两个运行版
+
+- 共享核心：本目录的状态机、解析、同帧校验、离线规划。
+- Windows 测试版：根目录 `.cmd`、语音 Demo、人工视觉夹具，保留 `winsound/msvcrt` GUI。
+- Ubuntu 遥操版：`ubuntu_edition/` 无 GUI 外壳 + CLI；ASR 终稿来自文件或 `--text`。
+- 版本边界与验收见根目录 [VERSIONS.md](../VERSIONS.md)。
 
 ## 4. 输出契约
 
 - 理解快照：`tasks`（item_id、display_name、quantity、skill=deliver、reference_kind、semantic_only）与 `physbrain_preview`。
 - 规划结果：`TaskGoal` 与 `instruction_zh`、`instruction_en`；`execution_authorized`、`physbrain_called` 恒为 False，`preview_only` 恒为 True。
+- Ubuntu PhysBrain 客户端另返回 `submitted`（请求已发出）与 `locates_one_instance`；`submitted` 不等于任务已执行，`execution_authorized` 仍为 False。
 - 所有输出可 JSON 序列化；缺失条件用 `missing` 与 `reason_code` 明示。
 
 ## 5. 状态集合
@@ -98,11 +107,14 @@ TaskGoal + “目标—源位置—终止点”提示词（仍只是预览）
 
 - D1—D3 尚未现场标定，样例配置全部 disabled。
 - ml 尚未提供实物目标、客户服务位置和交付区占用观察。
-- 未接入 PhysBrain、网络传输与机器人运动。
-- 未做真实麦克风、真实模型、相机与真机验收。
+- Ubuntu 适配层已实现取图、视觉回执校验与 `pb_locate` 提交，但真实服务、真实 ml、真实 MCP 和遥操联动均未现场验收；单元测试只用替身传输和人工夹具。
+- 机器人运动、抓取与投递仍未接入；PhysBrain 不执行任务。
+- 未做真实麦克风、真实模型与真机验收。
 
 ## 8. 验证入口
 
 - 理解与规划单元测试：`python -m unittest discover -s tests/visual_language_agent -v`。
 - 语言模块测试：`python -m unittest discover -s tests/language -v`。
+- Ubuntu 适配层测试：`python -m unittest discover -s tests/ubuntu_edition -v`。
 - 规划演示：根目录 `启动任务规划演示.cmd` 或 `python -m visual_language_agent.planner_demo`。
+- Ubuntu 现场步骤：`ubuntu_edition/README.md`。
