@@ -24,7 +24,7 @@ visual_language_agent/     共享核心（理解状态机、解析、同帧校�
 - 理解：与 Windows 共用 `visual_language_agent` 状态机；指代指令取一帧并落盘，等待 ml/Codex 回传同一帧结果。
 - 视觉：`FileVisionProvider` 读取 ml/Codex 写出的 JSON；结果必须回显 `frame_id` 与 `image_sha256`，错帧拒绝。
 - 指令：`PhysBrainClient` 直连官方 MCP（`http://<host>:8800/mcp`，可选 Bearer token），默认 dry-run；只调用官方 `pb_capabilities` / `pb_locate`。
-- **边界**：官方 MCP 只暴露 `pb_capabilities`/`pb_locate`，PhysBrain 1.5 只会单目标定位，不能执行“取两瓶雪碧送到某处”这类任务，也不接收自由文本规划。模型可能具备的其他能力未经现场工具发现验证，不能当作可用接口。适配层返回 `execution_authorized=false`，不冒充已执行、不控制机器人；定位成功不等于任务已执行。真实投递执行仍属于遥操/机器人侧。
+- **边界**：当前比赛端点只开放 `pb_capabilities`/`pb_locate` 两个工具。模型本身是视觉-语言模型，场景描述、多目标、步骤规划等基础能力存在，但未在该端点开放（`pb_describe`/`pb_boxes`/`pb_plan` 需组织方评估开通），不能当作可用接口。适配层只调用定位工具，不接收完整任务文本；`pb_locate` 的 `target` 是一个具体物体描述，不能执行“取两瓶雪碧送到某处”这类完整任务。适配层返回 `execution_authorized=false`，不冒充已执行、不控制机器人；定位成功不等于任务已执行。真实投递执行仍属于遥操/机器人侧。图像原始字节上限 12 MB，标注图会落盘供复核。
 
 ## 代码归属
 
@@ -37,6 +37,6 @@ visual_language_agent/     共享核心（理解状态机、解析、同帧校�
 
 ## 验收状态（2026-12-11）
 
-- 单元测试：`tests/ubuntu_edition` 48、`tests/visual_language_agent` 100、`tests/language` 94，全部通过（Windows 开发机）。
-- 真实取图、真实 ml 回执、真实 PhysBrain、遥操联动均**未现场验收**；当前只用替身传输和人工夹具验证协议。
+- 单元测试：`tests/ubuntu_edition` 53、`tests/visual_language_agent` 109、`tests/language` 94，全部通过（Windows 开发机）。
+- 真实取图、真实 ml 回执、真实 PhysBrain、标注图复核、遥操联动均**未现场验收**；当前只用替身传输和人工夹具验证协议。
 - 详细步骤见 [ubuntu_edition/README.md](ubuntu_edition/README.md) 与 [开发日志](开发日志.md)。

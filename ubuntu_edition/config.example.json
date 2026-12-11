@@ -11,7 +11,7 @@
     "url": "http://127.0.0.1:8800/mcp",
     "token": "",
     "token_env": "PHYSBRAIN_MCP_TOKEN",
-    "timeout_s": 30.0,
+    "timeout_s": 75.0,
     "dry_run": true
   },
   "frame_save_dir": "runtime/ubuntu_edition/frames"

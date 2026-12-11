@@ -10,7 +10,7 @@
 它尚不提供客户位置/身份跟踪、实物瓶子追踪、三维抓取位姿、交付区占用和三点距离计算。卡片编号也不能替代实物 target_id。
 
 用户截图展示 Spatial Q&A、Point/affordance、Manipulation trace 的网页演示；这说明任务表达形式，但不保证比赛接口支持三种能力。
-已核对的官方 `physbrain_mcp` 主线是 pb_capabilities/pb_locate 单目标定位，轨迹或规划能力须以现场工具发现为准。
+已核对的官方 `physbrain_mcp` 当前只开放 pb_capabilities/pb_locate 单目标定位工具；模型其他基础能力未在该端点开放，轨迹或规划能力须以现场工具发现为准。
 
 ## 2. 新输出应同时包含任务和提示词
 

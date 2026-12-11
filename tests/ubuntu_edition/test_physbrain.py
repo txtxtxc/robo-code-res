@@ -1,11 +1,12 @@
 import base64
+import hashlib
 import json
 from pathlib import Path
 import tempfile
 import unittest
 
 from ubuntu_edition.config import PhysBrainConfig
-from ubuntu_edition.physbrain import PhysBrainClient, PhysBrainError
+from ubuntu_edition.physbrain import MAX_IMAGE_BYTES, PhysBrainClient, PhysBrainError
 
 
 def jpeg_bytes(width=4, height=3):
@@ -34,7 +35,7 @@ class FakeTransport:
                     "text": "", "image_blocks": 0}
         if name == "pb_locate":
             return {"ok": True, "data": {"ok": True, "point_pixels": {"x": 1.0, "y": 2.0}},
-                    "text": "", "image_blocks": 1}
+                    "text": "", "image_blocks": 0, "images": []}
         return {"ok": False, "data": None, "text": "", "image_blocks": 0}
 
 
@@ -81,16 +82,79 @@ class PhysBrainTests(unittest.TestCase):
         self.assertEqual(base64.b64decode(arguments["image_base64"]), data)
         self.assertEqual(result["result"]["point_pixels"], {"x": 1.0, "y": 2.0})
 
-    def test_live_locate_uses_path(self):
+    def test_live_locate_reads_local_path_and_sends_base64(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "frame.jpg"
             path.write_bytes(jpeg_bytes())
             transport = FakeTransport()
             client = PhysBrainClient(live_config(), transport=transport)
-            client.locate("the sprite", image_path=path)
+            result = client.locate("the sprite", image_path=path)
             _, arguments = transport.calls[0]
-            self.assertEqual(arguments["image_path"], str(path))
-            self.assertNotIn("image_base64", arguments)
+            self.assertNotIn("image_path", arguments)
+            self.assertEqual(base64.b64decode(arguments["image_base64"]), path.read_bytes())
+            self.assertEqual(result["image"]["form"], "base64_from_local_file")
+
+    def test_server_image_path_is_an_explicit_separate_contract(self):
+        transport = FakeTransport()
+        client = PhysBrainClient(live_config(), transport=transport)
+        result = client.locate("the sprite", server_image_path="/tmp/frame.jpg")
+        _, arguments = transport.calls[0]
+        self.assertEqual(arguments["image_path"], "/tmp/frame.jpg")
+        self.assertNotIn("image_base64", arguments)
+        self.assertEqual(result["image"]["form"], "server_path")
+        with self.assertRaises(PhysBrainError):
+            client.locate("the sprite", server_image_path="relative/frame.jpg")
+        with self.assertRaises(PhysBrainError):
+            client.locate("the sprite", image_bytes=jpeg_bytes(),
+                          server_image_path="/tmp/frame.jpg")
+
+    def test_image_limit_matches_official_12mb(self):
+        self.assertEqual(MAX_IMAGE_BYTES, 12_000_000)
+        client = PhysBrainClient(PhysBrainConfig(dry_run=True), transport=FakeTransport())
+        at_limit = b"x" * MAX_IMAGE_BYTES
+        preview = client.locate("the sprite", image_bytes=at_limit)
+        self.assertEqual(preview["arguments_preview"]["image_bytes"], MAX_IMAGE_BYTES)
+        with self.assertRaisesRegex(PhysBrainError, "12MB"):
+            client.locate("the sprite", image_bytes=at_limit + b"x")
+
+    def test_annotated_image_is_saved_and_not_embedded_in_json(self):
+        payload = b"\x89PNG\r\n\x1a\nannotated"
+        response = {"ok": True, "data": {"ok": True, "point_pixels": {"x": 1.0, "y": 2.0}},
+                    "text": "", "images": [{"data": base64.b64encode(payload).decode("ascii"),
+                                            "mime_type": "image/png"}]}
+        transport = FakeTransport(responses={"pb_locate": response})
+        with tempfile.TemporaryDirectory() as temp:
+            client = PhysBrainClient(live_config(), transport=transport)
+            result = client.locate("the sprite", image_bytes=jpeg_bytes(), annotated_dir=temp)
+            self.assertEqual(result["image_blocks"], 1)
+            saved = result["annotated_images"]
+            self.assertEqual(len(saved), 1)
+            self.assertEqual(Path(saved[0]["path"]).read_bytes(), payload)
+            self.assertEqual(saved[0]["sha256"], hashlib.sha256(payload).hexdigest())
+            self.assertTrue(saved[0]["path"].endswith(".png"))
+            self.assertNotIn(payload.decode("latin-1"), json.dumps(result))
+            self.assertNotIn(base64.b64encode(payload).decode("ascii"), json.dumps(result))
+
+    def test_annotated_image_without_dir_is_reported(self):
+        response = {"ok": True, "data": {"ok": True},
+                    "text": "", "images": [{"data": base64.b64encode(b"png").decode("ascii"),
+                                            "mime_type": "image/png"}]}
+        client = PhysBrainClient(live_config(), transport=FakeTransport(responses={"pb_locate": response}))
+        result = client.locate("the sprite", image_bytes=jpeg_bytes())
+        self.assertEqual(result["annotated_images"], [])
+        self.assertIn("未落盘", result["annotated_note"])
+
+    def test_busy_response_exposes_retry_after(self):
+        response = {"ok": False, "data": {"ok": False, "reason": "busy",
+                                          "retry_after_s": 2.5},
+                    "text": "", "images": []}
+        client = PhysBrainClient(live_config(), transport=FakeTransport(responses={"pb_locate": response}))
+        result = client.locate("the sprite", image_bytes=jpeg_bytes())
+        self.assertFalse(result["ok"])
+        self.assertTrue(result["submitted"])
+        self.assertTrue(result["busy"])
+        self.assertEqual(result["retry_after_s"], 2.5)
+        self.assertFalse(result["execution_authorized"])
 
     def test_locate_requires_exactly_one_image(self):
         client = PhysBrainClient(PhysBrainConfig(dry_run=True), transport=FakeTransport())

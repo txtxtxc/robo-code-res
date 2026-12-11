@@ -108,7 +108,9 @@ def cmd_submit_goal(args):
     client = PhysBrainClient(config.physbrain, dry_run=not args.live)
     if args.live and not (config.physbrain.token or os.environ.get(config.physbrain.token_env)):
         print("提示：未配置 token；官方服务仅本机 loopback 通常允许免 token。", file=sys.stderr)
-    result = client.submit_goal(goal, image_bytes=image_bytes)
+    result = client.submit_goal(goal, image_bytes=image_bytes,
+                                server_image_path=args.server_image_path,
+                                annotated_dir=args.annotated_dir)
     _emit(result)
     return 0 if result.get("ok") else 2
 
@@ -122,7 +124,8 @@ def cmd_call_tool(args):
     if not isinstance(arguments, dict):
         raise ValueError("--args-json 必须是 JSON 对象")
     client = PhysBrainClient(config.physbrain, dry_run=not args.live)
-    result = client.call_tool(args.tool, arguments, live=args.live)
+    result = client.call_tool(args.tool, arguments, live=args.live,
+                              annotated_dir=args.annotated_dir)
     _emit(result)
     return 0 if result.get("ok") else 2
 
@@ -161,7 +164,12 @@ def build_parser():
     submit = sub.add_parser("submit-goal", help="把 TaskGoal 的单目标定位提交给 PhysBrain")
     submit.add_argument("--goal-file", required=True, help="TaskGoal JSON 或 planner 输出")
     submit.add_argument("--index", type=int, default=0, help="goals 数组下标")
-    submit.add_argument("--image", help="与目标同帧的 JPEG；pb_locate 需要")
+    image = submit.add_mutually_exclusive_group()
+    image.add_argument("--image", help="本地同帧 JPEG；读取后转 base64（官方上限 12MB）")
+    image.add_argument("--server-image-path",
+                       help="相机与服务同机时才用：服务端 /tmp 绝对路径，不做本地校验")
+    submit.add_argument("--annotated-dir", default="runtime/ubuntu_edition/annotated",
+                        help="保存 PhysBrain 返回标注图的目录，供落点复核")
     submit.add_argument("--config")
     submit.add_argument("--live", action="store_true", help="真实上传；缺省只预览参数")
     submit.set_defaults(func=cmd_submit_goal)
@@ -169,6 +177,7 @@ def build_parser():
     call = sub.add_parser("call-tool", help="显式调用已发现的 MCP 工具（不猜参数结构）")
     call.add_argument("--tool", required=True)
     call.add_argument("--args-json", default="{}", help="JSON 字符串或 @文件")
+    call.add_argument("--annotated-dir", help="若返回图片内容，落盘到此目录")
     call.add_argument("--config")
     call.add_argument("--live", action="store_true", help="真实上传；缺省只预览")
     call.set_defaults(func=cmd_call_tool)

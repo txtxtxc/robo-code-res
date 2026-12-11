@@ -137,6 +137,21 @@
       "outcome": "passed",
       "evidence": "tests/visual_language_agent/test_task_planner.py",
       "note": "Acceptance-review fixes: spatial evidence, observation frame/units, versioned goal ids and reservation lifecycle, immutable returned plans, future-skew rejection, mandatory same-frame hash, non-ready understanding rejection; simulated observations only."
+    },
+    {
+      "id": "RUN-ACCEPTFIX2-256",
+      "stage": "DEV-022",
+      "date": "2026-12-11",
+      "executed_at": "2026-12-11T18:35:44+08:00",
+      "time_note": "Machine clock observed after the three suites; exact start not recorded.",
+      "source_kind": "local_test_execution",
+      "language_tests": 94,
+      "agent_tests": 109,
+      "ubuntu_tests": 53,
+      "total_tests": 256,
+      "outcome": "passed",
+      "evidence": "tests/ubuntu_edition/test_physbrain.py",
+      "note": "PhysBrain 1.5 supplement: official 12MB raw image limit, annotated-image retention and SHA256, local image path converted to base64, explicit server-side path contract, retry_after_s/busy surface, timeout applied; fake transport only, real MCP/annotated images not field-verified."
     }
   ],
   "measurements": [
@@ -578,7 +593,8 @@
     "Historical recorded results were not rerun during documentation backfill.",
     "Current counts are 94 language + 100 agent = 194 (offline task planner added 20 tests).",
     "Ubuntu edition adds 48 adapter tests: 94 language + 100 agent + 48 ubuntu = 242 on 2026-12-11; real ROS 2 camera, ml result, PhysBrain MCP and teleop integration are not yet field-verified.",
-    "Acceptance review on 2026-12-11 rejected the planner; 9 regression tests were added and all 251 tests pass. Real ml observations, D1-D3 calibration and robot execution remain unverified."
+    "Acceptance review on 2026-12-11 rejected the planner; 9 regression tests were added and all 251 tests pass. Real ml observations, D1-D3 calibration and robot execution remain unverified.",
+    "PhysBrain 1.5 supplement (DEV-022) adds 5 Ubuntu tests: 94 language + 109 agent + 53 ubuntu = 256 pass. Real PhysBrain MCP, annotated image and busy/retry behavior were not field-verified; only fake transport."
   ],
   "pending_designs": [
     {

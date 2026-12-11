@@ -75,7 +75,7 @@ TaskGoal + “目标—源位置—终止点”提示词（仍只是预览）
 
 - Ubuntu 遥操版已实现传输无关适配：`ubuntu_edition/camera.py` 只消费官方 `/lite_vision/frame/capture` 服务或压缩话题，不打开 `/dev/video*`，不干扰遥操画面。
 - `ubuntu_edition/physbrain.py` 直连官方 MCP，只调用 `pb_capabilities` / `pb_locate`；默认 dry-run 预览参数，`--live` 才发请求。
-- PhysBrain 1.5 只做单目标定位，不接收完整任务文本、不做步骤规划、不执行投递；适配层不把定位点冒充执行授权。
+- PhysBrain 1.5 当前比赛端点只开放 `pb_capabilities` / `pb_locate`；模型本身的场景描述、多目标、步骤规划等基础能力未在该端点开放，不能当作可用接口。适配层只做单目标定位，不接收完整任务文本、不执行投递，不把定位点冒充执行授权。
 - Windows 测试版仍不发起真实网络或 PhysBrain 请求。
 
 ### 3.7 两个运行版
@@ -91,7 +91,7 @@ TaskGoal + “目标—源位置—终止点”提示词（仍只是预览）
 - 规划结果：`TaskGoal` 与 `instruction_zh`、`instruction_en`；`execution_authorized`、`physbrain_called` 恒为 False，`preview_only` 恒为 True。
 - 非 ready 理解快照：顶层返回 `{"status": "not_ready", "goals": [], "reason_code": "UNDERSTANDING_NOT_READY"}`，不生成任务。
 - 观察坐标或证据冲突：对应 goal 返回 `failed / needs_clarification`，带 `reason_code` 与 `missing`，不降级为可用。
-- Ubuntu PhysBrain 客户端另返回 `submitted`（请求已发出）与 `locates_one_instance`；`submitted` 不等于任务已执行，`execution_authorized` 仍为 False。
+- Ubuntu PhysBrain 客户端另返回 `submitted`（请求已发出）、`locates_one_instance`、`annotated_images`（标注图落盘路径与 SHA256）及忙时 `retry_after_s`；`submitted` 不等于任务已执行，`execution_authorized` 仍为 False。
 - 所有输出可 JSON 序列化；缺失条件用 `missing` 与 `reason_code` 明示。
 
 ## 5. 状态集合

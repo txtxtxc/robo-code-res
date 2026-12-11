@@ -29,7 +29,7 @@ class PhysBrainConfig:
     url: str = "http://127.0.0.1:8800/mcp"
     token: str = ""
     token_env: str = "PHYSBRAIN_MCP_TOKEN"
-    timeout_s: float = 30.0
+    timeout_s: float = 75.0
     dry_run: bool = True
 
 

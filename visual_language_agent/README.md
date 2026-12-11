@@ -98,7 +98,7 @@ ready 仅表示语义提案就绪。输出始终 execution_authorized=false、ph
 有限结巴、重启和口语成分在副本上清理，保留原始 ASR；同一描述中的重复“那个”不会自动当成多个物体。见 [口语容错说明](COLLOQUIAL_UPDATE.md)。
 本版为确定性理解，没有自由语言大模型。跨轮补数、订单账本与确认由调度层处理；澄清答复作为新轮提交。
 
-视觉分支生成 pb_locate 的 target/instruction 预览及同帧绑定；后续适配层补实际 image_base64。
+视觉分支生成 pb_locate 的 target/instruction 预览及同帧绑定；Ubuntu 适配层把本地图转 image_base64 提交（官方上限 12MB），并保留返回标注图供复核。
 当前 ml 识别菜单卡，因此预览用途为 reference_selection，菜单点不是瓶子抓取位置。领取任务另行保留。
 
 ## 交付文件
