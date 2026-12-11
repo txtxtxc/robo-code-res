@@ -89,6 +89,7 @@ cp ubuntu_edition/config.example.json ubuntu_edition/config.json
 - 不支持自由文本任务描述、多目标、步骤规划或动作块；
 - **不能执行**“取两瓶雪碧送到交付区”这类任务，只做单目标定位；
 - 本适配层永远返回 `execution_authorized=false`，不控制机器人、不声称已执行。
+- 上述结论只描述官方 MCP 实际暴露的 `pb_capabilities` / `pb_locate`。模型可能具备的其他定位或规划能力未经现场工具发现验证，不能当作可用接口，也不能把一次 `pb_locate` 成功当作完整任务已被 PhysBrain 接受或机器人已投递。
 
 CLI 默认 dry-run，只预览参数（图像只显示 SHA256/大小，不打印 base64）。加 `--live` 才真正连接。
 

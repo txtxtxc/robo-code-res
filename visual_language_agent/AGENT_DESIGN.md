@@ -61,10 +61,15 @@ TaskGoal + “目标—源位置—终止点”提示词（仍只是预览）
 ### 3.5 任务规划层（离线，task_planner.py、drop_selector.py、task_prompt_builder.py、task_goal.py）
 
 - 输入：理解结果、目标观察、客户服务位置、D1—D3 站点配置。
-- 校验：`world_root` 米制坐标、标定版本一致、观察未过期、来源证据完整、指代同帧。
+- 理解快照若带 `state`，必须是 `ready`；`cancelled/waiting_vision/clarifying` 等状态即使保留 tasks 也拒绝，返回 `UNDERSTANDING_NOT_READY`。
+- 观察坐标契约：目标与客户观察可省略 `frame/units`，但一旦声明就必须是 `world_root` / `m`；相机坐标系或像素单位显式拒绝，不能用于米制距离。
+- 证据校验：标定版本一致、观察未过期、未来时间不超过 5s 时钟偏差、来源证据完整；指代/排序引用必须同时提供并匹配 `frame_id` 与 `image_sha256`。
+- 外观条件需 `attributes_verified=true`；左右等空间条件需 `spatial_ok=true`，回执若带 `spatial_constraint` 还必须与语言条件一致，缺失或未知不视为满足。
+- 任务身份：`goal_id` 含 session、turn、order_version、任务条目位置、物品与件号；同一 session/turn 的新订单版本会使旧版本的预约与冻结失效，旧目标不能再确认。
 - 选点：过滤未启用、不可达、占用、状态未知、阻塞、已预约的点；按水平距离取最近；近似平局按 priority；确认后冻结并预约，客户轻微移动不换点。
-- 输出 `TaskGoal`：目标、源位置、终止点、选择记录、完成条件、中英文提示词。
+- 输出 `TaskGoal`：目标、源位置、终止点、选择记录、完成条件、中英文提示词；规划器返回深拷贝，外部修改返回值不影响内部确认快照。
 - 缺目标、缺客户位置或无可用点时返回 `waiting_target / waiting_visitor / waiting_drop`，不伪造字段，不默认选 D1。
+- 冻结后提示词表述为“确认任务时选定并已预约的交付点”，不再声称客户当前最近。
 
 ### 3.6 适配与执行层（ubuntu_edition/，默认 dry-run）
 
@@ -84,6 +89,8 @@ TaskGoal + “目标—源位置—终止点”提示词（仍只是预览）
 
 - 理解快照：`tasks`（item_id、display_name、quantity、skill=deliver、reference_kind、semantic_only）与 `physbrain_preview`。
 - 规划结果：`TaskGoal` 与 `instruction_zh`、`instruction_en`；`execution_authorized`、`physbrain_called` 恒为 False，`preview_only` 恒为 True。
+- 非 ready 理解快照：顶层返回 `{"status": "not_ready", "goals": [], "reason_code": "UNDERSTANDING_NOT_READY"}`，不生成任务。
+- 观察坐标或证据冲突：对应 goal 返回 `failed / needs_clarification`，带 `reason_code` 与 `missing`，不降级为可用。
 - Ubuntu PhysBrain 客户端另返回 `submitted`（请求已发出）与 `locates_one_instance`；`submitted` 不等于任务已执行，`execution_authorized` 仍为 False。
 - 所有输出可 JSON 序列化；缺失条件用 `missing` 与 `reason_code` 明示。
 

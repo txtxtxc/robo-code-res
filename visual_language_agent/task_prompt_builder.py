@@ -40,18 +40,25 @@ def build_instructions(goal):
     if item_id in _DRINK_IDS:
         name_en = f"{name_en} bottle" if quantity == 1 else f"{name_en} bottles"
     source_en = target.get("source_label_en") or source_label
+    frozen = bool((goal.get("selection") or {}).get("frozen"))
+    if frozen:
+        drop_note_zh = f"{drop_id} 是确认任务时选定并已预约的交付点。"
+        drop_note_en = "selected and reserved when the task was confirmed. "
+    else:
+        drop_note_zh = f"{drop_id} 是当前客户最近的可用交付点。"
+        drop_note_en = "selected as the nearest available delivery point to the current customer. "
 
     instruction_zh = (
         f"目标：领取{quantity_zh}{unit_zh}{display_name}，图中标为 {target_id}。"
         f"源位置：{source_label}。"
         f"终止点：将{display_name}竖直放入交付区 {drop_id}；"
-        f"{drop_id} 是当前客户最近的可用交付点。"
+        f"{drop_note_zh}"
         f"完成条件：物品已释放并稳定放置在 {drop_id} 区域内。"
     )
     instruction_en = (
         f"Pick up {quantity_en} {name_en} marked {target_id} in {source_en}. "
         f"Place it upright inside delivery region {drop_id}, "
-        f"selected as the nearest available delivery point to the current customer. "
+        f"{drop_note_en}"
         f"The task ends after the item is released and rests stably inside {drop_id}."
     )
     return {"instruction_zh": instruction_zh, "instruction_en": instruction_en}

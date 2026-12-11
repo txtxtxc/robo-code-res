@@ -112,6 +112,8 @@ agent.py：状态机与融合；frames.py：同帧绑定与回执包装；parser
 规划器输入理解结果、模拟的视觉观察与 D1—D3 站点配置，输出结构化 TaskGoal 和“目标—源位置—终止点”提示词；当前不接真实视觉、不联网、不调用 PhysBrain。
 
 - task_goal.py：TaskGoal 结构；drop_selector.py：最近交付点选择；task_planner.py：plan_delivery / TaskPlanner / load_stations_config；task_prompt_builder.py：中英文提示词；delivery_stations.example.json：D1—D3 样例配置。
+- 输入契约：理解快照若带 `state` 必须为 `ready`；观察坐标若声明 `frame/units` 必须为 `world_root`/`m`；左右等空间条件需 `spatial_ok=true`；未来观察超过 5s 时钟偏差、过期观察、缺失或错配的 `frame_id/image_sha256` 均拒绝。
+- 任务身份与生命周期：`goal_id` 含订单版本与任务条目位置；同一 session/turn 的新订单版本会使旧版本预约和冻结失效；冻结后提示词表述为“确认任务时选定并已预约”，不再声称当前最近。
 - 样例中的 D1/D2/D3 全部 disabled、坐标与标定版本为 null，禁止直接用于真实规划；现场标定后按 world_root 米制坐标、放置区域和 calibration_revision 填入。
 - Demo：运行根目录 `启动任务规划演示.cmd`，或 `python -m visual_language_agent.planner_demo`；其中 D1—D3 为模拟坐标。
 - 运行测试：`python -m unittest discover -s tests/visual_language_agent -v`。

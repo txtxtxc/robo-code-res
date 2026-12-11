@@ -122,6 +122,21 @@
       "evidence": "tests/ubuntu_edition",
       "note": "Ubuntu teleop edition adapters; synthetic JPEG, file camera and fake MCP transport only; no ROS 2, real camera, real ml, real PhysBrain or robot acceptance.",
       "time_note": "Machine clock observed immediately after the three suites; exact start not recorded."
+    },
+    {
+      "id": "RUN-ACCEPTFIX-251",
+      "stage": "DEV-021",
+      "date": "2026-12-11",
+      "executed_at": "2026-12-11T15:54:20+08:00",
+      "time_note": "Machine clock observed shortly after the suites; exact start not recorded.",
+      "source_kind": "local_test_execution",
+      "language_tests": 94,
+      "agent_tests": 109,
+      "ubuntu_tests": 48,
+      "total_tests": 251,
+      "outcome": "passed",
+      "evidence": "tests/visual_language_agent/test_task_planner.py",
+      "note": "Acceptance-review fixes: spatial evidence, observation frame/units, versioned goal ids and reservation lifecycle, immutable returned plans, future-skew rejection, mandatory same-frame hash, non-ready understanding rejection; simulated observations only."
     }
   ],
   "measurements": [
@@ -562,7 +577,8 @@
     "No raw audio, credentials, original personal paths or full runtime reports included.",
     "Historical recorded results were not rerun during documentation backfill.",
     "Current counts are 94 language + 100 agent = 194 (offline task planner added 20 tests).",
-    "Ubuntu edition adds 48 adapter tests: 94 language + 100 agent + 48 ubuntu = 242 on 2026-12-11; real ROS 2 camera, ml result, PhysBrain MCP and teleop integration are not yet field-verified."
+    "Ubuntu edition adds 48 adapter tests: 94 language + 100 agent + 48 ubuntu = 242 on 2026-12-11; real ROS 2 camera, ml result, PhysBrain MCP and teleop integration are not yet field-verified.",
+    "Acceptance review on 2026-12-11 rejected the planner; 9 regression tests were added and all 251 tests pass. Real ml observations, D1-D3 calibration and robot execution remain unverified."
   ],
   "pending_designs": [
     {

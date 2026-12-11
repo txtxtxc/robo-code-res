@@ -1,6 +1,6 @@
 # 升级方案：目标—源位置—终止点任务生成
 
-日期：2026-12-11。此文件为实现前方案。三个交付点尚未现场标定，任务规划器和客户位置接口尚未因本文而实现。
+日期：2026-12-11。此文件为实现前方案；离线规划器已实现，验收修订见第 9 节。三个交付点尚未现场标定，客户位置接口也尚未接入真实 ml。
 
 ## 1. 升级目标与已核对现状
 
@@ -117,3 +117,18 @@ ml 统一从官方 get_camera_image 获取图像，维护有界缓存，给本�
 验收至少包括：客户在三个区域分别选点、最近点被占用、平局、多客户、标定失效、客户移动、缺源位置、外观不唯一、多份任务以及请求图像版本错配。
 
 来源：[视觉现有交接](https://github.com/txtxtxc/robo-code-res/blob/3db9927cb2cc650ba0f6913356e0a3d8f7d0ec9b/discuss/vision-handoff-human.md)、[官方 PhysBrain 接口](https://github.com/LiteCommunity-DeepCybo/lite_hackthon_repo/blob/0be6999330e383554560574daef8e5dd85d2cb24/lite_ws/src/lite_mcp_server/docs/physbrain_guide.md)。
+
+## 9. 验收修订（2026-12-11）
+
+离线规划器首轮验收不通过，已按复现问题修订并补 8 项回归测试：
+
+1. 空间条件只有 `spatial_ok=true` 才通过；`None/false` 均需澄清，回执若带 `spatial_constraint` 还须与语言条件一致。
+2. 观察若声明 `frame/units`，必须是 `world_root`/`m`；相机坐标或像素单位直接失败，不用于米制距离。
+3. `goal_id` 加入 order_version 与任务条目位置；同一 session/turn 的新版本使旧版本预约/冻结失效，旧目标不可再确认。
+4. `TaskPlanner.plan` 返回深拷贝，确认使用内部快照；外部篡改返回值不影响选定交付点。
+5. 未来观察超过 5s 允许时钟偏差即拒绝（`OBSERVATION_FROM_FUTURE`），不再只检查过旧。
+6. 指代/排序引用必须同时提供并匹配 `frame_id` 与 `image_sha256`，缺哈希不再跳过比较。
+7. 理解快照若带 `state`，必须是 `ready`；非 ready 状态返回 `UNDERSTANDING_NOT_READY`。
+
+提示词同步修正：冻结目的地后表述为“确认任务时选定并已预约”，不再声称客户当前最近。
+以上仍为离线单元测试结论；真实 ml 观察、D1—D3 标定与机器人执行未验收。

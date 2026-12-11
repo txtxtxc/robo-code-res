@@ -24,7 +24,7 @@ visual_language_agent/     共享核心（理解状态机、解析、同帧校�
 - 理解：与 Windows 共用 `visual_language_agent` 状态机；指代指令取一帧并落盘，等待 ml/Codex 回传同一帧结果。
 - 视觉：`FileVisionProvider` 读取 ml/Codex 写出的 JSON；结果必须回显 `frame_id` 与 `image_sha256`，错帧拒绝。
 - 指令：`PhysBrainClient` 直连官方 MCP（`http://<host>:8800/mcp`，可选 Bearer token），默认 dry-run；只调用官方 `pb_capabilities` / `pb_locate`。
-- **边界**：PhysBrain 1.5 只会单目标定位，不能执行“取两瓶雪碧送到某处”这类任务，也不接收自由文本规划。适配层返回 `execution_authorized=false`，不冒充已执行、不控制机器人。真实投递执行仍属于遥操/机器人侧。
+- **边界**：官方 MCP 只暴露 `pb_capabilities`/`pb_locate`，PhysBrain 1.5 只会单目标定位，不能执行“取两瓶雪碧送到某处”这类任务，也不接收自由文本规划。模型可能具备的其他能力未经现场工具发现验证，不能当作可用接口。适配层返回 `execution_authorized=false`，不冒充已执行、不控制机器人；定位成功不等于任务已执行。真实投递执行仍属于遥操/机器人侧。
 
 ## 代码归属
 

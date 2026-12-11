@@ -2,6 +2,7 @@
 import unittest
 from pathlib import Path
 
+from visual_language_agent.agent import UnderstandingAgent
 from visual_language_agent.task_planner import (
     TaskPlanner,
     load_stations_config,
@@ -49,14 +50,14 @@ def default_config(*, revision=REV, stations=None):
 
 def understanding(quantity=1, *, item_id="sprite", display_name="雪碧",
                   english_name="sprite", reference_kind="item", frame=None,
-                  session_id="s1", turn_id="t1", **extra_task):
+                  session_id="s1", turn_id="t1", order_version=0, **extra_task):
     task = {"item_id": item_id, "display_name": display_name,
             "english_name": english_name, "quantity": quantity,
             "operation": "set_quantity", "skill": "deliver",
             "reference_kind": reference_kind}
     task.update(extra_task)
-    return {"session_id": session_id, "turn_id": turn_id, "order_version": 0,
-            "frame": frame, "tasks": [task]}
+    return {"state": "ready", "session_id": session_id, "turn_id": turn_id,
+            "order_version": order_version, "frame": frame, "tasks": [task]}
 
 
 def target(target_id="T1", *, item_id="sprite", unique=True, source_id="S2",
@@ -64,6 +65,7 @@ def target(target_id="T1", *, item_id="sprite", unique=True, source_id="S2",
            frame_id="f1", digest="sha-f1", revision=REV,
            observed_at=NOW, **extra):
     return {"target_id": target_id, "item_id": item_id, "unique": unique,
+            "frame": "world_root", "units": "m",
             "source_id": source_id, "source_label": source_label,
             "source_pose_m": {"x": pose[0], "y": pose[1], "z": pose[2]} if pose else None,
             "frame_id": frame_id, "image_sha256": digest,
@@ -73,6 +75,7 @@ def target(target_id="T1", *, item_id="sprite", unique=True, source_id="S2",
 
 def visitor(xy=(0.0, 0.0), *, visitor_id="v1", revision=REV, observed_at=NOW, **extra):
     return {"visitor_id": visitor_id, "session_id": "s1",
+            "frame": "world_root", "units": "m",
             "service_position_xy_m": list(xy) if xy is not None else None,
             "calibration_revision": revision, "observed_at": observed_at, **extra}
 
@@ -202,6 +205,133 @@ class TaskPlannerTest(unittest.TestCase):
         self.assertEqual(goal["status"], "needs_clarification")
         self.assertEqual(goal["reason_code"], "ATTRIBUTES_UNVERIFIED")
 
+    def test_spatial_constraint_requires_explicit_verification(self):
+        request = understanding(spatial_constraint={"relation": "left", "raw_text": "左边"})
+        missing = self.plan(request=request, targets=[target(spatial_ok=None)])
+        self.assertEqual(missing["goals"][0]["status"], "needs_clarification")
+        self.assertEqual(missing["goals"][0]["reason_code"], "SPATIAL_UNVERIFIED")
+
+        denied = self.plan(request=request, targets=[target(spatial_ok=False)])
+        self.assertEqual(denied["goals"][0]["reason_code"], "SPATIAL_UNVERIFIED")
+
+        wrong_side = self.plan(request=request, targets=[target(
+            spatial_ok=True, spatial_constraint={"relation": "right"})])
+        self.assertEqual(wrong_side["goals"][0]["reason_code"], "SPATIAL_MISMATCH")
+
+        verified = self.plan(request=request, targets=[target(
+            spatial_ok=True, spatial_constraint={"relation": "left"})])
+        self.assertEqual(verified["goals"][0]["status"], "task_ready")
+
+    def test_observation_coordinates_must_be_world_root_meters(self):
+        wrong_target_frame = target()
+        wrong_target_frame.update({"frame": "camera"})
+        frame_result = self.plan(targets=[wrong_target_frame])
+        self.assertEqual(frame_result["goals"][0]["status"], "failed")
+        self.assertEqual(frame_result["goals"][0]["reason_code"],
+                         "OBSERVATION_FRAME_MISMATCH")
+
+        wrong_target_units = target()
+        wrong_target_units.update({"units": "px"})
+        units_result = self.plan(targets=[wrong_target_units])
+        self.assertEqual(units_result["goals"][0]["reason_code"],
+                         "OBSERVATION_UNITS_MISMATCH")
+
+        wrong_visitor = visitor((0.0, 0.0))
+        wrong_visitor.update({"frame": "camera"})
+        visitor_result = self.plan(sighting=wrong_visitor)
+        self.assertEqual(visitor_result["goals"][0]["status"], "failed")
+        self.assertEqual(visitor_result["goals"][0]["reason_code"],
+                         "OBSERVATION_FRAME_MISMATCH")
+
+    def test_future_observations_are_rejected(self):
+        far_future = "2099-01-01T00:00:00+08:00"
+        target_result = self.plan(targets=[target(observed_at=far_future)])
+        self.assertEqual(target_result["goals"][0]["status"], "waiting_target")
+        self.assertEqual(target_result["goals"][0]["reason_code"],
+                         "OBSERVATION_FROM_FUTURE")
+
+        visitor_result = self.plan(sighting=visitor((0.0, 0.0), observed_at=far_future))
+        self.assertEqual(visitor_result["goals"][0]["status"], "waiting_visitor")
+        self.assertEqual(visitor_result["goals"][0]["reason_code"],
+                         "OBSERVATION_FROM_FUTURE")
+
+        near_future = "2026-12-12T10:00:03+08:00"
+        tolerated = self.plan(targets=[target(observed_at=near_future)],
+                              sighting=visitor((0.0, 0.0), observed_at=near_future))
+        self.assertEqual(tolerated["status"], "task_ready")
+        strict = self.plan(targets=[target(observed_at=near_future)],
+                           sighting=visitor((0.0, 0.0), observed_at=near_future),
+                           max_future_skew_s=1.0)
+        self.assertEqual(strict["goals"][0]["reason_code"], "OBSERVATION_FROM_FUTURE")
+
+    def test_goal_ids_include_order_version_and_task_position(self):
+        planner = TaskPlanner(default_config())
+        v0 = planner.plan(understanding(order_version=0), [target()], visitor((0.2, 0.0)),
+                          active_visitor_id="v1", now=NOW)
+        old_id = v0["goals"][0]["goal_id"]
+        self.assertEqual(v0["goals"][0]["drop"]["drop_id"], "D1")
+        self.assertTrue(planner.confirm(old_id)["ok"])
+        self.assertTrue(planner.is_reserved("D1"))
+
+        v1 = planner.plan(understanding(order_version=1), [target()], visitor((3.9, 0.0)),
+                          active_visitor_id="v1", now=NOW)
+        new_id = v1["goals"][0]["goal_id"]
+        self.assertNotEqual(old_id, new_id)
+        self.assertEqual(v1["goals"][0]["drop"]["drop_id"], "D3")
+        self.assertFalse(planner.is_reserved("D1"))
+        self.assertFalse(planner.confirm(old_id)["ok"])
+
+        duplicate = understanding()
+        duplicate["tasks"].append(dict(duplicate["tasks"][0]))
+        result = plan_delivery(duplicate, [target("T1"), target("T2")], visitor(),
+                               default_config(), active_visitor_id="v1", now=NOW)
+        self.assertEqual(len({goal["goal_id"] for goal in result["goals"]}), 2)
+
+    def test_confirm_uses_internal_plan_not_mutable_return(self):
+        planner = TaskPlanner(default_config())
+        result = planner.plan(understanding(), [target()], visitor((0.2, 0.0)),
+                              active_visitor_id="v1", now=NOW)
+        goal = result["goals"][0]
+        goal_id = goal["goal_id"]
+        goal["drop"]["drop_id"] = "D3"
+        goal["selection"]["chosen_drop_id"] = "D3"
+        confirmed = planner.confirm(goal_id)
+        self.assertEqual(confirmed, {"ok": True, "goal_id": goal_id, "drop_id": "D1"})
+        frozen = planner.plan(understanding(), [target()], visitor((3.9, 0.0)),
+                              active_visitor_id="v1", now=NOW)
+        self.assertEqual(frozen["goals"][0]["drop"]["drop_id"], "D1")
+
+    def test_non_ready_understanding_is_rejected(self):
+        cancelled = understanding()
+        cancelled["state"] = "cancelled"
+        result = self.plan(request=cancelled)
+        self.assertEqual(result["status"], "not_ready")
+        self.assertEqual(result["goals"], [])
+        self.assertEqual(result["reason_code"], "UNDERSTANDING_NOT_READY")
+
+        legacy = understanding()
+        legacy.pop("state")
+        self.assertEqual(self.plan(request=legacy)["status"], "task_ready")
+
+        planner = TaskPlanner(default_config())
+        first = planner.plan(understanding(), [target()], visitor((0.2, 0.0)),
+                             active_visitor_id="v1", now=NOW)
+        old_id = first["goals"][0]["goal_id"]
+        self.assertTrue(planner.confirm(old_id)["ok"])
+        rejected = planner.plan(cancelled, [target()], visitor((0.2, 0.0)),
+                                active_visitor_id="v1", now=NOW)
+        self.assertEqual(rejected["reason_code"], "UNDERSTANDING_NOT_READY")
+        self.assertTrue(planner.is_reserved("D1"))
+        self.assertTrue(planner.confirm(old_id)["ok"])
+
+    def test_cancelled_real_agent_snapshot_is_rejected(self):
+        snapshot = UnderstandingAgent().start_turn("拿一瓶水", session_id="s1", turn_id="t1")
+        self.assertEqual(snapshot["state"], "ready")
+        snapshot["state"] = "cancelled"
+        result = self.plan(request=snapshot)
+        self.assertEqual(result["status"], "not_ready")
+        self.assertEqual(result["reason_code"], "UNDERSTANDING_NOT_READY")
+
     def test_two_units_need_two_distinct_targets(self):
         request = understanding(quantity=2)
         single = self.plan(request=request, sighting=visitor((1.8, 0.0)))
@@ -230,6 +360,18 @@ class TaskPlannerTest(unittest.TestCase):
         matching = self.plan(request=understanding(reference_kind="pointing", frame=FRAME))
         self.assertEqual(matching["goals"][0]["status"], "task_ready")
 
+    def test_pointing_requires_frame_hash(self):
+        missing_hash = understanding(reference_kind="pointing",
+                                     frame={"frame_id": "f1"})
+        result = self.plan(request=missing_hash)
+        self.assertEqual(result["goals"][0]["status"], "needs_clarification")
+        self.assertEqual(result["goals"][0]["reason_code"], "FRAME_MISMATCH")
+
+        wrong_hash = understanding(reference_kind="pointing",
+                                   frame={"frame_id": "f1", "image_sha256": "sha-other"})
+        result = self.plan(request=wrong_hash)
+        self.assertEqual(result["goals"][0]["reason_code"], "FRAME_MISMATCH")
+
     def test_prompt_has_three_segments_and_no_world_coordinates(self):
         result = self.plan(sighting=visitor((1.8, 0.0)))
         goal = result["goals"][0]
@@ -248,6 +390,21 @@ class TaskPlannerTest(unittest.TestCase):
         built = build_instructions(goal)
         self.assertEqual(built["instruction_zh"], instruction_zh)
         self.assertEqual(built["instruction_en"], instruction_en)
+
+    def test_frozen_prompt_does_not_claim_current_nearest(self):
+        planner = TaskPlanner(default_config())
+        first = planner.plan(understanding(), [target()], visitor((0.2, 0.0)),
+                             active_visitor_id="v1", now=NOW)
+        self.assertTrue(planner.confirm(first["goals"][0]["goal_id"])["ok"])
+        frozen = planner.plan(understanding(), [target()], visitor((3.9, 0.0)),
+                              active_visitor_id="v1", now=NOW)["goals"][0]
+        self.assertEqual(frozen["drop"]["drop_id"], "D1")
+        self.assertTrue(frozen["selection"]["frozen"])
+        self.assertIn("确认任务时选定并已预约", frozen["instruction_zh"])
+        self.assertNotIn("当前客户最近", frozen["instruction_zh"])
+        self.assertIn("selected and reserved when the task was confirmed",
+                      frozen["instruction_en"])
+        self.assertNotIn("nearest available delivery point", frozen["instruction_en"])
 
     def test_example_config_is_disabled_and_uncalibrated(self):
         path = Path(__file__).resolve().parents[2] / "visual_language_agent" / "delivery_stations.example.json"

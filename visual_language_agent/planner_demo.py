@@ -22,7 +22,8 @@ def stations_config():
 
 
 def understanding(turn_id="demo-1"):
-    return {"session_id": "demo", "turn_id": turn_id, "order_version": 0, "frame": None,
+    return {"state": "ready", "session_id": "demo", "turn_id": turn_id, "order_version": 0,
+            "frame": None,
             "tasks": [{"item_id": "sprite", "display_name": "雪碧", "english_name": "sprite",
                        "quantity": 1, "operation": "set_quantity", "skill": "deliver",
                        "reference_kind": "item"}]}
@@ -30,6 +31,7 @@ def understanding(turn_id="demo-1"):
 
 def target():
     return {"target_id": "T1", "item_id": "sprite", "unique": True,
+            "frame": "world_root", "units": "m",
             "source_id": "S2", "source_label": "左侧供料区域 S2",
             "source_label_en": "left supply area S2",
             "source_pose_m": {"x": 1.0, "y": 0.2, "z": 0.9},
@@ -40,6 +42,7 @@ def target():
 
 def visitor(x, y):
     return {"visitor_id": "v1", "session_id": "demo",
+            "frame": "world_root", "units": "m",
             "service_position_xy_m": [x, y],
             "calibration_revision": REVISION, "observed_at": NOW}
 
