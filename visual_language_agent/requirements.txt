@@ -1,0 +1,2 @@
+# Finite state machine; no LLM SDK or model is required for the understanding core.
+transitions==0.9.3
