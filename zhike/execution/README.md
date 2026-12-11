@@ -29,7 +29,7 @@
 | 运行数据 | `runtime/execution/`（账本、demo 产物），不进版本库 |
 
 ```bash
-# 全部单元测试（224 个，约 13 s）
+# 全部单元测试（228 个，约 13 s）
 python -m unittest discover -s tests/execution -t tests/execution -v
 
 # mock 自检演示：双臂并行 / 资源冲突 / 拧盖 / 1.0 兼容 / 停止 / 产物检查
@@ -74,6 +74,7 @@ zhike/execution/
   coordinates.py       # 三维目标与坐标契约：world_root/米/四元数/标定版本、像素→世界变换
   calibration_io.py    # 读官方 lite_config/calibration.yaml，核对 16 轴映射（缺/多/方向/夹爪端点）
   teach_in.py          # 现场关节记录 → 动作包 profile（校验、默认 mock-only、--real 需证据）
+  mcp_smoke.py         # MCP 8765 只读检查：initialize/tools/list/capabilities/get_status，不碰运动
   probe.py             # arm 之前的只读探测清单（不调用 arm/move/gripper/stop）
   selfcheck.py         # 一键巡检：能力 + 探测 + health + 一条样例任务 + 账本
   AUDIT.md             # 自查报告：修复项、回归测试与已知限制
