@@ -52,6 +52,8 @@ zhike/execution/DEMO_SCRIPT.md
 zhike/execution/TXC_HANDOFF.md
 zhike/execution/ISSUES.md
 zhike/execution/ACTION_PACKS.md
+zhike/execution/TELEOP_STUDIO.md
+zhike/execution/calibration_io.py
 zhike/execution/examples/packs/pick_cup_left.json
 zhike/execution/examples/packs/place_cup_left.json
 zhike/execution/examples/packs/cap_place.json
@@ -131,7 +133,7 @@ python -m zhike.execution.demo --mode mock --scenario artifact
 
 实测结果（本机 Python 3.12.16，2026-12-10）：
 
-- 单元测试：`Ran 209 tests ... OK`，约 13 s；覆盖幂等、批处理、部分失败、未知/重启、停止、组装、
+- 单元测试：`Ran 215 tests ... OK`，约 13 s；覆盖幂等、批处理、部分失败、未知/重启、停止、组装、
   产物、版本、技能、配置、MCP 路径、健康快照、抓取策略对比、坐标契约、只读探测、一键巡检、
   自查修复、联调 fixture、fuzz 鲁棒性与盲区路径。
 - demo `dual`：2 任务受理 → 5 次联合关节目标（同一 named 含左右臂）→ 两任务 completed，

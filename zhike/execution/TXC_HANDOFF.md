@@ -81,7 +81,37 @@ la 侧调用点：`RobotAdapter.probe_readonly()`、`health()`、`submit()`；mo
 3. 现场人员 `arm(confirm=true)`，`speed_scale=0.1`；单臂单份 → 双臂 → 拧盖；
 4. 每步结果与失败写进记录；能力未验证前所有 `supports_*` 保持 false。
 
-## 6. la 不做/不会做的事
+## 6. 官方 VR TeleopStudio（2026-12-11 新增，影响 gateway 方案）
+
+仓库 `LiteCommunity-DeepCybo/PrimeLite-VR-TeleopStudio` v2.2.0（Ubuntu 24.04 / ROS 2 Jazzy）：
+
+- 它是机器人侧**完整工作区**：`./start_vr.sh` 一键安装/编译/启动，含 `lite_motor_controller`、
+  标定（16 轴一次）、电机扫描（只读 ID）、遥操（PICO/Quest）、网页控制台 `127.0.0.1:8766`（token 0600）；
+- 真机运动入口是 **ROS**：`/lite_bridge/motion_command`（`robstride_msgs/MotionCommand`），
+  加上 `/vr_teleop/enable`、`/start_ramp` 与桥层 `/lite_bridge/get_status|set_source|set_mode`；
+- **文档与文件树里没有 MCP 8765**：README 声称依赖含 `lite_mcp_server`，但 702 个条目里没有该目录，
+  也没有 8765 的描述。见 `TELEOP_STUDIO.md` 第 5 节。
+
+**因此 gateway 需要你裁决（la 的执行语义不变）：**
+
+| 方案 | 做法 | 代价 |
+|---|---|---|
+| A. 确认 studio 自带 MCP | 找到 `lite_mcp_server` 的启动方式，维持 la 现有 mcp driver | 最省事，但需证据 |
+| B. gateway 包 ROS 接口 | 启停走 `/vr_teleop/*`，运动走 `/lite_bridge/motion_command`，状态读 `/lite_bridge/get_status` | 要处理 16 维顺序与数据源锁，不能混用遥操 |
+| C. gateway 包网页 API | 用 `127.0.0.1:8766` + `X-VR-Console-Token` | 只本机、能力有限，不推荐做运动主通道 |
+
+**要问你的 5 个问题**：
+
+1. 机器人 PC 上有没有 MCP server（8765）？是 studio 拉起的还是单独装的？
+2. 若只有 ROS，gateway 选 B 还是 C？谁写、什么时候能给 la？
+3. `/joint_states` 的 16 维顺序是否等于标定文件块顺序（夹爪位置）？
+4. 演示时数据源怎么切（遥操示教 → 关节通路），谁按 START/stop？
+5. la 的 gateway 若跑在笔记本上，是否允许 SSH 隧道到 127.0.0.1:8766？
+
+la 已交付 `calibration_io`：拿到 `lite_config/calibration.yaml` 就能核对 16 轴缺/多/方向/夹爪端点，
+**不依赖 txc**。
+
+## 7. la 不做/不会做的事
 
 - 不改 `zhike/protocol.py`、根 `requirements.txt`、其他模块、`config/`；
 - 不训策略、不改运动参数、不绕过 `arm`；

@@ -1,30 +1,33 @@
 # 装配与标定记录表（现场打印/手机填）
 
-用途：12/11 14:30–18:30 组装与调试时边做边填。装完拍照，记录存
-`experiments/records/assembly_YYYYMMDD.*`（不入库）。**填错的代价是后面所有动作方向都可能反。**
+用途：12/11 14:30–18:30 组装与调试时边做边填。**优先直接抄官方 VR TeleopStudio 的标定结果**
+（`lite_config/calibration.yaml`），再用 `python -m zhike.execution.calibration_io` 核对；
+手填只用于记录核对差异。装完拍照，记录存 `experiments/records/assembly_YYYYMMDD.*`（不入库）。
 
 ## 表 1｜16 维关节状态对应关系（必填）
 
-以指南附录 A 的顺序为准：左臂 7、右臂 7、夹爪 2。电机编号以电机驱动器丝印/培训编号为准。
+**顺序**：左臂 7 → 右臂 7 → 左夹爪 → 右夹爪（与代码 `JOINT_STATE_NAMES` 一致）。
+注意官方 `calibration.yaml` 的文件顺序是“左 7 + 左夹 + 右 7 + 右夹”，**夹爪位置不同，必须按名字映射**。
+电机 ID 参考官方示例：左 11–17、左夹 18、右 21–27、右夹 28（以本机实测为准）。
 
-| 索引 | 关节名（与 JOINT_STATE_NAMES 对齐） | 电机 ID | 正方向（目视确认） | 零位读数 | 软限位核对 | 备注 |
-|---|---|---|---|---|---|---|
-| 0 | left_shoulder_yaw |  |  |  |  |  |
-| 1 | left_shoulder_roll |  |  |  |  |  |
-| 2 | left_shoulder_pitch |  |  |  |  |  |
-| 3 | left_elbow_pitch |  |  |  |  |  |
-| 4 | left_wrist_yaw |  |  |  |  |  |
-| 5 | left_wrist_roll |  |  |  |  |  |
-| 6 | left_wrist_pitch |  |  |  |  |  |
-| 7 | right_shoulder_yaw |  |  |  |  |  |
-| 8 | right_shoulder_roll |  |  |  |  |  |
-| 9 | right_shoulder_pitch |  |  |  |  |  |
-| 10 | right_elbow_pitch |  |  |  |  |  |
-| 11 | right_wrist_yaw |  |  |  |  |  |
-| 12 | right_wrist_roll |  |  |  |  |  |
-| 13 | right_wrist_pitch |  |  |  |  |  |
-| 14 | left_gripper |  |  |  |  |  |
-| 15 | right_gripper |  |  |  |  |  |
+| 索引 | 关节名（与 JOINT_STATE_NAMES 对齐） | 电机 ID | direction | homing_offset | 备注 |
+|---|---|---|---|---|---|
+| 0 | left_shoulder_pitch |  |  |  |  |
+| 1 | left_shoulder_roll |  |  |  |  |
+| 2 | left_shoulder_yaw |  |  |  |  |
+| 3 | left_elbow_pitch |  |  |  |  |
+| 4 | left_wrist_yaw |  |  |  |  |
+| 5 | left_wrist_roll |  |  |  |  |
+| 6 | left_wrist_pitch |  |  |  |  |
+| 7 | right_shoulder_pitch |  |  |  |  |
+| 8 | right_shoulder_roll |  |  |  |  |
+| 9 | right_shoulder_yaw |  |  |  |  |
+| 10 | right_elbow_pitch |  |  |  |  |
+| 11 | right_wrist_yaw |  |  |  |  |
+| 12 | right_wrist_roll |  |  |  |  |
+| 13 | right_wrist_pitch |  |  |  |  |
+| 14 | left_gripper |  |  |  | 夹爪记 `closed_position/open_position` |
+| 15 | right_gripper |  |  |  | 同上 |
 
 > 若实物关节数或顺序与上表不同：**以现场实测为准，把差异写清楚**，并立刻同步给 txc 改协议映射；
 > 不要为了“对上表”而硬改代码。

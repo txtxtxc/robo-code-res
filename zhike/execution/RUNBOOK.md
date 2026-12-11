@@ -10,15 +10,20 @@ txc 已注入 gateway。**本手册不替代导师/主办方的现场指令。**
 
 ## 阶段 A｜到场只读（不 arm，不动作）
 
+> 新增前提（2026-12-11）：机器人 PC 上跑的是官方 **VR TeleopStudio**。先确认 studio 自检与标定，
+> 再谈 MCP。studio 的网页控制台只监听 `127.0.0.1:8766`，MCP 8765 是否存在**必须先验证**（见 `TELEOP_STUDIO.md`）。
+
 | # | 检查 | 命令 / 做法 | 通过标准 | 失败先做什么 |
 |---|---|---|---|---|
+| A0 | studio 自检 | `./start_vr.sh --check`（只读）；网页 `127.0.0.1:8766` 能打开 | 自检绿、页面能进 | 让同事按 `./build_vr.sh` 重建，别自己改 |
 | A1 | 主机状态 | 问同事：`check_build.sh`、`select_domain.sh`、`source tools/env.sh` 是否跑过 | 两条都绿、domain 是团队号 | 让他先跑脚本，别在这边改代码 |
-| A2 | 网络 | `ping <robot_pc_ip>`；`Test-NetConnection <ip> -Port 8765` | 有回包、端口通 | 修网络/网段 |
+| A2 | 网络 | `ping <robot_pc_ip>`；`Test-NetConnection <ip> -Port 8765` | 有回包、端口通 | 修网络/网段；只有 8766 说明 MCP 没起 |
 | A3 | 协议握手 | `curl` initialize（带 `Accept: application/json, text/event-stream`） | 200 + `Mcp-Session-Id` | 401/403=token；超时=地址/网段 |
 | A4 | 工具清单 | `tools/list` | 15 个必需工具都在 | 确认部署与启动参数 |
 | A5 | 能力 | `capabilities` | `pose_frame=world_root`、`available_modes` 非空 | 帧不对 → 位姿接口不可用 |
-| A6 | 一键探测 | `RobotAdapter.probe_readonly()` | `block=0`（degraded 可接受） | 按报告建议逐项修 |
-| A7 | 记录 | 存 probe JSON + 时间/人员/IP/domain | 有文件、有结论 | — |
+| A6 | 标定核对 | `python -m zhike.execution.calibration_io --calibration lite_config/calibration.yaml` | 16 轴齐全、无 missing/extra、退出码 0 | 缺轴/多轴 → 回到 studio 重新标定，不手改文件 |
+| A7 | 一键探测 | `RobotAdapter.probe_readonly()` | `block=0`（degraded 可接受） | 按报告建议逐项修 |
+| A8 | 记录 | 存 probe JSON + 标定核对表 + 时间/人员/IP/domain | 有文件、有结论 | — |
 
 ```bash
 # 不需要真机，先看报告长什么样
@@ -40,6 +45,8 @@ print(report["ok"], report["summary"], report["recommendations"])
 ## 阶段 B｜单臂单份（第一次真正动作）
 
 前提：A 全通过、导师在场、人员在工作区外、电源伸手可及、`speed_scale=0.1`。
+studio 侧先确认：遥操会话已停用（`vr_teleop/enable false`）、数据源锁定在关节通路，
+否则 START 后遥操会抢占数据源；阶段看 `/vr_teleop/hardware_phase` 是否回到 `disabled`。
 
 | # | 动作 | 命令 | 通过标准 | 失败处理 |
 |---|---|---|---|---|
