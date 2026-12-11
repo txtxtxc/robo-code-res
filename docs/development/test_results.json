@@ -152,6 +152,19 @@
       "outcome": "passed",
       "evidence": "tests/ubuntu_edition/test_physbrain.py",
       "note": "PhysBrain 1.5 supplement: official 12MB raw image limit, annotated-image retention and SHA256, local image path converted to base64, explicit server-side path contract, retry_after_s/busy surface, timeout applied; fake transport only, real MCP/annotated images not field-verified."
+    },
+    {
+      "id": "RUN-ORCH-74",
+      "stage": "DEV-023",
+      "date": "2026-12-11",
+      "executed_at": null,
+      "time_note": "Exact timestamp not recorded; the suite finished before the machine clock read at 22:48:47 +08:00.",
+      "source_kind": "local_test_execution",
+      "orchestration_tests": 74,
+      "total_tests": 74,
+      "outcome": "passed",
+      "evidence": "tests/orchestration",
+      "note": "Front-screen five-state machine, order confirmation and expression/state decoupling; Python 3.12 standard library only, ~1.07 s. On-screen rendering verified separately via X11 screenshots; no real ASR/vision/execution event source connected."
     }
   ],
   "measurements": [

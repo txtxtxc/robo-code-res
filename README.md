@@ -11,7 +11,7 @@
 
 ---
 
-## 0. 一屏现状（2026-12-10 收工）
+## 0. 一屏现状（2026-12-11 更新）
 
 四个版块**各自离线跑通**，公共协议与真机联调尚未完成。下表每一行的“已经做到”都有可复核的本地证据，
 不写预期；做不到的部分在 [PROGRESS.md](PROGRESS.md) 的“未验证 / 卡点”里逐条列着。
@@ -21,7 +21,7 @@
 | **语言**（`zhike/language/`） | ctl | 麦克风采集 + 中文 ASR（FunASR ONNX / Paraformer INT8 / WebRTC VAD）：自动分段、本地转写、逐段记录与耗时 | `ctl_language` 分支 45 个文件；85 项测试（该模块 README 仍写 59 项，待 ctl 更新） | **分支未合并**（个人仓库另有 2 秒静音分段与噪声过滤，未同步进团队仓库） |
 | **视觉**（`zhike/vision/`） | ml | 桌面三张饮料卡（可口可乐 / 雪碧 / 芬达）定位 + **食指指向判定**，输出 `unique / ambiguous / unknown / error` 四态 | 24 张样张 → 23 `unique` + 1 `unknown`（`vision-test-data/results-final/report.csv`）；24 张约 9 秒 | 已并入 `main`（PR #10） |
 | **执行**（`zhike/execution/`） | la | 动作适配、双臂执行、**动作包（Action Pack）= 技能打包**：白名单选包 → 编译成阶段化目标流；3 个 MVP 包骨架 | `la_execution` 分支 209 项测试全通过（约 13 s）；`ACTION_PACKS.md` | **分支未合并**（含 `examples/packs/`、装配表、应急卡、路演脚本） |
-| **调度**（`zhike/orchestration/`） | txc | 状态机、订单账本、UI、公共协议 `zhike/protocol.py` | — | **尚未建目录**（协议与集成均为待办） |
+| **调度**（`zhike/orchestration/`） | txc | 800×800 前台屏**五态状态机**（idle / guest / confirm / executing / error）：确认清单与复述、漏拿/理解偏差纠错、SSE 实时推送；**表情与状态解耦**（agent 可接管）；控制服务零第三方依赖 | `zhike/orchestration/`、`tests/orchestration/`（74 项通过，约 1 s）；本机 `HDMI-1-0` 800×800 上屏逐态抓帧验证 | `ctl_language` 分支新增，**未合入 main**；`zhike/protocol.py` 仍未落地 |
 
 > 一句话：**视觉已经能判“手指的是三个选项中的哪一个”，执行已经能把一段运动打成可执行的技能包，
 > 语言已经能做真实中文语音转写；三者还没串成闭环，也都没上过真机。**
@@ -79,7 +79,7 @@ robo-code-res/
 
 | 分支 | 相对 `main` 新增 |
 | :--- | :--- |
-| `ctl_language` | `zhike/language/`（asr / speech / parser / knowledge / 录音 Demo 与 .cmd）、`tests/language/`、STEP_01 / STEP_02 等文档 |
+| `ctl_language` | `zhike/language/`（asr / speech / parser / knowledge / 录音 Demo 与 .cmd）、`tests/language/`、STEP_01 / STEP_02 等文档；2026-12-11 新增 `zhike/orchestration/` 屏显首版与 `tests/orchestration/` |
 | `la_execution` | `ACTION_PACKS.md`、`examples/packs/`（3 个骨架包）、`ASSEMBLY_SHEET.md`、`EMERGENCY_CARD.md`、`DEMO_SCRIPT.md`、`tests/execution/test_packs.py` |
 
 ---
@@ -128,6 +128,23 @@ python -m zhike.language.demo --offline          # 离线解析演示
 真实录音与 ASR 需要可选依赖（`zhike/language/requirements*.txt`）与本地 Paraformer 模型，
 步骤见 `zhike/language/STEP_01_RECORDING.md`、`STEP_02_ASR.md`。
 
+### 3.4 调度屏显版块（在 `ctl_language` 分支上，零第三方依赖）
+
+```bash
+git switch ctl_language
+python3 -m unittest discover -s tests/orchestration -t tests/orchestration
+
+# 起控制服务 + 在 800×800 外接屏开界面（界面宿主需要 GTK3 + WebKit2GI）
+python3 -m zhike.orchestration.face
+
+# 没有外接屏时只起服务，用浏览器打开 http://127.0.0.1:8770/
+python3 -m zhike.orchestration.face --serve-only
+python3 -m zhike.orchestration.ctl demo          # 跑一遍含纠错分支的完整流程
+```
+
+五态流转、HTTP/SSE 接口与表情接管方式见 **[zhike/orchestration/README.md](zhike/orchestration/README.md)**。
+当前只接 `ctl demo` 与键盘 mock，**未接真实语言 / 视觉 / 执行事件源**。
+
 ---
 
 ## 4. 分支与合并状态
@@ -137,17 +154,18 @@ python -m zhike.language.demo --offline          # 离线解析演示
 | `main` | 受保护的集成分支 | 已含视觉（PR #10）与执行首版（PR #4/#5/#6） |
 | `Vision` | ml 的视觉分支 | 已合并进 `main`，可继续从 `main` 拉新分支 |
 | `la_execution` | la 的永久分支（所有 la 提交都在这里） | 已同步 `main`（含 PR #10）后追加动作包，**待合并** |
-| `ctl_language` | ctl 的语言分支 | 已同步 `main` 后保留语言模块，**待合并** |
+| `ctl_language` | ctl 的语言分支（含 txc 调度屏显首版） | 已同步 `main` 后保留语言模块并新增屏显，**待合并** |
 
 合并走 PR，用 **merge commit**（不要 squash，也不要删除 `la_execution` / `ctl_language`）。
 
 ---
 
-## 5. 缺项与环境边界（2026-12-10 核对）
+## 5. 缺项与环境边界（2026-12-11 核对）
 
 1. **没有 `zhike/protocol.py`**：公共协议 v1.0 只存在于各模块文档与样例 JSON 中，没有唯一实现，
    因此没有 `validate_message` 这类统一校验；跨模块字段一致性靠人工核对。
-2. **没有 `zhike/orchestration/`、`zhike/app.py`、`config/`**：调度层、统一启动入口与部署配置尚未建立。
+2. **没有 `zhike/app.py` 与 `config/`**：统一启动入口与部署配置尚未建立
+   （`zhike/orchestration/` 已有屏显首版，见第 0 节）。
 3. **没有厂商 SDK / MCP 网关**：`zhike/infrastructure/mcp_gateway.py` 与真机主机地址、token 均未取得，
    MCP 路径只用 fake gateway 验证过。
 4. **真机一次都没跑过**：视觉用的是手机样张，执行与语言都是 mock / 本机录音；
@@ -196,9 +214,10 @@ python -m zhike.language.demo --offline          # 离线解析演示
 - [x] 执行：动作适配、双臂执行、健康快照、只读探测、账本与幂等，204 项测试（PR #4/#5/#6）
 - [x] 执行：动作包（技能打包）规格与 3 个 MVP 骨架包，209 项测试（`la_execution` 分支）
 - [x] 语言：真实麦克风采集 + 中文 ASR 转写（`ctl_language` 分支，未合并）
+- [x] 调度：800×800 前台屏五态状态机 + 确认清单 + 表情/状态解耦，74 项测试（`ctl_language` 分支，未合并）
 - [ ] 语言模块：意图解析对接真实模型、TTS 播报
 - [ ] 公共协议 `zhike/protocol.py` 唯一实现与版本协商
-- [ ] 调度层与统一启动入口（`zhike/orchestration/`、`zhike/app.py`）
+- [ ] 调度层统一启动入口（`zhike/app.py`）与真实事件源接入
 - [ ] 视觉模块：三路相机联调、真机 0–1000 归一化坐标换算、PhysBrain 适配
 - [ ] 执行模块：厂商 SDK 接入、真机录点替换占位关节值、电流反馈测试
 - [ ] 系统集成：语音 → 视觉 → 订单 → 执行的真机闭环
