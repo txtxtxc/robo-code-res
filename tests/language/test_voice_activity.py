@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from zhike.language.voice_activity import SpeechSegmenter, listen_for_speech
-from zhike.language.auto_recording_app import restore_device
+from zhike.language.auto_recording_app import restore_device, UiEvents
 
 
 class SegmentationTest(unittest.TestCase):
@@ -18,16 +18,16 @@ class SegmentationTest(unittest.TestCase):
         self.assertLessEqual(len(segmenter.pending), 20)
         self.assertIsNone(segmenter.flush("user_stop"))
 
-    def test_ends_only_after_more_than_five_seconds_and_keeps_preroll(self):
+    def test_ends_only_after_more_than_two_seconds_and_keeps_preroll(self):
         segmenter = SpeechSegmenter()
         for _ in range(30):
             segmenter.feed(b"background", False)
         for _ in range(3):
             segmenter.feed(b"voice", True)
         self.assertTrue(segmenter.active)
-        for _ in range(166):  # 4.98 seconds
+        for _ in range(66):  # 1.98 seconds
             self.assertIsNone(segmenter.feed(b"silence", False))
-        result = segmenter.feed(b"silence", False)  # 5.01 seconds
+        result = segmenter.feed(b"silence", False)  # 2.01 seconds
         self.assertEqual(result["stop_reason"], "silence_timeout")
         self.assertEqual(result["first_voice_index"], 30)
         self.assertEqual(result["last_voice_index"], 32)
@@ -46,10 +46,11 @@ class SegmentationTest(unittest.TestCase):
         segmenter = SpeechSegmenter()
         for _ in range(3):
             segmenter.feed(None, True)
-        for _ in range(150):
+        for _ in range(50):
             self.assertIsNone(segmenter.feed(None, False))
-        segmenter.feed(None, True)
-        for _ in range(166):
+        for _ in range(3):
+            segmenter.feed(None, True)
+        for _ in range(66):
             self.assertIsNone(segmenter.feed(None, False))
         first = segmenter.feed(None, False)
         for _ in range(3):
@@ -76,6 +77,19 @@ class SegmentationTest(unittest.TestCase):
 
 
 class DeviceSelectionTest(unittest.TestCase):
+    def test_telemetry_coalesced_without_losing_completion(self):
+        import queue
+        events = UiEvents()
+        for value in range(10000):
+            events.put(("status", value))
+        events.put(("saved", "recording"))
+        events.put(("error", "device disconnected"))
+        self.assertEqual(events.get_nowait(), ("saved", "recording"))
+        self.assertEqual(events.get_nowait(), ("error", "device disconnected"))
+        self.assertEqual(events.get_nowait(), ("status", 9999))
+        with self.assertRaises(queue.Empty):
+            events.get_nowait()
+
     def test_restore_uses_name_and_hostapi_not_old_index(self):
         devices = [{"name": "Mic", "hostapi": "WASAPI", "index": 19, "is_default": False},
                    {"name": "Other", "hostapi": "MME", "index": 1, "is_default": True}]
@@ -102,7 +116,8 @@ class CapturePipelineTest(unittest.TestCase):
             calls[0] += 1
             if calls[0] == 180:
                 stop.set()
-            return np.zeros((size, 1), dtype=np.float32), False
+            amplitude = .05 if calls[0] <= 3 else 0
+            return np.full((size, 1), amplitude, dtype=np.float32), False
         stream.read.side_effect = read
         sd = Mock()
         sd.query_devices.return_value = {"name": "test", "hostapi": 0, "max_input_channels": 1, "default_samplerate": 44100}
@@ -121,7 +136,7 @@ class CapturePipelineTest(unittest.TestCase):
             self.assertEqual(len(saved), 1)
             self.assertEqual(saved[0]["stop_reason"], "silence_timeout")
             self.assertEqual(saved[0]["source_sample_rate"], 44100)
-            self.assertEqual(saved[0]["capture_ended_at_ms"] - saved[0]["last_voice_ended_at_ms"], 5010)
+            self.assertEqual(saved[0]["capture_ended_at_ms"] - saved[0]["last_voice_ended_at_ms"], 2010)
             self.assertTrue(Path(saved[0]["audio_path"]).is_file())
             for call in detector.is_speech.call_args_list:
                 self.assertEqual(len(call.args[0]), 960)

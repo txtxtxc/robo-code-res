@@ -21,6 +21,17 @@ def audio_file(directory, *, rate=16000, seconds=1):
 
 
 class AsrBoundaryTest(unittest.TestCase):
+    def test_release_frees_process_and_keeps_adapter_reusable(self):
+        provider = FunAsrTranscriber()
+        process = Mock()
+        provider._process = process
+        provider._connection = Mock()
+        provider.release()
+        process.terminate.assert_called_once()
+        self.assertIsNone(provider._process)
+        self.assertFalse(provider._closed)
+        self.assertFalse(provider._cancel.is_set())
+
     def test_official_runtime_result_and_trimmed_inference_preserve_recording(self):
         import numpy as np
         with tempfile.TemporaryDirectory() as folder:

@@ -7,7 +7,7 @@ if not exist ".venv-language\Scripts\python.exe" (
     python -m venv .venv-language
     if errorlevel 1 goto failed
 )
-".venv-language\Scripts\python.exe" -m pip install -r zhike/language/requirements-recording.txt -r zhike/language/requirements-asr.txt --index-url https://pypi.tuna.tsinghua.edu.cn/simple
+".venv-language\Scripts\python.exe" -m pip install -r zhike/language/requirements-recording.txt -r zhike/language/requirements-asr.txt -r visual_language_agent/requirements.txt --index-url https://pypi.tuna.tsinghua.edu.cn/simple
 if errorlevel 1 goto failed
 ".venv-language\Scripts\python.exe" -m zhike.language.asr --prepare
 if errorlevel 1 goto failed

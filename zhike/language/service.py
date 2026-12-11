@@ -24,6 +24,7 @@ from .parser import (
 )
 from .providers import ProviderFormatError, ProviderUnavailable, build_intent_refine_prompt, create_provider
 from .speech import SpeechHub
+from .input_filter import InputSuppressionGate
 
 _PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
 _EXAMPLES_DIR = os.path.join(_PACKAGE_DIR, "examples")
@@ -41,6 +42,9 @@ class LanguageService:
     def __init__(self, config: Optional[dict] = None):
         config = dict(config or {})
         self.config = config
+        # Share this instance with listen_for_speech(input_gate=...). Actual
+        # playback owners call the extension methods below; synthesis is not playback.
+        self.input_gate = config.get("input_gate") or InputSuppressionGate()
         catalog_path = config.get("catalog_path") or os.path.join(_EXAMPLES_DIR, "catalog.json")
         guide_path = config.get("guide_path") or os.path.join(_EXAMPLES_DIR, "activity_guide.json")
         self._catalog = ItemCatalog(load_json_file(catalog_path, "catalog"))
@@ -123,6 +127,12 @@ class LanguageService:
     # ------------------------------------------------------------------
     def begin_turn(self, session_id: str, turn_id: str, now_ms: int) -> int:
         return self._speech.begin_turn(session_id, turn_id, now_ms)
+
+    def output_playback_started(self, output_id: str) -> None:
+        self.input_gate.begin(output_id)
+
+    def output_playback_finished(self, output_id: str) -> None:
+        self.input_gate.end(output_id)
 
     def transcribe_for_turn(self, audio_path: str, session_id: str, turn_id: str) -> dict:
         """带 session/turn 门控的转写；过时结果 accepted=False。"""

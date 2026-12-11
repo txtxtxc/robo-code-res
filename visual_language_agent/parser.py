@@ -269,7 +269,10 @@ def parse_utterance(text: str) -> Dict[str, Any]:
     _, catalog, parser, aliases = _load()
 
     try:
-        legacy = parser.parse(text, _CONTEXT)
+        # Paraformer emits text without punctuation. Explicit correction words
+        # provide a conservative clause boundary; the returned raw_text stays original.
+        parse_text = re.sub(r"(?<=[^\s，,。；;])(?=改成|改为)", "，", text)
+        legacy = parser.parse(parse_text, _CONTEXT)
     except ValueError:
         return _result(text, "clarify", [], "这句话无法解析，请直接说物品名称和数量。")
 

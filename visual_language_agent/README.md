@@ -5,6 +5,8 @@
 
 ## 运行与验收
 
+**语音与 Agent 已合并到一个窗口：双击根目录 `启动语音理解Demo.cmd`，说完超过 2 秒后同时显示识别原话和物品/数量。详见 [合并验收步骤](ASR_AGENT_DEMO.md)。**
+
 沿用现有声音环境，在项目根目录安装轻量状态机依赖：
 
 ```powershell
@@ -91,4 +93,4 @@ ready 仅表示语义提案就绪。输出始终 execution_authorized=false、ph
 
 agent.py：状态机与融合；frames.py：同帧绑定与回执包装；parser.py/catalog.json：现有规则的内部适配；demo.py：入口。
 详见 [部署更新](DEPLOYMENT.md)、[视觉分工](VISION_HANDOFF.md)、[官方资料核查](OFFICIAL_REVIEW.md)。
-真实相机、ml 手部模型、PhysBrain、跨机传输与运动未由本 part 验收。
+真实相机、ml 手部模型、PhysBrain、跨机传输与运动未由本 part 验收。语音合并入口已用合成中文和真实 Paraformer 验证，真实麦克风仍需现场验收。

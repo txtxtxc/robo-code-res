@@ -214,6 +214,11 @@ class FunAsrTranscriber:
             self._closed = True
             self._dispose()
 
+    def release(self):
+        """Release the native model process while keeping this adapter reusable."""
+        with self._lock:
+            self._dispose()
+
     def cancel(self):
         """Request cancellation without blocking the Tk event loop."""
         self._cancel.set()

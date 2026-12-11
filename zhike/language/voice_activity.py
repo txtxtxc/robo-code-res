@@ -13,12 +13,13 @@ import time
 import uuid
 
 from .recording import DEFAULT_RECORDING_DIR, _dependencies, save_take
+from .input_filter import AdaptiveNoiseGate
 
 
 class SpeechSegmenter:
     FRAME_MS = 30
 
-    def __init__(self, silence_ms=5000, max_duration_ms=60000):
+    def __init__(self, silence_ms=2000, max_duration_ms=60000):
         if silence_ms < 0 or max_duration_ms <= silence_ms + 600:
             raise ValueError("分段时长设置无效")
         self.silence_ms = silence_ms
@@ -41,9 +42,9 @@ class SpeechSegmenter:
     def feed(self, payload, voiced):
         self.index += 1
         frame = (self.index, payload, bool(voiced))
+        self.votes.append(bool(voiced))
         if not self.active:
             self.pending.append(frame)
-            self.votes.append(bool(voiced))
             if sum(self.votes) < 3:
                 return None
             self.frames = list(self.pending)
@@ -53,10 +54,9 @@ class SpeechSegmenter:
             self.first_voice = recent[0][0]
             self.last_voice = recent[-1][0]
             self.pending.clear()
-            self.votes.clear()
         else:
             self.frames.append(frame)
-            if voiced:
+            if voiced and sum(self.votes) >= 3:
                 self.last_voice = self.index
         if self.quiet_ms > self.silence_ms:
             return self.flush("silence_timeout")
@@ -81,8 +81,9 @@ class SpeechSegmenter:
 
 
 def listen_for_speech(*, device, channel=1, stop_event=None, session_id=None,
-                      output_dir=DEFAULT_RECORDING_DIR, emit=None, clock_ms=None):
-    """Keep listening until stopped. Save each utterance after >5s VAD silence.
+                      output_dir=DEFAULT_RECORDING_DIR, emit=None, clock_ms=None,
+                      input_gate=None, noise_filter=True):
+    """Keep listening until stopped. Save each utterance after >2s VAD silence.
 
     All saved sample intervals include pre-roll and the end-of-speech waiting
     period. Their timestamps use a host-clock estimate plus sample offsets.
@@ -118,6 +119,7 @@ def listen_for_speech(*, device, channel=1, stop_event=None, session_id=None,
     hostapi = sd.query_hostapis(info["hostapi"])["name"]
     vad = webrtcvad.Vad(2)
     segmenter = SpeechSegmenter()
+    noise = AdaptiveNoiseGate()
     frame_size = rate * 30 // 1000
     factor = math.gcd(rate, 16000)
     futures = []
@@ -143,8 +145,11 @@ def listen_for_speech(*, device, channel=1, stop_event=None, session_id=None,
             "selected_channel": channel, "capture_channels": channels,
             "overflow_count": int(segment["stop_reason"] == "capture_error"),
             "vad": {"engine": "webrtcvad", "mode": 2, "frame_ms": 30,
-                    "end_silence_ms": 5000, "pre_roll_ms": 600,
+                    "end_silence_ms": 2000, "pre_roll_ms": 600,
                     "start_rule": "at_least_3_positive_frames_in_last_5",
+                    "continue_rule": "current_positive_and_3_of_last_5",
+                    "noise_filter_enabled": noise_filter,
+                    "noise_snapshot": segment.get("noise_snapshot"),
                     "max_segment_ms": 60000},
             "clock_domain": "application_injected_or_host_monotonic_ms",
             "timestamp_note": "主机首帧估计加连续样本偏移；未做硬件同步，跨机须换算时间轴。",
@@ -168,14 +173,16 @@ def listen_for_speech(*, device, channel=1, stop_event=None, session_id=None,
             counter += 1
             segment["segment_number"] = counter
             segment["turn_id"] = "turn_" + uuid.uuid4().hex
+            segment["noise_snapshot"] = noise.snapshot()
             futures.append(saver.submit(save_segment, segment, clock_ms()))
 
         try:
-            with sd.InputStream(device=device, samplerate=rate, channels=channels, dtype="float32") as stream:
+            with sd.InputStream(device=device, samplerate=rate, channels=channels, dtype="float32", latency="high") as stream:
                 emit("status", {"state": "waiting", "quiet_ms": 0, "peak": 0})
                 # Rolling context avoids restarting the resampling filter at
                 # each frame boundary. Only the newest 30ms are classified.
                 resample_context = np.zeros(0, dtype=np.float32)
+                was_suppressed = False
                 while not stop_event.is_set():
                     block, overflowed = stream.read(frame_size)
                     if overflowed:
@@ -183,10 +190,29 @@ def listen_for_speech(*, device, channel=1, stop_event=None, session_id=None,
                     samples = block[:, channel - 1].copy()
                     if anchor_ms is None:
                         anchor_ms = clock_ms() - 30
+                    suppressed = input_gate is not None and input_gate.is_suppressed()
+                    if suppressed:
+                        if not was_suppressed:
+                            submit(segmenter.flush("output_interrupted"))
+                        segmenter.index += 1
+                        segmenter.pending.clear()
+                        segmenter.votes.clear()
+                        resample_context = np.zeros(0, dtype=np.float32)
+                        was_suppressed = True
+                        if segmenter.index % 4 == 0:
+                            emit("status", {"state": "output_suppressed", "quiet_ms": 0, "peak": 0})
+                        continue
+                    if was_suppressed:
+                        vad = webrtcvad.Vad(2)
+                        was_suppressed = False
                     resample_context = np.concatenate((resample_context, samples))[-frame_size * 3:]
                     converted = resample_context if rate == 16000 else resample_poly(resample_context, 16000 // factor, rate // factor)
                     pcm = np.clip(np.rint(converted[-480:] * 32768), -32768, 32767).astype("<i2").tobytes()
                     voiced = vad.is_speech(pcm, 16000)
+                    energy = 20 * math.log10(max(float(np.sqrt(np.mean(samples ** 2))), 1e-12))
+                    accepted_voice = noise.accept(voiced, energy, segmenter.active)
+                    if noise_filter:
+                        voiced = accepted_voice
                     submit(segmenter.feed(samples, voiced))
                     if segmenter.index % 4 == 0:
                         for future in futures[:]:
@@ -197,6 +223,7 @@ def listen_for_speech(*, device, channel=1, stop_event=None, session_id=None,
                             "state": "speaking" if segmenter.active and voiced else "ending" if segmenter.active else "waiting",
                             "quiet_ms": segmenter.quiet_ms,
                             "peak": float(np.max(np.abs(samples))),
+                            "noise": noise.snapshot(),
                         })
             submit(segmenter.flush("user_stop"))
         except Exception:
