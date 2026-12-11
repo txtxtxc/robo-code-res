@@ -107,5 +107,28 @@ class TeachInTest(unittest.TestCase):
                                         "--real"]), 2)
 
 
+class GeneratedPackRunsTest(unittest.TestCase):
+    def test_generated_pack_executes_in_mock(self):
+        record = dict(RECORD, requires={"routes": False, "calibration": False})
+        profile = teach_in.build_profile(record)
+        adapter, clock, config = helpers.make_adapter(
+            skills={"profiles": {profile["profile_id"]: profile},
+                    "default_transfer_profile": profile["profile_id"]},
+        )
+        try:
+            feedback = adapter.submit(
+                helpers.legacy_command("cmd_teach_run", version="1.1",
+                                       grasp_profile=None), 1000)
+            self.assertEqual(feedback["state"], "accepted", feedback)
+            final = helpers.run_until_terminal(adapter, clock, "cmd_teach_run",
+                                               max_steps=4000)
+            self.assertEqual(final["state"], "completed", final)
+            tools = [item["tool"] for item in adapter.driver.transport().submissions]
+            self.assertIn("move_joints_linear", tools)
+            self.assertIn("close_gripper", tools)
+        finally:
+            adapter.close()
+
+
 if __name__ == "__main__":
     unittest.main()
