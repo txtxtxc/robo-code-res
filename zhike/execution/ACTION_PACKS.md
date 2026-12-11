@@ -64,9 +64,11 @@
 |---|---|---|---|
 | `pick_cup_left` | `transfer_one` | 预位→开爪→接近→闭合→抬升 | 单臂最稳，演示主戏 |
 | `place_cup_left` | `transfer_one` | 预位→移动→下降→开爪→回撤 | 与 pick 成对 |
-| `cap_place` | `cap_bottle` | 开爪→接近→夹持→对轴→开爪→回撤 | **只放盖，不拧**；拧紧需另做验证 |
+| `drawer_pick_left` | `transfer_one` | 预位→开爪→接近把手→夹持→试探回拉→分三段拉出→松手→重定位→取物→抬升→移到桌上→放→回撤 | 抽屉动作，骨架已备；把手/行程尺寸现场测后填 |
+| `cap_place` | `cap_bottle` | 开爪→接近→夹持→对轴→开爪→回撤 | **本轮不做**：无扭矩验证，不承诺拧开/拧紧；留作后续 |
 
-三个包都在 `examples/packs/`，标了 `simulated=true / validated=false`，关节值是占位。
+三个可执行包都在 `examples/packs/`，全部标了 `simulated=true / validated=false`，关节与位姿是占位；
+`drawer_pick_left` 额外提示：每段拉出 ≤0.12 m、卡住就停、`held` 不能当夹牢。
 
 ## 5. 现场录点流程（12/11 装机后）
 

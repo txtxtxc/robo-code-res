@@ -17,7 +17,7 @@ import helpers  # noqa: E402
 from zhike.execution import skills as skill_mod  # noqa: E402
 
 PACKS_DIR = os.path.join(REPO, "zhike", "execution", "examples", "packs")
-PACK_IDS = ("pick_cup_left", "place_cup_left", "cap_place")
+PACK_IDS = ("pick_cup_left", "place_cup_left", "cap_place", "drawer_pick_left")
 ALLOWED_KINDS = {"joint", "pose_linear", "pose_global", "gripper_open",
                  "gripper_close", "gripper_set", "hold", "sleep"}
 
