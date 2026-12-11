@@ -102,7 +102,7 @@ ready 仅表示语义提案就绪。输出始终 execution_authorized=false、ph
 ## 交付文件
 
 agent.py：状态机与融合；frames.py：同帧绑定与回执包装；parser.py/catalog.json：现有规则的内部适配；demo.py：入口。
-详见 [部署更新](DEPLOYMENT.md)、[视觉分工](VISION_HANDOFF.md)、[官方资料核查](OFFICIAL_REVIEW.md)。
+详见 [Agent 设计](AGENT_DESIGN.md)、[部署更新](DEPLOYMENT.md)、[视觉分工](VISION_HANDOFF.md)、[官方资料核查](OFFICIAL_REVIEW.md)。
 真实相机、ml 手部模型、PhysBrain、跨机传输与运动未由本 part 验收。语音合并入口已用合成中文和真实 Paraformer 验证，真实麦克风仍需现场验收。
 
 ## 任务规划器（离线）

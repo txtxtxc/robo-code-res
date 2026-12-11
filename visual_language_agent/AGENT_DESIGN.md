@@ -1,0 +1,108 @@
+# Agent 设计说明
+
+日期：2026-12-11。本文描述当前实现：确定性理解 Agent + 离线任务规划器；真实视觉观察、PhysBrain 提交与机器人运动尚未接入。
+
+## 1. 定位
+
+本 Agent 是**确定性规则解析 + 有限状态机 + 同帧视觉证据校验 + 确定性任务规划**的组合，不使用自由对话大模型。
+它把语音转写结果变成结构化语义任务和提示词预览，不输出执行授权。
+
+## 2. 数据流
+
+```text
+麦克风 → 2s 无人声端点 → ASR final 文本
+        ↓
+口语标准化（结巴/重启/填充音清理，原文保留）
+        ↓
+词典 + 规则解析（品类、数量、改口、取消、外观/左右条件）
+        ↓
+┌─ 明确指令（“拿一瓶水”）────────→ ready（纯语言，不看图）
+└─ 指代/视觉条件（“我要这个”）──→ waiting_vision
+        ↓ 只接受 ml 同一帧结果
+证据校验（帧哈希、唯一性、品牌冲突、外观是否验证）
+        ↓
+快照：tasks + physbrain_preview（execution_authorized=False）
+        ↓
+离线 TaskPlanner：目标观察 + 客户位置 + D1—D3
+        ↓
+TaskGoal + “目标—源位置—终止点”提示词（仍只是预览）
+        ↓
+（未实现）适配层提交 PhysBrain / 执行
+```
+
+## 3. 分层设计
+
+### 3.1 会话与轮次层（agent.py）
+
+- 每个实例只处理一个活动轮次；每位访客使用独立实例。
+- 用 `session_id + turn_id + order_version` 标识订单版本；迟到结果不能覆盖新轮次。
+- `start_turn` 接文本，`start_capture` 接已完成的 ASR 结果；`snapshot` 返回深拷贝；`tick` 检查视觉等待超时。
+
+### 3.2 语言理解层（parser.py、speech_normalizer.py）
+
+- 词典匹配品类，规则解析数量、“改成”、增加/移除/取消。
+- 口语清理只处理有限填充音、同一词重复和未完成重启；不删除数字、否定和未知实词。
+- “长得像老虎”等外观描述存 `visual_attributes`，“左边”存 `spatial_constraint`，留给视觉验证。
+- 没有任务内容的抱怨进入 ignored，不盲目追问要办理什么。
+
+### 3.3 状态机层
+
+- 使用 `transitions` 库并关闭自动转移，状态显式：
+  `idle / parsing / waiting_vision / clarifying / ready / cancelled / failed / ignored`。
+- `ready` 只表示语义提案就绪，不代表订单确认或运动许可。
+- 每次转移写入 `trace`，便于排查一轮理解的路径。
+
+### 3.4 视觉融合层（frames.py）
+
+- 指代必须绑定本轮原始帧：`frame_id + image_sha256`；视觉结果必须来自同一帧，不重新抓图。
+- 只接受 `unique=true`；指尖不可靠、品牌与语言品类冲突、外观条件未验证都会转澄清。
+- 视觉结果是菜单卡指向时，`physbrain_preview` 标注 `reference_selection`，不冒充瓶子抓取位姿。
+
+### 3.5 任务规划层（离线，task_planner.py、drop_selector.py、task_prompt_builder.py、task_goal.py）
+
+- 输入：理解结果、目标观察、客户服务位置、D1—D3 站点配置。
+- 校验：`world_root` 米制坐标、标定版本一致、观察未过期、来源证据完整、指代同帧。
+- 选点：过滤未启用、不可达、占用、状态未知、阻塞、已预约的点；按水平距离取最近；近似平局按 priority；确认后冻结并预约，客户轻微移动不换点。
+- 输出 `TaskGoal`：目标、源位置、终止点、选择记录、完成条件、中英文提示词。
+- 缺目标、缺客户位置或无可用点时返回 `waiting_target / waiting_visitor / waiting_drop`，不伪造字段，不默认选 D1。
+
+### 3.6 适配与执行层（未实现）
+
+- 现场支持任务/轨迹接口时，可提交完整任务文本；只有 `pb_locate` 时，完整任务保留，工具参数只传具体目标描述。
+- 终止点来自已标定配置；模型返回的二维轨迹只作空间证据，不直接作为关节轨迹。
+- 提示词不等于执行授权，模型输出不等于电机指令。
+
+## 4. 输出契约
+
+- 理解快照：`tasks`（item_id、display_name、quantity、skill=deliver、reference_kind、semantic_only）与 `physbrain_preview`。
+- 规划结果：`TaskGoal` 与 `instruction_zh`、`instruction_en`；`execution_authorized`、`physbrain_called` 恒为 False，`preview_only` 恒为 True。
+- 所有输出可 JSON 序列化；缺失条件用 `missing` 与 `reason_code` 明示。
+
+## 5. 状态集合
+
+- 理解状态机：`idle / parsing / waiting_vision / clarifying / ready / cancelled / failed / ignored`。
+- 规划目标状态：`task_ready / waiting_target / waiting_visitor / waiting_drop / needs_clarification / failed`。
+
+## 6. 关键设计取舍
+
+| 决策 | 原因 |
+|---|---|
+| 不用自由语言大模型做理解 | 现场要可复现、可调试、低延迟 |
+| 同帧证据、禁止二次抓图 | 防止“说的那个”和“看的那个”不是同一物体 |
+| 缺失就等待或澄清 | 错抓一件实物的代价高于多问一句 |
+| 规划器独立成层 | 语言、视觉、规划、执行可分别单测与替换 |
+| 米制坐标与像素严格分开 | 像素距离不能用于选择真实交付点 |
+| 所有输出恒为 preview | 规划结果必须经确认与执行适配层才有动作 |
+
+## 7. 边界与未实现
+
+- D1—D3 尚未现场标定，样例配置全部 disabled。
+- ml 尚未提供实物目标、客户服务位置和交付区占用观察。
+- 未接入 PhysBrain、网络传输与机器人运动。
+- 未做真实麦克风、真实模型、相机与真机验收。
+
+## 8. 验证入口
+
+- 理解与规划单元测试：`python -m unittest discover -s tests/visual_language_agent -v`。
+- 语言模块测试：`python -m unittest discover -s tests/language -v`。
+- 规划演示：根目录 `启动任务规划演示.cmd` 或 `python -m visual_language_agent.planner_demo`。
