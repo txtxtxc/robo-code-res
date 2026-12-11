@@ -6,7 +6,7 @@
 视觉模块，不在语言层猜测位置或物品。
 
 明确不支持的输入会返回 ``kind="clarify"``，而不是猜成某个物品：
-非递送技能（开门、播放、查询等）、指定放置位置、颜色限定、未知品牌、模糊
+非递送技能（开门、播放、查询等）、指定放置位置、未知品牌、模糊
 数量、0/负数以及超过 catalog 上限（默认 20）的数量；确认词不是执行授权。
 """
 
@@ -19,10 +19,25 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from zhike.language.parser import ItemCatalog, UtteranceParser, chinese_number
+from .speech_normalizer import normalize_speech
 
 _CATALOG_PATH = Path(__file__).with_name("catalog.json")
 _DEFAULT_MAX_QUANTITY = 20
 _SPATIAL_RE = re.compile(r"左边|右边|左侧|右侧")
+
+
+def _extract_visual_descriptions(text, aliases):
+    """Extract descriptions rather than treating them as product names."""
+    boundaries = "|".join(re.escape(x) for x in sorted(aliases, key=len, reverse=True))
+    appearance = re.compile(r"(?:长得像|看起来像|形状像|外形像|像)[\u4e00-\u9fffA-Za-z]{1,16}?(?=的|那个|这个|[，,。；;]|$|" + boundaries + r")")
+    color = re.compile(r"(?:红|橙|黄|绿|蓝|紫|黑|白|灰|粉|棕|褐|金|银)色")
+    attributes = {}
+    for key, pattern in (("appearance", appearance), ("color", color)):
+        values = list(dict.fromkeys(m.group() for m in pattern.finditer(text)))
+        if values:
+            attributes[key] = values
+        text = pattern.sub("", text)
+    return text, attributes
 
 # 老 parser 需要完整 Intent 上下文，这里全部给确定性常量；不传入 pending
 # confirmation，因此任何"好的/确认"都不会被当成执行授权。
@@ -268,11 +283,13 @@ def parse_utterance(text: str) -> Dict[str, Any]:
         return _result(text, "clarify", [], "没有听到内容，请再说一遍。")
 
     _, catalog, parser, aliases = _load()
+    normalized = normalize_speech(text)
+    lexical_text, visual_attributes = _extract_visual_descriptions(normalized, aliases)
 
     try:
         # Paraformer emits text without punctuation. Explicit correction words
         # provide a conservative clause boundary; the returned raw_text stays original.
-        parse_text = re.sub(r"(?<=[^\s，,。；;])(?=改成|改为)", "，", text)
+        parse_text = re.sub(r"(?<=[^\s，,。；;])(?=改成|改为)", "，", lexical_text)
         legacy = parser.parse(parse_text, _CONTEXT)
     except ValueError:
         return _result(text, "clarify", [], "这句话无法解析，请直接说物品名称和数量。")
@@ -280,17 +297,23 @@ def parse_utterance(text: str) -> Dict[str, Any]:
     if legacy.get("cancel_order"):
         return _result(text, "cancel", [], "收到取消本次任务的指令。")
 
-    guard_problem = _guard_problem(text, parser.max_quantity)
+    guard_problem = _guard_problem(normalized, parser.max_quantity, allow_visual_descriptions=bool(visual_attributes))
     if guard_problem is not None:
         return _result(text, "clarify", [], guard_problem)
 
+    if (not catalog.match_items(normalized) and not re.search(r"这个|那个|这瓶|那瓶", normalized)
+            and re.search(r"太.*(?:垃圾|差)|性能|不好用|显示|识别.*(?:错|不好)", normalized)):
+        return _result(text, "ignore", [], "未检测到物品任务，本句作为非任务语句忽略。")
+
     changes = [_map_change(change) for change in legacy.get("changes", [])]
+    if visual_attributes and len(changes) > 1:
+        return _result(text, "clarify", changes, "多个物品带有外观描述，请逐项说明对应条件。")
 
     # A unit is not a product identity. The old three-item demo may infer water
     # from 瓶; with several drinks this would silently choose the wrong item.
     for change in changes:
         reference = change["reference"]
-        if reference["kind"] == "item" and not catalog.match_items(text):
+        if reference["kind"] == "item" and not catalog.match_items(lexical_text):
             return _result(text, "clarify", [], "请说明是哪种物品，不能只凭数量和单位判断。")
         # Naming a category does not resolve the demonstrative to an instance.
         if reference["kind"] == "item" and re.search(r"这个|那个|这款|那款|这瓶|那瓶|这份|那份", reference["raw_text"]):
@@ -303,6 +326,11 @@ def parse_utterance(text: str) -> Dict[str, Any]:
                 reference["kind"] = "pointing"
             reference["spatial_constraint"] = {"relation": "left" if spatial.group().startswith("左") else "right",
                                                 "raw_text": spatial.group(), "perspective": "unspecified"}
+        if visual_attributes and reference["kind"] in ("item", "pointing"):
+            if reference["kind"] == "item":
+                reference["item_id_hint"] = reference.pop("item_id")
+                reference["kind"] = "pointing"
+            reference["visual_attributes"] = visual_attributes
 
     clarification = legacy.get("clarification_text")
     if legacy.get("needs_clarification") or clarification:
@@ -358,7 +386,7 @@ def _map_change(change: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def _guard_problem(text: str, max_quantity: int) -> Optional[str]:
+def _guard_problem(text: str, max_quantity: int, *, allow_visual_descriptions=False) -> Optional[str]:
     if _NEGATIVE_RE.search(text):
         return "数量必须大于 0，请重新说明。"
 
@@ -379,7 +407,9 @@ def _guard_problem(text: str, max_quantity: int) -> Optional[str]:
 
     if any(token in text for token in _FUZZY_TOKENS):
         return "数量不明确，请直接说具体数字，例如“两瓶水”。"
-    if _COLOR_RE.search(text):
+    if re.search(r"不在(?:左边|右边|左侧|右侧)|不像|不是(?:长得像|看起来像|[红橙黄绿蓝紫黑白灰粉棕褐金银]色)", text):
+        return "这句包含否定的外观或位置条件，需要进一步确认，不能按正向条件理解。"
+    if _COLOR_RE.search(text) and not allow_visual_descriptions:
         return "无法根据颜色确定物品，请直接说物品名称，例如“可乐”或“水”。"
     if any(token in text for token in _DESTINATION_TOKENS):
         return "目前只支持把物品递给你，不支持指定放置位置。请直接说物品和数量。"

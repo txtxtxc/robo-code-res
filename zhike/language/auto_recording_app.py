@@ -138,6 +138,9 @@ def launch_gui(enable_asr=False, enable_agent=False):
         transcription_text = ("识别原话：" + transcript["text"] + "\n\n") if transcript else ""
         report = take.get("understanding")
         if report:
+            normalized = report.get("result", {}).get("normalized_text")
+            if normalized and normalized != report.get("raw_text"):
+                transcription_text += "解析用语句：" + normalized + "\n\n"
             if report.get("capture_notice"):
                 transcription_text += report["capture_notice"] + "\n"
             transcription_text += (format_understanding(report.get("result")) if report["status"] == "completed"

@@ -30,16 +30,21 @@ def format_understanding(result: dict) -> str:
             reference = change.get("reference", {})
             item_id = reference.get("item_id_hint")
             if item_id:
-                lines.append(f"已理解物品：{item_info(item_id)['display_name']}；数量：{change.get('quantity')}")
+                detail = "操作：移除" if change.get("operation") == "remove_item" else f"数量：{change.get('quantity')}"
+                lines.append(f"已理解物品：{item_info(item_id)['display_name']}；{detail}")
             spatial = reference.get("spatial_constraint")
             if spatial:
                 lines.append("位置条件：" + spatial["raw_text"] + "（视角待确认）")
-        lines.append("当前语音验收尚未接入视觉；位置条件保留，等待后续核验。")
+            for key, values in reference.get("visual_attributes", {}).items():
+                lines.append(("外观条件：" if key == "appearance" else "颜色条件：") + "、".join(values))
+        lines.append("当前语音验收尚未接入视觉；描述条件已保留，等待后续核验。")
         return "\n".join(lines)
     if state == "clarifying":
         return "需要澄清\n" + (data.get("clarification") or "请再说得具体一些。")
     if state == "cancelled":
         return "本轮已取消"
+    if state == "ignored":
+        return "未检测到任务指令\n" + data.get("note", "本句已忽略。")
     if state == "failed":
         return "理解失败\n" + (data.get("error") or "未提供错误原因")
     return "尚无理解结果"

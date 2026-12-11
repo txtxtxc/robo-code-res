@@ -5,6 +5,8 @@
 
 ## 最新接口优先
 
+口语解析新增 reference.visual_attributes：appearance=["长得像老虎"]、color=["红色"] 等；不能只用品类命中宣称满足描述。当前核心在只有品类结果时会继续澄清，完整属性核验需要你方后续接入。原始文字、清理副本与描述条件均保留。
+
 复用你已经获取并分析的同一张图，不让语言 Agent 重新取图。明确指令（拿一瓶水）直接走 language_only；这个/那个/这瓶水进入 waiting_vision。
 当前可导入 `UnderstandingAgent` 和 `observation_from_ml`。Agent 返回本轮上下文后，用 `observation_from_ml(raw_ml_result, frame, pending)` 包装已有结果，再 `provide_vision(observation, frame=frame, image_bytes=原图字节)`。
 frame 需含 frame_id/image_sha256/camera_id/width/height；缩放后的坐标与对应图像版本不能混用。旧轮次回执被忽略，错帧/错哈希会失败。

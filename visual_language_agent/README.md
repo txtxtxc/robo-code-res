@@ -39,11 +39,13 @@ stateDiagram-v2
     waiting_vision --> clarifying: 歧义或超时
     waiting_vision --> failed: 错帧或故障
     parsing --> cancelled: 取消
+    parsing --> ignored: 非任务评论
     waiting_vision --> cancelled: cancel
     ready --> parsing: 新轮次
     clarifying --> parsing: 新轮次
     failed --> parsing: 新轮次
     cancelled --> parsing: 新轮次
+    ignored --> parsing: 新轮次
 ```
 
 实际使用 [pytransitions/transitions](https://github.com/pytransitions/transitions) 的 Machine，固定 0.9.3、关闭隐式自动跳转。
@@ -84,7 +86,9 @@ ready 仅表示语义提案就绪。输出始终 execution_authorized=false、ph
 支持水/资料/纪念品及可乐/雪碧/芬达，明确数量、同句修改、增加、移除和取消。数量范围 1..20 是语义限制，不是库存声明。移除数量为 null。
 “两瓶”不推断品类；“这瓶水”仍走视觉，并检查水与视觉品牌是否冲突。
 “拿左边的一瓶雪碧”等明确左右短语会保留品类、数量和 spatial_constraint，并走视觉分支；视角未指定时保持 unspecified，不把同品牌命中当成已验证相对位置。
-颜色、指定放置位置、未知动作、未知品牌、模糊数量会澄清；多个视觉引用、访客左右排序暂不自动解析。
+显式颜色与“长得像/看起来像”等外观条件会存为 visual_attributes 并进入视觉分支；单纯品类命中不能验证这些描述。
+指定放置位置、未知动作、未知品牌、模糊数量仍会澄清；多个不同视觉引用、访客左右排序暂不自动解析。
+有限结巴、重启和口语成分在副本上清理，保留原始 ASR；同一描述中的重复“那个”不会自动当成多个物体。见 [口语容错说明](COLLOQUIAL_UPDATE.md)。
 本版为确定性理解，没有自由语言大模型。跨轮补数、订单账本与确认由调度层处理；澄清答复作为新轮提交。
 
 视觉分支生成 pb_locate 的 target/instruction 预览及同帧绑定；后续适配层补实际 image_base64。

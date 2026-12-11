@@ -193,8 +193,12 @@ class ClarificationTests(unittest.TestCase):
         self.assert_clarifies("把水放到窗台上", "放置位置")
 
     def test_color(self):
-        self.assert_clarifies("那个红色的", "颜色")
-        self.assert_clarifies("红色的可乐", "颜色")
+        for text in ("那个红色的", "红色的可乐"):
+            result = parse_utterance(text)
+            self.assertEqual(result["kind"], "task")
+            reference = result["changes"][0]["reference"]
+            self.assertEqual(reference["kind"], "pointing")
+            self.assertEqual(reference["visual_attributes"]["color"], ["红色"])
 
     def test_unknown_brand_is_not_guessed(self):
         self.assert_clarifies("百事可乐两瓶", "百事")

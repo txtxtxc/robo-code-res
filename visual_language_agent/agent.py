@@ -1,7 +1,6 @@
 """Explicit FSM + conditional routing, with injected observations and clock."""
 from copy import deepcopy
 import math
-import re
 import threading
 import time
 from types import SimpleNamespace
@@ -11,6 +10,7 @@ from transitions import Machine
 
 from .frames import bind_frame, validate_point
 from .parser import parse_utterance, item_info, find_item_id
+from .speech_normalizer import normalize_speech, has_multiple_references
 
 
 class UnderstandingAgent:
@@ -19,7 +19,7 @@ class UnderstandingAgent:
     READY means semantic proposals and a prompt preview, never confirmed orders
     or completed model/robot execution. Vision is pushed in by ml's owner.
     """
-    STATES = ("idle", "parsing", "waiting_vision", "clarifying", "ready", "cancelled", "failed")
+    STATES = ("idle", "parsing", "waiting_vision", "clarifying", "ready", "cancelled", "failed", "ignored")
 
     def __init__(self, *, clock=None, vision_timeout_s=10):
         if type(vision_timeout_s) not in (int, float) or not math.isfinite(vision_timeout_s) or vision_timeout_s <= 0:
@@ -34,6 +34,7 @@ class UnderstandingAgent:
                                     ["wait_visual", "parsing", "waiting_vision"],
                                     ["ask", ["parsing", "waiting_vision"], "clarifying"],
                                     ["finish", ["parsing", "waiting_vision"], "ready"],
+                                    ["ignore", "parsing", "ignored"],
                                     ["abort", "*", "cancelled"],
                                     ["fail", ["parsing", "waiting_vision"], "failed"],
                                 ])
@@ -70,9 +71,13 @@ class UnderstandingAgent:
             self._transition("begin")
             try:
                 parsed = parse_utterance(text)
+                self._data["normalized_text"] = normalize_speech(text)
                 self._data["changes"] = deepcopy(parsed["changes"])
                 if parsed["kind"] == "cancel":
                     self._transition("abort")
+                elif parsed["kind"] == "ignore":
+                    self._data["note"] = parsed["reason"]
+                    self._transition("ignore")
                 elif parsed["kind"] == "clarify":
                     self._ask(parsed["reason"])
                 else:
@@ -80,7 +85,7 @@ class UnderstandingAgent:
                     if not references:
                         self._data["route"] = "language_only"
                         self._finish()
-                    elif len(references) > 1 or len(re.findall(r"这个|那个|这瓶|那瓶|这款|那款|这些|那些", text)) > 1:
+                    elif len(references) > 1 or has_multiple_references(text):
                         self._ask("这句话有多个视觉指代，请逐项说出名称或分别指向。")
                     elif references[0]["reference"]["kind"] == "rank":
                         self._ask("首版尚未验证访客视角排序，请说出物品名称或直接指向。")
@@ -163,12 +168,16 @@ class UnderstandingAgent:
                                  if c["reference"]["kind"] == "pointing"), None)
                     spatial = next((c["reference"].get("spatial_constraint") for c in self._data["changes"]
                                     if c["reference"].get("spatial_constraint")), None)
+                    attributes = next((c["reference"].get("visual_attributes") for c in self._data["changes"]
+                                       if c["reference"].get("visual_attributes")), None)
                     if item_id is None:
                         self._ask("视觉目标不在已配置词典中，请说明物品名称。")
                     elif hint is not None and hint != item_id:
                         self._ask("语音中的物品名称与指向结果不一致，请重新说明。")
                     elif spatial:
                         self._ask("已识别物品，但左右位置的视角和视觉证据尚未验证，请明确视角或直接指向。")
+                    elif attributes:
+                        self._ask("已识别物品品类，但外观条件尚未由视觉验证，请核对具体物品。")
                     else:
                         self._finish(item_id)
             except (ValueError, KeyError, TypeError) as exc:

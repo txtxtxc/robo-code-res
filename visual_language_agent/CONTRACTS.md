@@ -10,7 +10,7 @@ All returned dictionaries are internal application data, not a new team protocol
 ```python
 {
   "raw_text": text,  # unchanged
-  "kind": "task",  # task | cancel | clarify
+  "kind": "task",  # task | cancel | clarify | ignore
   "changes": [
     {"operation": "set_quantity", "quantity": 1,
      "reference": {"kind": "item", "item_id": "water", "raw_text": "水"}}
