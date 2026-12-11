@@ -15,7 +15,9 @@ if errorlevel 1 (
   exit /b 1
 )
 ".venv-language\Scripts\python.exe" -m visual_language_agent.demo %*
-if errorlevel 1 (
+set "AGENT_EXIT=%ERRORLEVEL%"
+if not "%AGENT_EXIT%"=="0" (
   echo 理解 Agent 运行失败，请保留窗口中的错误信息。
 )
 pause
+exit /b %AGENT_EXIT%
