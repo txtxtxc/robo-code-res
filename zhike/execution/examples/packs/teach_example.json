@@ -1,0 +1,18 @@
+{
+  "profile_id": "pick_cup_left_recorded",
+  "skill": "deliver",
+  "default_arm": "left",
+  "applies_to": {"actions": ["transfer_one"], "items": ["cup"]},
+  "requires": {"routes": true, "calibration": true},
+  "notes": ["示例：装机当天把实测关节值替换进来，再用 teach_in 生成 profile"],
+  "steps": [
+    {"name": "pre", "joints": {"left_shoulder_pitch": 0.21,
+                               "left_elbow_pitch": -0.34},
+     "speed_scale": 0.1, "timeout_s": 8},
+    {"name": "open", "gripper": {"action": "open"}, "timeout_s": 5},
+    {"name": "close", "gripper": {"action": "close", "min_opening_m": 0.004},
+     "timeout_s": 6},
+    {"name": "lift", "joints": {"left_elbow_pitch": -0.5},
+     "speed_scale": 0.1, "timeout_s": 8}
+  ]
+}

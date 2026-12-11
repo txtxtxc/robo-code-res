@@ -1,0 +1,30 @@
+{
+  "profile_id": "pick_cup_left",
+  "skill": "deliver",
+  "protocol_version": "1.1",
+  "validated": false,
+  "simulated": true,
+  "applies_to": {"actions": ["transfer_one"], "items": ["cup"]},
+  "default_arm": "left",
+  "requires": {"routes": false, "calibration": false},
+  "stages": [
+    {"name": "pre", "kind": "joint", "arms": ["{arm}"],
+     "named": {"{arm}_shoulder_pitch": 0.2, "{arm}_elbow_pitch": -0.35, "{arm}_shoulder_yaw": 0.0},
+     "speed_scale": 0.1, "timeout_s": 8, "sim_duration_ms": 200, "resources": ["arm:{arm}"]},
+    {"name": "open", "kind": "gripper_open", "arms": ["{arm}"],
+     "timeout_s": 5, "sim_duration_ms": 100, "resources": ["arm:{arm}"]},
+    {"name": "approach", "kind": "pose_linear", "arms": ["{arm}"],
+     "pose": {"pose_ref": "pick_above"}, "speed_scale": 0.1, "timeout_s": 8,
+     "sim_duration_ms": 150, "resources": ["arm:{arm}"]},
+    {"name": "close", "kind": "gripper_close", "arms": ["{arm}"],
+     "min_opening_m": 0.004, "timeout_s": 6, "sim_duration_ms": 150, "resources": ["arm:{arm}"]},
+    {"name": "lift", "kind": "joint", "arms": ["{arm}"],
+     "named": {"{arm}_elbow_pitch": -0.5},
+     "speed_scale": 0.1, "timeout_s": 8, "sim_duration_ms": 150, "resources": ["arm:{arm}"]}
+  ],
+  "notes": [
+    "动作包骨架：关节值/位姿均为占位，必须现场录点后替换",
+    "真机启用前改 requires.routes=true、requires.calibration=true 并完成校验",
+    "只用于 mode=mock，直到 simulated=false 且 validated=true"
+  ]
+}

@@ -1,4 +1,4 @@
-# 知客执行版块（版块三 / la）
+﻿# 知客执行版块（版块三 / la）
 
 动作适配、双臂执行、组装技能与反馈语义。本目录是 la 的唯一修改范围；
 真机尚未接入，**当前所有能力数字来自 mock 与 fake gateway，不代表真机已验证**。
@@ -29,7 +29,7 @@
 | 运行数据 | `runtime/execution/`（账本、demo 产物），不进版本库 |
 
 ```bash
-# 全部单元测试（204 个，约 13 s）
+# 全部单元测试（228 个，约 13 s）
 python -m unittest discover -s tests/execution -t tests/execution -v
 
 # mock 自检演示：双臂并行 / 资源冲突 / 拧盖 / 1.0 兼容 / 停止 / 产物检查
@@ -72,16 +72,26 @@ zhike/execution/
   demo.py              # python -m zhike.execution.demo
   grasp_compare.py     # 抓取策略对比：记录校验 + 统计 + Markdown 报告（不产生运动）
   coordinates.py       # 三维目标与坐标契约：world_root/米/四元数/标定版本、像素→世界变换
+  calibration_io.py    # 读官方 lite_config/calibration.yaml，核对 16 轴映射（缺/多/方向/夹爪端点）
+  teach_in.py          # 现场关节记录 → 动作包 profile（校验、默认 mock-only、--real 需证据）
+  mcp_smoke.py         # MCP 8765 只读检查：initialize/tools/list/capabilities/get_status，不碰运动
   probe.py             # arm 之前的只读探测清单（不调用 arm/move/gripper/stop）
   selfcheck.py         # 一键巡检：能力 + 探测 + health + 一条样例任务 + 账本
   AUDIT.md             # 自查报告：修复项、回归测试与已知限制
   TXC_HANDOFF.md       # 给 txc 的一页交接：合并 PR、gateway 接口、协议扩展、部署配置
   ISSUES.md            # 可直接粘贴的协议 Issue 文本（+ 一条 Scene 对齐）
+  ACTION_PACKS.md      # 动作包规格：包结构、选包规则、MVP 三包、现场录点流程
+  TELEOP_STUDIO.md     # 官方 VR TeleopStudio 对接分析：能力、ROS 接口、MCP 缺口、待确认清单
   DEPTH_CONTRACT.md    # 给 ml 的深度与坐标字段契约
   PROBE_CHECKLIST.md   # 真机只读探测清单（手工检查 + 判定规则 + 记录表）
   RUNBOOK.md           # 现场运行手册：arm 前检查 → 单臂 → 双臂 → 拧盖 → 证据清单
+  ASSEMBLY_SHEET.md    # 装配记录表：16 维关节、夹爪实测、头部相机、上电检查、阶段验收
+  EMERGENCY_CARD.md    # 口袋应急卡：症状→断电/排查/话术，A5 打印
+  DEMO_SCRIPT.md       # 8 分钟路演脚本骨架（时间轴、演示细节、降级话术、答辩五问）
+  FIELD_TODAY.md       # 到场 60 分钟清单：studio 自检→标定核对→录点→生成包→MCP 缺失时怎么办
   experiments/         # 抓取对比实验计划/记录卡/示例报告（records/ 已忽略，不入库）
   examples/integration/ # 联调 fixture：红绿杯命令（1.0/1.1）、拧盖命令、Scene 1.1
+  examples/packs/      # 动作包骨架：pick_cup_left / place_cup_left / cap_place（占位值、mock-only）
   examples/            # 示例配置与模拟技能 profile
 tests/execution/       # 幂等、批处理、部分失败、未知、重启、停止、组装、产物、MCP、健康快照、抓取对比
 ```

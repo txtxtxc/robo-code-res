@@ -1,4 +1,4 @@
-﻿# la 交接报告（执行版块）
+# la 交接报告（执行版块）
 
 日期：2026-12-10　成员：la（动作适配、双臂执行、组装技能）
 依据：官方《Using the Prime Lite MCP Server》指南 1.1 与 la 团队任务书（本地资料，未入库）
@@ -46,8 +46,20 @@ zhike/execution/DEPTH_CONTRACT.md
 zhike/execution/probe.py
 zhike/execution/PROBE_CHECKLIST.md
 zhike/execution/RUNBOOK.md
+zhike/execution/ASSEMBLY_SHEET.md
+zhike/execution/EMERGENCY_CARD.md
+zhike/execution/DEMO_SCRIPT.md
 zhike/execution/TXC_HANDOFF.md
 zhike/execution/ISSUES.md
+zhike/execution/ACTION_PACKS.md
+zhike/execution/TELEOP_STUDIO.md
+zhike/execution/FIELD_TODAY.md
+zhike/execution/calibration_io.py
+zhike/execution/teach_in.py
+zhike/execution/mcp_smoke.py
+zhike/execution/examples/packs/pick_cup_left.json
+zhike/execution/examples/packs/place_cup_left.json
+zhike/execution/examples/packs/cap_place.json
 zhike/execution/examples/integration/README.md
 zhike/execution/examples/integration/cmd_red_green_1_1.json
 zhike/execution/examples/integration/cmd_cap_bottle_1_1.json
@@ -124,7 +136,7 @@ python -m zhike.execution.demo --mode mock --scenario artifact
 
 实测结果（本机 Python 3.12.16，2026-12-10）：
 
-- 单元测试：`Ran 204 tests ... OK`，约 13 s；覆盖幂等、批处理、部分失败、未知/重启、停止、组装、
+- 单元测试：`Ran 228 tests ... OK`，约 13 s；覆盖幂等、批处理、部分失败、未知/重启、停止、组装、
   产物、版本、技能、配置、MCP 路径、健康快照、抓取策略对比、坐标契约、只读探测、一键巡检、
   自查修复、联调 fixture、fuzz 鲁棒性与盲区路径。
 - demo `dual`：2 任务受理 → 5 次联合关节目标（同一 named 含左右臂）→ 两任务 completed，
