@@ -74,6 +74,13 @@
    （合并前若直接提 PR，GitHub 会把视觉 / 执行的既有文件显示成“删除”）。
 4. 视觉模块没有 unittest（依赖 numpy / mediapipe），只有 `--selftest` 合成自测与 24 张样张报告。
 
+### 2.5 收工后已完成（已推送到 GitHub）
+
+- `main`：`dd7c8d0` → `38ec509`，内容为本日志 + 重写的 README + 执行模块 README 的缺项章节。
+- `ctl_language`：`c43c9bc` → `6600cfb`，已 `git merge main`，与 `main` 的差集只剩语言模块新增文件。
+- `la_execution`：`d584590` → `b492637`，已 `git merge main`，与 `main` 的差集只剩动作包相关文件。
+- 两条分支现在提 PR **不会再显示“删除视觉/执行既有文件”**；合并时请用 merge commit，不要 squash。
+
 ---
 
 ## 三、明日计划（2026-12-11）

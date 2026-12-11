@@ -134,7 +134,7 @@ python -m zhike.language.demo --offline          # 离线解析演示
 
 | 分支 | 用途 | 状态 |
 | :--- | :--- | :--- |
-| `main` | 受保护的集成分支 | 已含视觉（PR #10）与执行首版（PR #4/#5/#6） |
+| `main` | 集成分支（团队约定走 PR） | 已含视觉（PR #10）、执行首版（PR #4/#5/#6）与 2026-12-10 成果文档 |
 | `Vision` | ml 的视觉分支 | 已合并进 `main`，可继续从 `main` 拉新分支 |
 | `la_execution` | la 的永久分支（所有 la 提交都在这里） | 已同步 `main`（含 PR #10）后追加动作包，**待合并** |
 | `ctl_language` | ctl 的语言分支 | 已同步 `main` 后保留语言模块，**待合并** |
@@ -177,6 +177,7 @@ python -m zhike.language.demo --offline          # 离线解析演示
 为了保证 4 个 AI Agent 协同开发不乱套，请严格遵守以下规则：
 
 *   **主分支保护**：`main` 分支受保护，禁止直接 push。任何改动必须通过 Pull Request (PR) 合并，且需至少 1 人审核。
+    （实测仓库 owner 账号技术上可直接推送；这条仍是团队硬规则，不因为能做到就去做。）
 *   **短分支原则**：每人每天从 `main` 拉取新分支，命名格式为 `模块名/任务名`（如 `vision/pointing-fix`），分支存活不超过 2 天。
     （例外：`la_execution`、`ctl_language` 为各版块长期分支，每天开工先 `git merge origin/main`。）
 *   **目录隔离**：Agent 只能修改自己负责的模块目录和 `tests/` 下对应的测试目录。**严禁修改他人模块代码**。
