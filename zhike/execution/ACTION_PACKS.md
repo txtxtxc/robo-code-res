@@ -73,9 +73,18 @@
 1. 单关节点动确认正方向，记进 `ASSEMBLY_SHEET.md` 表 1；
 2. 手动把臂摆到“预位/抓取上方/放下上方”三个姿态，读 16 维关节值；
 3. 把值填进包的 `named`，位姿填进 `poses`（x/y/z + 四元数，米，world_root）；
-4. mock 回放一遍；
-5. 真机低速（0.1）单包验证一次，通过才把 `simulated=false、validated=true` 并加入白名单；
-6. 每改一次包，重新验证；改速度/夹爪材料后旧记录作废。
+4. 也可以只写一份 teach-in 记录（模板 `examples/packs/teach_example.json`），再生成包：
+
+   ```bash
+   python -m zhike.execution.teach_in \
+       --record my_teach.json --out zhike/execution/examples/packs/pick_cup_left.json
+   # 真机验证通过后才加 --real --evidence "12/11 18:40 单臂实测通过"
+   ```
+
+   生成器默认 `simulated=true / validated=false`，并校验关节名、速度、夹爪行程；
+5. mock 回放一遍；
+6. 真机低速（0.1）单包验证一次，通过才把 `simulated=false、validated=true` 并加入白名单；
+7. 每改一次包，重新验证；改速度/夹爪材料后旧记录作废。
 
 ## 6. 语言层的边界（给 txc/ctl）
 

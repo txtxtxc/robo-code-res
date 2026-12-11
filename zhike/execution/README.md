@@ -1,4 +1,4 @@
-# 知客执行版块（版块三 / la）
+﻿# 知客执行版块（版块三 / la）
 
 动作适配、双臂执行、组装技能与反馈语义。本目录是 la 的唯一修改范围；
 真机尚未接入，**当前所有能力数字来自 mock 与 fake gateway，不代表真机已验证**。
@@ -29,7 +29,7 @@
 | 运行数据 | `runtime/execution/`（账本、demo 产物），不进版本库 |
 
 ```bash
-# 全部单元测试（215 个，约 13 s）
+# 全部单元测试（223 个，约 13 s）
 python -m unittest discover -s tests/execution -t tests/execution -v
 
 # mock 自检演示：双臂并行 / 资源冲突 / 拧盖 / 1.0 兼容 / 停止 / 产物检查
@@ -73,6 +73,7 @@ zhike/execution/
   grasp_compare.py     # 抓取策略对比：记录校验 + 统计 + Markdown 报告（不产生运动）
   coordinates.py       # 三维目标与坐标契约：world_root/米/四元数/标定版本、像素→世界变换
   calibration_io.py    # 读官方 lite_config/calibration.yaml，核对 16 轴映射（缺/多/方向/夹爪端点）
+  teach_in.py          # 现场关节记录 → 动作包 profile（校验、默认 mock-only、--real 需证据）
   probe.py             # arm 之前的只读探测清单（不调用 arm/move/gripper/stop）
   selfcheck.py         # 一键巡检：能力 + 探测 + health + 一条样例任务 + 账本
   AUDIT.md             # 自查报告：修复项、回归测试与已知限制
