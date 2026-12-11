@@ -76,6 +76,9 @@ ml 原始 result 使用 target_name/target_id，后者是菜单卡号。unique �
 
 ## 公开入口与边界
 
+任务输出的下一阶段方案见 [目标—位置—终止点规划升级](TASK_PLANNER_UPGRADE.md)。离线规划器已实现，现场三个交付点仍尚未标定。
+口语前处理已支持有限功能词结巴/重启清理；“长得像老虎”和明确颜色作为 visual_attributes 保留，等待视觉验证。无任务的抱怨可进入 ignored；不泛化删除未知实词、否定、数量或改口。
+
 - start_turn(text, session_id=..., turn_id=..., order_version=0, frame=None, vision=None)
 - start_capture(capture, order_version=0)：消费已有 final ASR 结果。
 - provide_vision(observation, frame=None, image_bytes=None)、tick()、cancel()、snapshot()。
@@ -101,3 +104,13 @@ ready 仅表示语义提案就绪。输出始终 execution_authorized=false、ph
 agent.py：状态机与融合；frames.py：同帧绑定与回执包装；parser.py/catalog.json：现有规则的内部适配；demo.py：入口。
 详见 [部署更新](DEPLOYMENT.md)、[视觉分工](VISION_HANDOFF.md)、[官方资料核查](OFFICIAL_REVIEW.md)。
 真实相机、ml 手部模型、PhysBrain、跨机传输与运动未由本 part 验收。语音合并入口已用合成中文和真实 Paraformer 验证，真实麦克风仍需现场验收。
+
+## 任务规划器（离线）
+
+规划器输入理解结果、模拟的视觉观察与 D1—D3 站点配置，输出结构化 TaskGoal 和“目标—源位置—终止点”提示词；当前不接真实视觉、不联网、不调用 PhysBrain。
+
+- task_goal.py：TaskGoal 结构；drop_selector.py：最近交付点选择；task_planner.py：plan_delivery / TaskPlanner / load_stations_config；task_prompt_builder.py：中英文提示词；delivery_stations.example.json：D1—D3 样例配置。
+- 样例中的 D1/D2/D3 全部 disabled、坐标与标定版本为 null，禁止直接用于真实规划；现场标定后按 world_root 米制坐标、放置区域和 calibration_revision 填入。
+- 运行测试：`python -m unittest discover -s tests/visual_language_agent -v`。
+- 规划结果只作预览：execution_authorized 与 physbrain_called 恒为 False，提示词不代表机器人执行授权。
+- 下一步：接入 ml 的目标、客户服务位置与交付区状态观察，再由独立适配层提交 PhysBrain。
