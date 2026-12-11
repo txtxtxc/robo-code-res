@@ -1,0 +1,548 @@
+{
+  "schema": "robot-language-development-tests/1.0",
+  "backfilled_on": "2026-12-11",
+  "timezone": "Asia/Shanghai",
+  "scope": "speech_language_understanding_agent",
+  "test_runs": [
+    {
+      "id": "RUN-ASR-85",
+      "stage": "DEV-004",
+      "date": "2026-12-10",
+      "executed_at": null,
+      "source_kind": "historical_document",
+      "language_tests": 85,
+      "agent_tests": null,
+      "total_tests": 85,
+      "outcome": "passed",
+      "evidence": "zhike/language/STEP_02_ASR.md",
+      "note": "Distinct historical version, not a new test execution during log backfill."
+    },
+    {
+      "id": "RUN-STABILITY-87",
+      "stage": "DEV-006",
+      "date": "2026-12-10",
+      "executed_at": null,
+      "source_kind": "historical_document",
+      "language_tests": 87,
+      "agent_tests": null,
+      "total_tests": 87,
+      "outcome": "passed",
+      "evidence": "zhike/language/STABILITY_UPDATE.md",
+      "note": "Distinct historical version, not a new test execution during log backfill."
+    },
+    {
+      "id": "RUN-NOISE-94",
+      "stage": "DEV-008",
+      "date": "2026-12-10",
+      "executed_at": null,
+      "source_kind": "historical_test_output",
+      "language_tests": 94,
+      "agent_tests": null,
+      "total_tests": 94,
+      "outcome": "passed",
+      "evidence": "tests/language",
+      "note": "Distinct historical version, not a new test execution during log backfill."
+    },
+    {
+      "id": "RUN-AGENT-148",
+      "stage": "DEV-013",
+      "date": "2026-12-11",
+      "executed_at": null,
+      "source_kind": "historical_test_output",
+      "language_tests": 94,
+      "agent_tests": 54,
+      "total_tests": 148,
+      "outcome": "passed",
+      "evidence": "tests/visual_language_agent",
+      "note": "Distinct historical version, not a new test execution during log backfill."
+    },
+    {
+      "id": "RUN-INTEGRATED-158",
+      "stage": "DEV-014",
+      "date": "2026-12-11",
+      "executed_at": null,
+      "source_kind": "historical_test_output",
+      "language_tests": 94,
+      "agent_tests": 64,
+      "total_tests": 158,
+      "outcome": "passed",
+      "evidence": "tests/visual_language_agent/test_speech_pipeline.py",
+      "note": "Distinct historical version, not a new test execution during log backfill."
+    },
+    {
+      "id": "RUN-MANUAL-163",
+      "stage": "DEV-015",
+      "date": "2026-12-11",
+      "executed_at": null,
+      "source_kind": "historical_test_output",
+      "language_tests": 94,
+      "agent_tests": 69,
+      "total_tests": 163,
+      "outcome": "passed",
+      "evidence": "tests/visual_language_agent/test_speech_pipeline.py",
+      "note": "Distinct historical version, not a new test execution during log backfill."
+    },
+    {
+      "id": "RUN-COLLOQUIAL-174",
+      "stage": "DEV-016",
+      "date": "2026-12-11",
+      "executed_at": null,
+      "source_kind": "historical_test_output",
+      "language_tests": 94,
+      "agent_tests": 80,
+      "total_tests": 174,
+      "outcome": "passed",
+      "evidence": "tests/visual_language_agent/test_colloquial.py",
+      "note": "Distinct historical version, not a new test execution during log backfill."
+    }
+  ],
+  "measurements": [
+    {
+      "id": "MEASURE-ASR-HISTORICAL",
+      "stage": "DEV-004",
+      "source_kind": "historical_document",
+      "evidence": "zhike/language/STEP_02_ASR.md",
+      "audio_duration_s": 4.82,
+      "inference_s": [
+        0.172,
+        0.109,
+        0.141
+      ],
+      "median_inference_s": 0.141,
+      "load_and_warmup_s": 7.58,
+      "verbatim_reference_available": false,
+      "accuracy": null,
+      "note": "Original runtime file was later overwritten by a distinct repeat batch."
+    },
+    {
+      "id": "MEASURE-ASR-RETAINED",
+      "stage": "DEV-006",
+      "source_kind": "retained_runtime_summary",
+      "evidence": "runtime/language/asr_benchmark.json (local only)",
+      "recorded_at": null,
+      "audio_duration_s": 7.92,
+      "inference_s": [
+        0.218,
+        0.188,
+        0.172
+      ],
+      "median_inference_s": 0.188,
+      "load_and_warmup_s": 3.125,
+      "versions": {
+        "funasr-onnx": "0.4.12",
+        "onnxruntime": "1.32.0",
+        "numpy": "1.26.4"
+      },
+      "verbatim_reference_available": false,
+      "accuracy": null,
+      "note": "Separate batch; original recordings, paths and raw transcript excluded."
+    },
+    {
+      "id": "MEASURE-MEMORY-HISTORICAL",
+      "stage": "DEV-006",
+      "source_kind": "historical_document",
+      "evidence": "zhike/language/STABILITY_UPDATE.md",
+      "iterations": 20,
+      "working_set_mib": [
+        358.7,
+        363.1
+      ],
+      "private_commit_mib": [
+        876.9,
+        881.1
+      ],
+      "note": "Document labels MB; measurement script divides by 1048576, recorded here as MiB. Not proof of absence of long-term leaks."
+    },
+    {
+      "id": "MEASURE-MEMORY-RETAINED",
+      "stage": "DEV-006",
+      "source_kind": "retained_runtime_summary",
+      "evidence": "runtime/language/memory_check.json (local only)",
+      "iterations": 20,
+      "working_set_mib": [
+        356.1,
+        360.1
+      ],
+      "private_commit_mib": [
+        874.7,
+        878.6
+      ],
+      "released_process_exited": true,
+      "reload_text_consistent": true,
+      "note": "Different retained batch; private commit is not resident physical memory."
+    },
+    {
+      "id": "MEASURE-GUI-WATER",
+      "stage": "DEV-014",
+      "source_kind": "synthetic_audio_real_asr_gui",
+      "evidence": "runtime/agent_live_gui/take_synthetic/understanding.json (local only)",
+      "asr_provider": "funasr",
+      "inference_s": 0.078,
+      "observed_understanding_ms": 0.0,
+      "understanding_ms": null,
+      "state": "ready",
+      "microphone_opened": false,
+      "camera_connected": false,
+      "note": "Zero-duration early sample used coarse monotonic clock; not interpreted as zero computation."
+    },
+    {
+      "id": "MEASURE-GUI-MANUAL",
+      "stage": "DEV-015",
+      "source_kind": "synthetic_audio_real_asr_gui",
+      "evidence": "runtime/agent_manual_gui/take_synthetic/understanding.json (local only)",
+      "asr_provider": "funasr",
+      "inference_s": 0.078,
+      "observed_understanding_ms": 2.2148,
+      "understanding_ms": 2.2148,
+      "state": "ready",
+      "microphone_opened": false,
+      "camera_connected": false,
+      "note": "High-resolution counter sample; no total response-time guarantee."
+    },
+    {
+      "id": "MEASURE-GUI-STUTTER",
+      "stage": "DEV-016",
+      "source_kind": "synthetic_audio_real_asr_gui",
+      "evidence": "runtime/colloquial_gui/take_synthetic/understanding.json (local only)",
+      "asr_provider": "funasr",
+      "inference_s": 0.094,
+      "observed_understanding_ms": 4.641,
+      "understanding_ms": 4.641,
+      "state": "waiting_vision",
+      "microphone_opened": false,
+      "camera_connected": false,
+      "note": "High-resolution counter sample; no total response-time guarantee."
+    }
+  ],
+  "regression_cases": [
+    {
+      "id": "CASE-MIC-CLEAR",
+      "stage": "DEV-002",
+      "source_kind": "user_feedback",
+      "input": "手动麦克风录音与回放",
+      "expected": "声音可录且能回放",
+      "observed": "用户反馈声音清晰",
+      "outcome": "subjectively_accepted",
+      "accuracy": null
+    },
+    {
+      "id": "CASE-ENDPOINT",
+      "stage": "DEV-006",
+      "source_kind": "unit_simulation",
+      "input": "30ms VAD帧序列，连续静音超过2000ms",
+      "expected": "约2010ms触发结束，短停顿不分段",
+      "observed": "边界测试通过",
+      "outcome": "passed",
+      "evidence": "tests/language/test_voice_activity.py"
+    },
+    {
+      "id": "CASE-MANUAL-USER",
+      "stage": "DEV-015",
+      "source_kind": "user_microphone_terminal_feedback",
+      "input": "拿左边的一瓶雪碧",
+      "expected": "保留雪碧1及左边条件",
+      "observed_before": "skipped；笼统提示未自然结束或丢帧",
+      "capture_stop_reason": "user_stop",
+      "overflow_count": 0,
+      "inference_s": [
+        0.157
+      ],
+      "observed_after": "显式手动预览，waiting_vision，保留品类/数量/左边",
+      "after_validation": "original_text_replay_and_unit_tests",
+      "user_rerecord_verified": false
+    },
+    {
+      "id": "CASE-STUTTER-USER",
+      "stage": "DEV-016",
+      "source_kind": "user_microphone_terminal_feedback",
+      "input": "我想要那个我想要一个纪念品那个跟长得像老虎的那个纪念品",
+      "expected": "纪念品1，保留长得像老虎，等待视觉",
+      "observed_before": "clarifying；把外观描述当未知词",
+      "inference_s": [
+        0.25
+      ],
+      "observed_after": "waiting_vision；souvenir=1；appearance=[长得像老虎]",
+      "after_validation": "exact_text_unit_replay",
+      "user_rerecord_verified": false
+    },
+    {
+      "id": "CASE-POSITION-USER",
+      "stage": "DEV-016",
+      "source_kind": "user_microphone_terminal_feedback",
+      "input": "帮我在左边拿拿一瓶左边的可乐",
+      "expected": "可乐1、左边、等待视觉",
+      "observed_before": "clarifying；把在当未知词",
+      "inference_s": [
+        0.172,
+        0.125
+      ],
+      "observed_after": "waiting_vision；coke=1；left",
+      "after_validation": "exact_text_unit_replay_and_synthetic_real_asr_gui",
+      "user_rerecord_verified": false
+    },
+    {
+      "id": "CASE-COMMENT-USER",
+      "stage": "DEV-016",
+      "source_kind": "user_microphone_terminal_feedback",
+      "input": "这也太垃圾了性能能修可以显示示",
+      "expected": "非任务语句，不要求补物品",
+      "observed_before": "clarifying；追问物品",
+      "inference_s": [
+        0.046
+      ],
+      "observed_after": "ignored；tasks=[]",
+      "after_validation": "exact_text_unit_replay",
+      "user_rerecord_verified": false
+    },
+    {
+      "id": "CASE-UNIT-PLAIN",
+      "stage": "DEV-016",
+      "source_kind": "unit_text_replay",
+      "input": "拿一瓶水",
+      "expected": "ready / water=1 / language_only",
+      "observed": "ready / water=1 / language_only",
+      "outcome": "passed",
+      "evidence": "tests/visual_language_agent",
+      "microphone_test": false
+    },
+    {
+      "id": "CASE-UNIT-SPRITE",
+      "stage": "DEV-016",
+      "source_kind": "unit_text_replay",
+      "input": "给我两瓶雪碧",
+      "expected": "ready / sprite=2",
+      "observed": "ready / sprite=2",
+      "outcome": "passed",
+      "evidence": "tests/visual_language_agent",
+      "microphone_test": false
+    },
+    {
+      "id": "CASE-UNIT-CORRECTION",
+      "stage": "DEV-016",
+      "source_kind": "unit_text_replay",
+      "input": "不要两瓶水改成一瓶水",
+      "expected": "ready / water=1，保留否定和改口",
+      "observed": "ready / water=1，保留否定和改口",
+      "outcome": "passed",
+      "evidence": "tests/visual_language_agent",
+      "microphone_test": false
+    },
+    {
+      "id": "CASE-UNIT-REMOVE",
+      "stage": "DEV-016",
+      "source_kind": "unit_text_replay",
+      "input": "水不要了",
+      "expected": "ready / remove_item / quantity=null",
+      "observed": "ready / remove_item / quantity=null",
+      "outcome": "passed",
+      "evidence": "tests/visual_language_agent",
+      "microphone_test": false
+    },
+    {
+      "id": "CASE-UNIT-CANCEL",
+      "stage": "DEV-016",
+      "source_kind": "unit_text_replay",
+      "input": "取消",
+      "expected": "cancelled",
+      "observed": "cancelled",
+      "outcome": "passed",
+      "evidence": "tests/visual_language_agent",
+      "microphone_test": false
+    },
+    {
+      "id": "CASE-UNIT-POINT",
+      "stage": "DEV-016",
+      "source_kind": "unit_text_replay",
+      "input": "我要这个",
+      "expected": "waiting_vision，不猜物品",
+      "observed": "waiting_vision，不猜物品",
+      "outcome": "passed",
+      "evidence": "tests/visual_language_agent",
+      "microphone_test": false
+    },
+    {
+      "id": "CASE-UNIT-COLOR",
+      "stage": "DEV-016",
+      "source_kind": "unit_text_replay",
+      "input": "红色的可乐",
+      "expected": "waiting_vision，保留颜色",
+      "observed": "waiting_vision，保留颜色",
+      "outcome": "passed",
+      "evidence": "tests/visual_language_agent",
+      "microphone_test": false
+    },
+    {
+      "id": "CASE-UNIT-MULTI",
+      "stage": "DEV-016",
+      "source_kind": "unit_text_replay",
+      "input": "我要这个和那个",
+      "expected": "clarifying，不合并不同指代",
+      "observed": "clarifying，不合并不同指代",
+      "outcome": "passed",
+      "evidence": "tests/visual_language_agent",
+      "microphone_test": false
+    },
+    {
+      "id": "CASE-UNIT-UNKNOWN",
+      "stage": "DEV-016",
+      "source_kind": "unit_text_replay",
+      "input": "百事可乐两瓶",
+      "expected": "clarifying，不把未知品牌当可口可乐",
+      "observed": "clarifying，不把未知品牌当可口可乐",
+      "outcome": "passed",
+      "evidence": "tests/visual_language_agent",
+      "microphone_test": false
+    },
+    {
+      "id": "CASE-UNIT-NEGATIVE",
+      "stage": "DEV-016",
+      "source_kind": "unit_text_replay",
+      "input": "我想要一个不像老虎的纪念品",
+      "expected": "clarifying，不反转否定条件",
+      "observed": "clarifying，不反转否定条件",
+      "outcome": "passed",
+      "evidence": "tests/visual_language_agent",
+      "microphone_test": false
+    }
+  ],
+  "commits": {
+    "personal": [
+      {
+        "commit": "d63432dcee350e26ad3c041393d016bdcc406e83",
+        "author_date": "2026-12-10T18:11:31+08:00",
+        "commit_date": "2026-12-10T18:11:31+08:00",
+        "subject": "feat(language): publish recording and Paraformer ASR demo",
+        "date_meaning": "Git metadata, not exact development/test execution time"
+      },
+      {
+        "commit": "297fedf7f6696d8e394db7c6ea69fc8a51bdd3ec",
+        "author_date": "2026-12-10T20:42:00+08:00",
+        "commit_date": "2026-12-10T20:42:00+08:00",
+        "subject": "fix(language): use two-second endpoint and bound UI memory",
+        "date_meaning": "Git metadata, not exact development/test execution time"
+      },
+      {
+        "commit": "9723480dd62b137e1b43323393785f2ba7c0f4e4",
+        "author_date": "2026-12-10T21:57:32+08:00",
+        "commit_date": "2026-12-10T21:57:32+08:00",
+        "subject": "docs: delegate bounded subtasks to USTC DeepSeek",
+        "date_meaning": "Git metadata, not exact development/test execution time"
+      },
+      {
+        "commit": "8d4045b1437c973ccf21d0296a96541b8eb13c7f",
+        "author_date": "2026-12-10T22:16:15+08:00",
+        "commit_date": "2026-12-10T22:16:15+08:00",
+        "subject": "feat(language): filter noise evidence and suppress playback input",
+        "date_meaning": "Git metadata, not exact development/test execution time"
+      },
+      {
+        "commit": "23110179b04af1e8cdd3a3e5bc74c80a8298ef3d",
+        "author_date": "2026-12-10T22:24:02+08:00",
+        "commit_date": "2026-12-10T22:24:02+08:00",
+        "subject": "docs: prefer background DeepSeek delegation",
+        "date_meaning": "Git metadata, not exact development/test execution time"
+      },
+      {
+        "commit": "493ad5faaeb56ee86e1d0fa7908c7b47da17052d",
+        "author_date": "2026-12-11T11:23:16+08:00",
+        "commit_date": "2026-12-11T11:23:16+08:00",
+        "subject": "chore(agent): establish understanding module interface for isolated development",
+        "date_meaning": "Git metadata, not exact development/test execution time"
+      },
+      {
+        "commit": "9470a7ddb6838fe7afd30830255ef8b87b3c0966",
+        "author_date": "2026-12-11T11:45:49+08:00",
+        "commit_date": "2026-12-11T11:45:49+08:00",
+        "subject": "feat(agent): add routed understanding FSM with shared image provenance",
+        "date_meaning": "Git metadata, not exact development/test execution time"
+      },
+      {
+        "commit": "0291036459984ecc0bdb16e77133cc698748eeec",
+        "author_date": "2026-12-11T11:48:50+08:00",
+        "commit_date": "2026-12-11T11:48:50+08:00",
+        "subject": "fix(agent): preserve demo acceptance exit status",
+        "date_meaning": "Git metadata, not exact development/test execution time"
+      },
+      {
+        "commit": "ed44cad4473490d733ac89376705541b8ff39721",
+        "author_date": "2026-12-11T12:45:27+08:00",
+        "commit_date": "2026-12-11T12:45:27+08:00",
+        "subject": "feat(speech): integrate microphone ASR and understanding in one demo",
+        "date_meaning": "Git metadata, not exact development/test execution time"
+      },
+      {
+        "commit": "04b6435286b6d4b4a1188c5b82f52fbfa6631f6d",
+        "author_date": "2026-12-11T13:28:56+08:00",
+        "commit_date": "2026-12-11T13:28:56+08:00",
+        "subject": "fix(speech): allow explicit manual previews and retain spatial constraints",
+        "date_meaning": "Git metadata, not exact development/test execution time"
+      },
+      {
+        "commit": "fbdb5641eca8f4fb4f892971bef2930f1b3f20e4",
+        "author_date": "2026-12-11T13:51:23+08:00",
+        "commit_date": "2026-12-11T13:51:23+08:00",
+        "subject": "feat(language): tolerate speech repairs and preserve visual descriptions",
+        "date_meaning": "Git metadata, not exact development/test execution time"
+      }
+    ],
+    "team": [
+      {
+        "commit": "c43c9bc56e0822902955d32955b2ae160057ee9d",
+        "author_date": "2026-12-10T09:56:50+08:00",
+        "commit_date": "2026-12-10T09:56:50+08:00",
+        "subject": "feat(language): add recording and Paraformer ASR demo",
+        "date_meaning": "Git metadata, not exact development/test execution time"
+      },
+      {
+        "commit": "75fd6c90e72e82c7b4f800e796d1cd4a2c69f917",
+        "author_date": "2026-12-11T11:45:50+08:00",
+        "commit_date": "2026-12-11T11:45:50+08:00",
+        "subject": "feat(agent): add routed understanding FSM with shared image provenance",
+        "date_meaning": "Git metadata, not exact development/test execution time"
+      },
+      {
+        "commit": "7c9ff81918782177fe9ca694983174eb7294ea72",
+        "author_date": "2026-12-11T11:48:51+08:00",
+        "commit_date": "2026-12-11T11:48:51+08:00",
+        "subject": "fix(agent): preserve demo acceptance exit status",
+        "date_meaning": "Git metadata, not exact development/test execution time"
+      },
+      {
+        "commit": "f3b58b402ef45e6d3e3a070d8cdb62ef59d4c8e3",
+        "author_date": "2026-12-11T12:45:28+08:00",
+        "commit_date": "2026-12-11T12:45:28+08:00",
+        "subject": "feat(speech): integrate microphone ASR and understanding in one demo",
+        "date_meaning": "Git metadata, not exact development/test execution time"
+      },
+      {
+        "commit": "ebb618fdc290bbb770c5c5b7e86b4e66e7f9adcc",
+        "author_date": "2026-12-11T13:28:57+08:00",
+        "commit_date": "2026-12-11T13:28:57+08:00",
+        "subject": "fix(speech): allow explicit manual previews and retain spatial constraints",
+        "date_meaning": "Git metadata, not exact development/test execution time"
+      },
+      {
+        "commit": "de1aee6d5d1d55641b00f7d43d9ca26928c3f24a",
+        "author_date": "2026-12-11T13:51:25+08:00",
+        "commit_date": "2026-12-11T13:51:25+08:00",
+        "subject": "feat(language): tolerate speech repairs and preserve visual descriptions",
+        "date_meaning": "Git metadata, not exact development/test execution time"
+      }
+    ]
+  },
+  "notes": [
+    "No raw audio, credentials, original personal paths or full runtime reports included.",
+    "Historical recorded results were not rerun during documentation backfill.",
+    "Current counts are 94 language + 80 agent = 174; do not sum historical totals."
+  ],
+  "pending_designs": [
+    {
+      "path": "visual_language_agent/TASK_PLANNER_UPGRADE.md",
+      "source_kind": "local_uncommitted_design",
+      "implementation_status": "not_implemented",
+      "drop_points_calibrated": false,
+      "included_in_this_publication": false,
+      "discussion_time": null
+    }
+  ]
+}
