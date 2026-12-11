@@ -538,10 +538,14 @@
   "pending_designs": [
     {
       "path": "visual_language_agent/TASK_PLANNER_UPGRADE.md",
-      "source_kind": "local_uncommitted_design",
+      "source_kind": "committed_design_document",
       "implementation_status": "not_implemented",
       "drop_points_calibrated": false,
-      "included_in_this_publication": false,
+      "publication_status": "design_published_separately",
+      "design_commits": {
+        "personal_main": "2c6a97c",
+        "team_ctl_language": "fde529c"
+      },
       "discussion_time": null
     }
   ]
