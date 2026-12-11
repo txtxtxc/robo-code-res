@@ -82,23 +82,33 @@ class McpSdkTransport:
         return {"Authorization": f"Bearer {self._token}"} if self._token else {}
 
     async def _open(self):
+        from mcp import ClientSession
         try:
-            from mcp import ClientSession
             from mcp.client.streamable_http import streamablehttp_client as connect
+            return ClientSession, connect, "headers"
         except ImportError:
-            try:
-                from mcp import ClientSession
-                from mcp.client.streamable_http import streamable_http_client as connect
-            except Exception as exc:  # noqa: BLE001
-                raise PhysBrainError(
-                    "PHYSBRAIN_SDK_MISSING: 先安装 mcp（见 ubuntu_edition/requirements-ubuntu.txt）"
-                ) from exc
-        return ClientSession, connect
+            pass
+        try:
+            from mcp.client.streamable_http import streamable_http_client as connect
+        except Exception as exc:  # noqa: BLE001
+            raise PhysBrainError(
+                "PHYSBRAIN_SDK_MISSING: 先安装 mcp（见 ubuntu_edition/requirements-ubuntu.txt）"
+            ) from exc
+        # mcp 2.x 不再接受 headers，凭据挂在 httpx2 客户端上
+        return ClientSession, connect, "http_client"
 
     async def _run(self, operation, failure_code):
-        ClientSession, connect = await self._open()
+        ClientSession, connect, style = await self._open()
 
         async def run_session():
+            if style == "http_client":
+                import httpx2
+                async with httpx2.AsyncClient(
+                        headers=self._headers(), timeout=self.timeout_s) as client:
+                    async with connect(self.url, http_client=client) as streams:
+                        async with ClientSession(streams[0], streams[1]) as session:
+                            await session.initialize()
+                            return await operation(session)
             async with connect(self.url, headers=self._headers()) as streams:
                 async with ClientSession(streams[0], streams[1]) as session:
                     await session.initialize()
