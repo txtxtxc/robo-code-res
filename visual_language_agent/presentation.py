@@ -24,7 +24,18 @@ def format_understanding(result: dict) -> str:
                 lines.append(f"{i}. {item}：{op} {qty}")
         return "\n".join(lines)
     if state == "waiting_vision":
-        return "等待视觉结果\n当前语音验收尚未接入视觉，请直接说出物品名称。"
+        from .parser import item_info
+        lines = ["等待视觉结果"]
+        for change in data.get("changes", []):
+            reference = change.get("reference", {})
+            item_id = reference.get("item_id_hint")
+            if item_id:
+                lines.append(f"已理解物品：{item_info(item_id)['display_name']}；数量：{change.get('quantity')}")
+            spatial = reference.get("spatial_constraint")
+            if spatial:
+                lines.append("位置条件：" + spatial["raw_text"] + "（视角待确认）")
+        lines.append("当前语音验收尚未接入视觉；位置条件保留，等待后续核验。")
+        return "\n".join(lines)
     if state == "clarifying":
         return "需要澄清\n" + (data.get("clarification") or "请再说得具体一些。")
     if state == "cancelled":

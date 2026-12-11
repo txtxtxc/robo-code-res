@@ -22,6 +22,7 @@ from zhike.language.parser import ItemCatalog, UtteranceParser, chinese_number
 
 _CATALOG_PATH = Path(__file__).with_name("catalog.json")
 _DEFAULT_MAX_QUANTITY = 20
+_SPATIAL_RE = re.compile(r"左边|右边|左侧|右侧")
 
 # 老 parser 需要完整 Intent 上下文，这里全部给确定性常量；不传入 pending
 # confirmation，因此任何"好的/确认"都不会被当成执行授权。
@@ -295,6 +296,13 @@ def parse_utterance(text: str) -> Dict[str, Any]:
         if reference["kind"] == "item" and re.search(r"这个|那个|这款|那款|这瓶|那瓶|这份|那份", reference["raw_text"]):
             reference["item_id_hint"] = reference.pop("item_id")
             reference["kind"] = "pointing"
+        spatial = _SPATIAL_RE.search(reference["raw_text"])
+        if spatial and reference["kind"] in ("item", "pointing"):
+            if reference["kind"] == "item":
+                reference["item_id_hint"] = reference.pop("item_id")
+                reference["kind"] = "pointing"
+            reference["spatial_constraint"] = {"relation": "left" if spatial.group().startswith("左") else "right",
+                                                "raw_text": spatial.group(), "perspective": "unspecified"}
 
     clarification = legacy.get("clarification_text")
     if legacy.get("needs_clarification") or clarification:
@@ -404,6 +412,7 @@ def _residual_unknown(text: str, parser: UtteranceParser, aliases: Tuple[str, ..
     # Remove amounts before aliases such as 瓶水; otherwise 一瓶水 leaves 一.
     remaining = parser._qty_re.sub("", text)
     remaining = re.sub(r"这个|那个|这款|那款|这瓶|那瓶|这份|那份", "", remaining)
+    remaining = _SPATIAL_RE.sub("", remaining)
     for alias in aliases:
         remaining = remaining.replace(alias, "")
     remaining = parser._unknown_residual(remaining)

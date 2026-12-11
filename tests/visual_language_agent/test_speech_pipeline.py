@@ -121,6 +121,50 @@ class SpeechPipelineTest(unittest.TestCase):
         self.assertEqual(report["result"]["tasks"][0]["quantity"], 1)
         self.assertEqual(report["result"]["raw_text"], text)
 
+    def test_explicit_manual_preview_is_allowed_but_labelled(self):
+        metadata = self.metadata(stop_reason="user_stop")
+        report = understand_transcription(self.transcript("拿一瓶水"), metadata, allow_manual_preview=True)
+        self.assertEqual(report["result"]["state"], "ready")
+        self.assertTrue(report["manual_preview"])
+        self.assertIn("手动停止", report["capture_notice"])
+        self.assertFalse(report["result"]["execution_authorized"])
+        blocked = understand_transcription(self.transcript(), metadata)
+        self.assertEqual(blocked["status"], "skipped")
+        self.assertNotIn("丢帧", blocked["reason"])
+
+    def test_manual_selection_pipeline_reaches_understanding(self):
+        with tempfile.TemporaryDirectory() as folder:
+            take = self.make_take(folder, stop_reason="user_stop")
+            provider = Mock()
+            provider.transcribe.return_value = self.transcript("拿左边的一瓶雪碧")
+            events = []
+            transcribe_and_understand(provider, take, automatic=False, emit=lambda *event: events.append(event))
+            report = events[-1][1][1]
+            self.assertEqual(events[-1][0], "understanding_done")
+            self.assertTrue(report["manual_preview"])
+            self.assertEqual(report["result"]["state"], "waiting_vision")
+            ref = report["result"]["changes"][0]["reference"]
+            self.assertEqual(ref["item_id_hint"], "sprite")
+            self.assertEqual(ref["spatial_constraint"]["relation"], "left")
+            message = format_understanding(report["result"])
+            for word in ("雪碧", "数量：1", "左边", "等待视觉"):
+                self.assertIn(word, message)
+
+    def test_manual_preview_does_not_allow_capture_faults(self):
+        for reason, overflow in [("capture_error", 0), ("silence_timeout", 1), ("user_stop", 1),
+                                 ("output_interrupted", 0), ("duration_limit", 0)]:
+            report = understand_transcription(self.transcript(), self.metadata(stop_reason=reason, overflow_count=overflow),
+                                               allow_manual_preview=True)
+            self.assertEqual(report["status"], "skipped")
+
+    def test_automatic_partial_capture_still_not_submitted(self):
+        with tempfile.TemporaryDirectory() as folder:
+            take = self.make_take(folder, stop_reason="user_stop")
+            provider = Mock()
+            with self.assertRaisesRegex(Exception, "ASR_INCOMPLETE_TURN"):
+                transcribe_and_understand(provider, take, automatic=True, emit=lambda *event: None)
+            provider.transcribe.assert_not_called()
+
 
 if __name__ == '__main__':
     unittest.main()

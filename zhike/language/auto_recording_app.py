@@ -138,6 +138,8 @@ def launch_gui(enable_asr=False, enable_agent=False):
         transcription_text = ("识别原话：" + transcript["text"] + "\n\n") if transcript else ""
         report = take.get("understanding")
         if report:
+            if report.get("capture_notice"):
+                transcription_text += report["capture_notice"] + "\n"
             transcription_text += (format_understanding(report.get("result")) if report["status"] == "completed"
                                    else report["reason"]) + "\n\n"
             if "elapsed_s" in report:
@@ -342,7 +344,7 @@ def launch_gui(enable_asr=False, enable_agent=False):
     refresh_button = ttk.Button(buttons, text="刷新设备", command=refresh)
     refresh_button.pack(side="left", padx=8)
     ttk.Button(buttons, text="打开录音目录", command=folder).pack(side="left", padx=8)
-    ttk.Button(buttons, text="识别所选录音", command=recognize_selected).pack(side="left", padx=8)
+    ttk.Button(buttons, text="识别并理解所选录音" if enable_agent else "识别所选录音", command=recognize_selected).pack(side="left", padx=8)
     ttk.Button(asr_controls, text="释放识别内存", command=release_model).pack(side="right")
     history.bind("<<ListboxSelect>>", show_selected)
 
@@ -398,6 +400,8 @@ def launch_gui(enable_asr=False, enable_agent=False):
                             take["understanding"] = report
                             summary = (format_understanding(report.get("result")) if report["status"] == "completed"
                                        else report["reason"])
+                            if report.get("capture_notice"):
+                                summary = report["capture_notice"] + "\n" + summary
                             agent_summary.set("识别原话：" + take["transcription"]["text"] + "\n" + summary)
                             print("理解结果：" + summary, flush=True)
                         else:

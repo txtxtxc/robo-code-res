@@ -160,6 +160,15 @@ class AgentTest(unittest.TestCase):
             self.assertEqual(result["state"], "clarifying")
             self.assertEqual(result["tasks"], [])
 
+    def test_relative_location_is_not_resolved_by_brand_only(self):
+        a, pending = self.start(text="拿左边的一瓶雪碧")
+        self.assertEqual(pending["state"], "waiting_vision")
+        self.assertEqual(pending["changes"][0]["quantity"], 1)
+        self.assertEqual(pending["changes"][0]["reference"]["spatial_constraint"]["raw_text"], "左边")
+        result = a.provide_vision(self.observation(pending))
+        self.assertEqual(result["state"], "clarifying")
+        self.assertEqual(result["tasks"], [])
+
 
 if __name__ == '__main__':
     unittest.main()

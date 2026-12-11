@@ -161,10 +161,14 @@ class UnderstandingAgent:
                     item_id = find_item_id(raw.get("target_name", ""))
                     hint = next((c["reference"].get("item_id_hint") for c in self._data["changes"]
                                  if c["reference"]["kind"] == "pointing"), None)
+                    spatial = next((c["reference"].get("spatial_constraint") for c in self._data["changes"]
+                                    if c["reference"].get("spatial_constraint")), None)
                     if item_id is None:
                         self._ask("视觉目标不在已配置词典中，请说明物品名称。")
                     elif hint is not None and hint != item_id:
                         self._ask("语音中的物品名称与指向结果不一致，请重新说明。")
+                    elif spatial:
+                        self._ask("已识别物品，但左右位置的视角和视觉证据尚未验证，请明确视角或直接指向。")
                     else:
                         self._finish(item_id)
             except (ValueError, KeyError, TypeError) as exc:
