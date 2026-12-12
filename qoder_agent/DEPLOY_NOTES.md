@@ -266,3 +266,21 @@ ros2 launch lite_frame_service frame_server.launch.py
 - 操作员界面（下单→提交→单步）还没接：`RobotLink.register` 的 `命令/任务 → item_id`
   绑定目前由调用方给，桥不去猜订单内容。
 
+### 9.4 第三方客户端的旁证（Qoder `prime-lite` 连接器）
+
+栈起来后连接器多出了 18 个工具，用它独立读一次 `get_status`（与我的网关是两个客户端）：
+
+- **`armed: false`、`counters.commands: 0`、`rejects: 0`、`plan_attempts: 0`**——
+  服务端自己承认今天一条命令都没收到，这是"全程只读"最硬的旁证。
+- `status.interfaces = ["joint_linear","pose_linear","pose_global"]`：规范接口名就在这儿，
+  印证 §3 第 4 条——la 的 `probe.py:120` 该读 `status.interfaces`，不是
+  `capabilities.interfaces` 那段给人读的散文。
+- `limits`：线速度 0.05 m/s、角速度 0.5 rad/s、关节 0.5 rad/s、夹爪 0.02 m/s、单段 ≤ 30 s。
+- `runtime.running: false`、`runtime.loop.ticks: 38176` 且 `dropped.no_action: 38176`、
+  `arbiter.requested: hold / misses: 38176`、`downstream.available: false`——
+  与 8.4 一致：**没起 `lite_move_controller`，MCP 侧也没有控制环在跑**，
+  臂现在由 `zero_torque`（纯阻尼）托着，会按 Kd 缓慢下沉。
+- `grippers.*.measured_m: null`、`gripper_travel_m: 0.047`：夹爪**位置回读**是空的，
+  只有行程常数。抓没抓到东西不能靠夹爪反馈判断。
+
+
