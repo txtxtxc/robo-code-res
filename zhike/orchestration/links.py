@@ -24,9 +24,10 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 
-from .scenes import (SCENES, VISION_SCENES, VOICE_SCENES, answer_kind, item_id_for)
+from .scenes import (AFFIRM_WORDS, SCENES, VISION_SCENES, VOICE_SCENES, answer_kind, item_id_for)
 from .state import DEFAULT_LABELS
 
 VISION_STATUSES = ("unique", "ambiguous", "unknown", "error")
@@ -83,12 +84,6 @@ def _as_dict(payload, *keys):
     return None
 
 
-def _clip_text(text, limit=200):
-    if text is None:
-        return ""
-    return " ".join(str(text).split())[:limit]
-
-
 def parse_voice(payload):
     """把语音侧的任意壳（快照 / latest / understanding / 一句话）拍平成一个字典。
 
@@ -98,6 +93,19 @@ def parse_voice(payload):
     u = _as_dict(payload, "understanding", "latest", "data")
     if u is None:
         return {"state": None, "text": ""}
+    metadata = {}
+    shell = payload
+    while isinstance(shell, dict):
+        for key in ("session_id", "turn_id", "request_id", "order_version", "confirmation_id"):
+            if shell.get(key) is not None and key not in metadata:
+                metadata[key] = shell[key]
+        nested = next((shell[k] for k in ("understanding", "latest", "data")
+                       if isinstance(shell.get(k), dict)), None)
+        if nested is None:
+            break
+        shell = nested
+    u = {**u, **metadata}
+    frame = u.get("frame") if isinstance(u.get("frame"), dict) else {}
     text = (u.get("normalized_text") or u.get("raw_text") or u.get("transcript")
             or u.get("text") or "")
     raw_state = u.get("state")
@@ -118,6 +126,9 @@ def parse_voice(payload):
         "request_id": u.get("request_id"),
         "session_id": u.get("session_id"),
         "order_version": u.get("order_version"),
+        "confirmation_id": u.get("confirmation_id"),
+        "frame_id": u.get("frame_id") or frame.get("frame_id"),
+        "frame_sha256": u.get("image_sha256") or u.get("frame_sha256") or frame.get("image_sha256"),
     }
 
 
@@ -135,7 +146,10 @@ def clarification_question(clarification):
 def pending_from_voice(parsed):
     """语音还没凑齐订单时，先把「说到的数量 / 品类」记下来等视觉。"""
     pending = {"quantity": None, "item_id": None, "text": parsed.get("text") or "",
-               "turn_id": parsed.get("turn_id")}
+               "turn_id": parsed.get("turn_id"),
+               "frame_id": parsed.get("frame_id"), "frame_sha256": parsed.get("frame_sha256"),
+               "session_id": parsed.get("session_id"), "request_id": parsed.get("request_id"),
+               "order_version": parsed.get("order_version")}
     for change in parsed.get("changes") or []:
         if not isinstance(change, dict):
             continue
@@ -188,9 +202,15 @@ def order_items(tasks, vision=None, slot_map=None, labels=None):
         source = task.get("source_id")
         if not source and vision:
             source = slot_for(vision.get("card_id"), slot_map)
+        operation = task.get("operation")
         row = {"item_id": item_id, "label": label,
                "quantity": _as_int(task.get("quantity")) or 1,
                "stock": task.get("stock") or "unknown"}
+        if operation:
+            row["operation"] = operation
+            row["quantity"] = _as_int(task.get("quantity")) or 0
+            if operation == "remove_item":
+                row["quantity"] = 0
         if source:
             row["source_id"] = source
         items.append(row)
@@ -249,6 +269,12 @@ def norm_vision(payload, turn_id=None):
     if not isinstance(payload, dict):
         return {"status": "error", "reason": "视觉返还不是字典：%r" % (payload,)}
     row = dict(payload)
+    if isinstance(row.get("result"), dict):
+        binding = {k: row[k] for k in ("session_id", "turn_id", "request_id", "order_version",
+                                       "frame_id", "image_sha256", "frame_sha256") if k in row}
+        row = {**row, **row["result"], **binding}
+    if row.get("image_sha256"):
+        row["frame_sha256"] = row["image_sha256"]
     for cn, en in CSV_KEYS.items():
         if cn in row and en not in row:
             row[en] = row[cn]
@@ -265,8 +291,12 @@ def norm_vision(payload, turn_id=None):
         status = "error"
         reason = reason or "视觉说唯一但没给目标"
     evidence = {k: row[k] for k in ("tip_px", "tip_x", "tip_dx", "candidates",
-                                    "hand", "occlusion", "file", "evidence")
+                                    "hand", "occlusion", "file", "evidence", "tip_reliable",
+                                    "frame_id", "frame_sha256")
                 if k in row}
+    previous = row.get("evidence")
+    if isinstance(previous, dict):
+        evidence = {**previous, **{k: v for k, v in evidence.items() if k != "evidence"}}
     return {
         "status": status,
         "card_id": card_id,
@@ -275,6 +305,7 @@ def norm_vision(payload, turn_id=None):
         "label": card_name,
         "reason": reason,
         "turn_id": row.get("turn_id") or turn_id,
+        **{k: row[k] for k in ("session_id", "request_id", "order_version") if k in row},
         "evidence": evidence,
     }
 
@@ -380,12 +411,26 @@ def voice_events(parsed, confirm_open=False, feedback=False):
     `feedback` 是交货窗口：只收「漏拿 / 错拿」，说「好的」不再算第二次确认。
     """
     text = parsed.get("text") or ""
-    if text and (confirm_open or feedback):
+    mutating = bool(parsed.get("changes")) or (parsed.get("state") == "ready" and bool(parsed.get("tasks")))
+    # A transcript without structured parsing must never confirm an attached edit.
+    remainder = text.strip()
+    for word in sorted(AFFIRM_WORDS, key=len, reverse=True):
+        remainder = remainder.replace(word, "")
+    pure_affirmation = bool(text) and not remainder.strip(" ，,。.!！?？;；、\t\r\n")
+    if (pure_affirmation and not confirm_open and not mutating
+            and parsed.get("state") in (None, "idle", "ready")):
+        return []
+    if text and (confirm_open or feedback) and not mutating:
         kind = answer_kind(text)
         if kind == "confirm":
+            if not pure_affirmation:
+                return [{"type": "scene", "scene": "clarify", "headline": "请明确补充或修改的物品，我会重新复述"}]
             if not confirm_open:
                 return []
-            return [{"type": "confirmed", "text": SCENES["executing"]["headline"]}]
+            event = {"type": "confirmed", "text": SCENES["executing"]["headline"]}
+            event.update({k: parsed[k] for k in ("session_id", "turn_id", "order_version", "confirmation_id")
+                          if parsed.get(k) is not None})
+            return [event]
         if kind == "miss":
             event = {"type": "miss", "reason": "用户说漏拿了"}
             hit = item_id_for(text)
@@ -402,9 +447,18 @@ def voice_events(parsed, confirm_open=False, feedback=False):
 
     state = parsed.get("state")
     if state == "ready":
-        items = order_items(parsed.get("tasks"))
+        tasks = parsed.get("tasks") or []
+        if not tasks:
+            for change in parsed.get("changes") or []:
+                ref = change.get("reference") or {}
+                if ref.get("kind") == "item":
+                    tasks.append({"item_id": ref.get("item_id") or ref.get("name"),
+                                  "operation": change.get("operation"), "quantity": change.get("quantity")})
+        items = order_items(tasks)
         if items:
             event = {"type": "order_updated", "items": items}
+            if parsed.get("session_id") is not None:
+                event["session_id"] = parsed["session_id"]
             if parsed.get("order_version") is not None:
                 event["order_version"] = parsed["order_version"]
             if parsed.get("turn_id") is not None:
@@ -482,6 +536,7 @@ class AutoLink:
     def __init__(self, machine, slot_map=None, labels=None, now_ms=None,
                  max_seen=64, auto_order=True):
         self.machine = machine
+        self._lock = threading.RLock()
         self.slot_map = dict(DEFAULT_SLOT_MAP if slot_map is None else slot_map)
         self.labels = dict(labels or {})
         self.auto_order = bool(auto_order)
@@ -497,18 +552,28 @@ class AutoLink:
     # ---------------------------------------------------------------- 入口
 
     def feed_voice(self, payload):
+        """Serialize each translation/update across concurrent HTTP workers."""
+        with self._lock:
+            return self._feed_voice(payload)
+
+    def _feed_voice(self, payload):
         """喂语音理解（快照、latest、understanding 或一句转写都行）。"""
         parsed = parse_voice(payload)
-        self.last_voice = parsed
         key = ("voice", parsed.get("request_id") or parsed.get("turn_id"),
+               parsed.get("session_id"), parsed.get("confirmation_id"),
                parsed.get("state"), parsed.get("order_version"), parsed.get("text"))
         confirm_open, feedback = self._windows()
         events = voice_events(parsed, confirm_open=confirm_open, feedback=feedback)
         for event in events:
+            if parsed.get("session_id") is not None:
+                event["session_id"] = parsed["session_id"]
             if event.get("type") == "order_updated":
-                self._merge_sources(event.get("items"))
-        return self._commit("voice", key, events, note=parsed.get("text"),
-                            on_ready=lambda: self._voice_pending(parsed))
+                self._merge_sources(event.get("items"), parsed)
+        result = self._commit("voice", key, events, note=parsed.get("text"),
+                              on_ready=lambda: self._voice_pending(parsed))
+        if all(row["ok"] for row in result["applied"]):
+            self.last_voice = parsed
+        return result
 
     def _conflicting_item(self, vision):
         """屏上 / 语音已定的品类，和视觉这一指的品类对不上时，返回已定的那个。
@@ -532,10 +597,32 @@ class AutoLink:
         return None if want in known else known[0]
 
     def feed_vision(self, payload, turn_id=None):
+        with self._lock:
+            return self._feed_vision(payload, turn_id=turn_id)
+
+    def _feed_vision(self, payload, turn_id=None):
         """喂一条视觉返还（menu_locator 的判定字典或 report.csv 的一行）。"""
         vision = norm_vision(payload, turn_id=turn_id)
+        evidence = vision.get("evidence") or {}
+        if vision.get("session_id") is not None and vision["session_id"] != self.machine.snapshot().get("session_id"):
+            return {"kind": "vision", "skipped": "wrong_session", "events": [], "applied": []}
+        turn = self.pending.get("turn_id") or (self.last_voice or {}).get("turn_id")
+        if ((vision.get("turn_id") is not None and turn is not None and vision["turn_id"] != turn)
+                or any(vision.get(k) is not None and self.pending.get(k) is not None
+                       and vision[k] != self.pending[k] for k in ("session_id", "request_id", "order_version"))):
+            return {"kind": "vision", "skipped": "stale_vision", "events": [], "applied": []}
+        matching_turn = turn is not None and turn == vision.get("turn_id")
+        reliable = evidence.get("tip_reliable") is True
+        framed = bool(evidence.get("frame_id") or evidence.get("frame_sha256"))
+        matching_frame = all(not self.pending.get(k) or self.pending[k] == evidence.get(k)
+                             for k in ("frame_id", "frame_sha256"))
+        valid = reliable and framed and matching_frame
+        if self.pending.get("awaiting") and vision["status"] == "unique" and (not matching_turn or not valid):
+            return {"kind": "vision", "skipped": "unbound_or_unreliable_vision", "events": [], "applied": []}
+        vision["trusted"] = valid
+        vision["received_ms"] = self._now()
         self.last_vision = vision
-        key = ("vision", vision.get("turn_id"), vision["status"], vision.get("card_id"))
+        key = ("vision", vision.get("turn_id"), vision["status"], vision.get("card_id"), evidence.get("frame_id"), evidence.get("frame_sha256"))
         pending_qty = self.pending.get("quantity")
         build = (self.auto_order and vision["status"] == "unique"
                  and self.pending.get("awaiting") and (pending_qty or self.pending.get("item_id")))
@@ -562,6 +649,10 @@ class AutoLink:
                                 turn_id=turn_id)
 
     def reset(self):
+        with self._lock:
+            return self._reset()
+
+    def _reset(self):
         self.pending = {}
         self.last_voice = None
         self.last_vision = None
@@ -579,14 +670,21 @@ class AutoLink:
         snap = self.machine.snapshot() if hasattr(self.machine, "snapshot") else {}
         return bool(snap.get("confirm_open")), snap.get("state") in ("executing", "error")
 
-    def _merge_sources(self, items):
+    def _merge_sources(self, items, parsed=None):
         """语音给清单、视觉给料位：只有调度层同时拿着两边，所以由它补 source_id。
 
         品类对不上就不补——宁可让执行侧报「不知道拿哪个料位」，也不把饮料的
         料位塞给一本宣传册。
         """
+        parsed = parsed or {}
+        turn_id = parsed.get("turn_id")
         vision = self.last_vision or {}
-        if vision.get("status") != "unique" or not items:
+        evidence = vision.get("evidence") or {}
+        if any(parsed.get(k) and parsed[k] != evidence.get(k) for k in ("frame_id", "frame_sha256")):
+            return
+        if (vision.get("status") != "unique" or not items or not vision.get("trusted")
+                or turn_id is None or turn_id != vision.get("turn_id")
+                or self._now() - vision.get("received_ms", 0) > 5000):
             return
         slot = slot_for(vision.get("card_id"), self.slot_map)
         if not slot:
@@ -652,7 +750,7 @@ class AutoLink:
         result["state"] = snap.get("state")
         result["scene"] = snap.get("scene")
         result["confirm_open"] = snap.get("confirm_open")
-        if on_ready:
+        if on_ready and all(a["ok"] for a in result["applied"]):
             on_ready()
         return done(result)
 

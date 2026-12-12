@@ -4,6 +4,40 @@
 > 作用：把「机器人理解了什么」显示在那块 **800×800 外接屏**上，并接收语言 / 视觉 / 执行模块推来的事件。
 > 本模块**不做**语音识别、不做图像判定、不发运动指令，只管界面状态与对外接口。
 
+
+## 2026-12-12 联调协议更新
+
+本服务的 `executing` 仅表示**屏幕已收到用户确认**。快照固定含
+`scope: "display_only"`、`execution_authorized: false`，不可把这些状态转成电机授权。
+
+- 创建服务时显式使用 `FaceState(session_id=当前会话)`；默认 `s_demo` 只供屏显演示。
+  语音、视觉与显示必须使用同一会话，不会自动接管任意来访的会话 ID。
+- 无 `operation` 的 `order_updated.items` 仍代表整单替换；含 `set_quantity` / `add_quantity` /
+  `remove_item` 时按逐项修改当前整单，删除不转换成领取一份，其余物料保留。
+  正数操作须有数量；`remove_item` 不需要数量。显式版本为非负整数，旧版本拒收；
+  每次有效清单修改至少递增一次版本，`done` / `reset` 不归零，以免旧确认编号重新出现。
+- 新清单先显示，`confirm_open=false`。`web/face.js` 在可见页面完成两帧渲染后发送
+  `{"type":"presented","session_id":...,"order_version":...,"confirmation_id":...}`。
+  这三项必须对应 `/api/state` 的当前快照，回执才开启默认 30 秒的屏显确认窗口。
+  更新、拒绝、过期均使旧窗口不能再确认；过期须更新清单重新展示。
+- `confirmed` 应附同样的会话、版本和确认编号；任何显式不匹配均拒绝。
+  为保留旧键盘与外部显示事件，未携带绑定的 `confirmed` 仅作用于**当前屏显窗口**，
+  不能作为可追溯的订单授权，更不能作为运动授权。无浏览器的离线显示测试可显式设置
+  `require_presentation=False`，该选项同样不授予运动权限。
+- 视觉自动生成清单要求同轮次、`tip_reliable is True`、有 `frame_id` 或图像哈希；
+  语音若已绑定原图，则帧编号和哈希也必须一致。支持 ml 的 `observation_from_ml`
+  信封（内层 `result` + 外层帧/会话字段）。旧轮次、不可靠、无原图证据的结果不生成清单。
+  菜单卡 `source_id` 仅是显示层配置映射，不能当作机器人工作空间中的定位证据；
+  语音补全料位只复用同轮且 5 秒内的可靠观测。
+- 可乐 / 雪碧 / 芬达分别保持 `coke` / `sprite` / `fanta`，不会合并为 `water`。
+- 裸 `done`、控制器轨迹结束均不清空订单，也不宣称可取。
+  只有外部交付核验方明确传入 `placement_verified: true` **且** `safe_for_pickup: true`
+  才接收 `done`；本显示层不会自行核验实物。演示结束用 `reset`（只清屏）。
+
+离线验收：`python -m unittest discover -s tests/orchestration -p "test_*.py"`。
+新增 `test_order_boundaries.py` 直接用真实理解模块的语义输出验证增删改单和 ml 信封；
+不调用真实模型、机器人、相机或网络服务。真实浏览器渲染回执和实物交付另需现场验收。
+
 ---
 
 ## 1. 环境
@@ -54,7 +88,7 @@ $C order "water=2@S2" "souvenir=1@S1"      # -> 确认清单
 $C event confirmed                         # -> (≧∇≦) 开始执行
 $C event miss --json '{"item_id":"water"}' # -> O_o 漏拿
 $C event mismatch --json '{"reason":"把纪念品认成了宣传资料"}'
-$C event done                              # -> 回平静态
+$C event reset                             # -> 清屏，结束演示（不代表交付）
 $C expression "(＾ω＾)"                     # agent 接管表情
 $C expression                              # 交还给 policy 推导
 $C state                                   # 打印当前快照 JSON（裸 JSON，可管道）
@@ -205,7 +239,7 @@ POST /api/event        {"type": "auto_expression"}
 | `GET` | `/api/image` | 当前整屏图字节（快照里只有版本号，不含字节） |
 | `GET` | `/api/events` | SSE 长连接，状态变化即推送快照 |
 
-事件类型：`visitor_detected` `order_updated` `confirmed` `mismatch` `miss` `done` `reset`
+事件类型：`visitor_detected` `order_updated` `presented` `confirmed` `mismatch` `miss` `done` `reset`
 `scene` `set_expression` `auto_expression` `set_text` `auto_text` `set_display`。
 非法转移返回 **409** 且**不改变画面**，`result.reason` 给出原因。
 
@@ -261,7 +295,7 @@ urllib.request.urlopen(
 
 ```python
 {"type": "miss", "item_id": "water"}     # 顾客漏领提醒
-{"type": "done"}                          # 交付完成，回平静态
+{"type": "done", "placement_verified": true, "safe_for_pickup": true}  # 外部已核验交付
 ```
 
 ### 4.5 同进程直接调用

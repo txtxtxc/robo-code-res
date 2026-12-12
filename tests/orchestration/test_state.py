@@ -25,6 +25,12 @@ from zhike.orchestration.state import (  # noqa: E402
 )
 
 
+def acknowledge(machine):
+    snap = machine.snapshot()
+    machine.apply({"type": "presented", **{k: snap[k] for k in
+                   ("session_id", "order_version", "confirmation_id")}})
+
+
 def clock(start=1000, step=10):
     t = [start]
 
@@ -40,7 +46,12 @@ class TestStateMachine(unittest.TestCase):
 
     def _flow(self, *types):
         for t in types:
-            self.st.apply({"type": t})
+            if t == "confirmed":
+                acknowledge(self.st)
+            event = {"type": t}
+            if t == "done":
+                event.update(safe_for_pickup=True, placement_verified=True)
+            self.st.apply(event)
 
     # ------------------------------------------------------------ 初始
 
@@ -215,7 +226,7 @@ class TestStateMachine(unittest.TestCase):
         self._flow("confirmed", "done")
         snap = self.st.snapshot()
         self.assertEqual([], snap["items"])
-        self.assertEqual(0, snap["order_version"])
+        self.assertEqual(1, snap["order_version"])
         self.assertIsNone(snap["confirmation_id"])
 
     def test_reset_returns_to_calm(self):
@@ -313,6 +324,7 @@ class TestExpressionDecoupling(unittest.TestCase):
     def test_policy_mode_still_follows_state(self):
         self._to_confirm()
         self.assertEqual("(*^ω^*)", self.st.expression())
+        acknowledge(self.st)
         self.st.apply({"type": "confirmed"})
         self.assertEqual("(≧∇≦)", self.st.expression())
 
@@ -329,6 +341,7 @@ class TestExpressionDecoupling(unittest.TestCase):
         self._to_confirm()
         self.assertEqual("confirm", self.st.state)
         self.assertEqual("(￣▽￣)", self.st.expression())
+        acknowledge(self.st)
         self.st.apply({"type": "confirmed"})
         self.assertEqual("executing", self.st.state)
         self.assertEqual("(￣▽￣)", self.st.expression())

@@ -15,6 +15,7 @@
   var MODES = ["face", "text", "image"];
   var ACCENTS = ["plain", "mint", "amber", "ice"];
   var imageVersion = null;
+  var presentationSent = null;
 
   /* #stage 内容区只有 732px，250px 字号下 (*^ω^*) 这类宽表情会被裁掉两侧。
      WebKitGTK 把溢出文本的 Range / scrollWidth 都截到容器宽度，量不到真实字宽，
@@ -137,6 +138,19 @@
     if (items.length >= 5) stage.classList.add("count-" + Math.min(items.length, 8));
     fitFace();
     fitHeadline();
+    // A paint acknowledgement opens only this display confirmation window.
+    // It never grants motor authority.
+    var binding = s.session_id + ":" + s.order_version + ":" + s.confirmation_id;
+    if (s.presentation_pending && s.power !== false && !document.hidden && s.display_mode === "face" &&
+        items.length && presentationSent !== binding) {
+      presentationSent = binding;
+      requestAnimationFrame(function () { requestAnimationFrame(function () {
+        post("/api/event", {type: "presented", session_id: s.session_id,
+          order_version: s.order_version, confirmation_id: s.confirmation_id})
+          .then(function (r) { if (!r.ok) presentationSent = null; })
+          .catch(function () { presentationSent = null; });
+      }); });
+    }
   }
 
   // ---------------------------------------------------------------- 事件流
@@ -172,12 +186,12 @@
 
   var KEYS = {
     "1": function () { return ["visitor_detected", {}]; },
-    "2": function () { return ["order_updated", { items: DEMO_ORDER, order_version: 1 }]; },
+    "2": function () { return ["order_updated", { items: DEMO_ORDER }]; },
     "3": function () { return ["confirmed", {}]; },
     "4": function () { return ["mismatch", { reason: "把纪念品认成了宣传资料" }]; },
     "5": function () { return ["miss", { item_id: "water" }]; },
-    "6": function () { return ["order_updated", { items: DEMO_FIXED, order_version: 3 }]; },
-    "7": function () { return ["done", {}]; },
+    "6": function () { return ["order_updated", { items: DEMO_FIXED }]; },
+    "7": function () { return ["reset", {}]; },
     "q": function () { return ["set_text", { headline: "欢迎光临 · 知客", note: "有事您开口" }]; },
     "w": function () { return ["auto_text", {}]; },
     "e": function () { return ["set_display", { display_mode: "image" }]; },

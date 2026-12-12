@@ -214,7 +214,7 @@ DEMO_FLOW = (
         {"item_id": "paper", "quantity": 1, "source_id": "S3", "stock": "ok"}],
         "order_version": 2}, 4.0),
     ("confirmed", {}, 3.2),
-    ("done", {"text": ""}, 1.2),
+    ("reset", {"text": ""}, 1.2),
 )
 
 
@@ -224,6 +224,7 @@ def cmd_demo(args):
     _request(args.url, "POST", "/api/event", {"type": "reset"})
     for etype, payload, dwell in DEMO_FLOW:
         body = dict(payload)
+        body.pop("order_version", None)
         body["type"] = etype
         status, resp = _request(args.url, "POST", "/api/event", body)
         s = resp.get("state", {})
@@ -246,10 +247,10 @@ AUTO_FLOW = (
                                  "reference": {"kind": "category", "name": "饮料"}}]},
      "等视觉指认"),
     ("/api/vision", {"status": "unique", "target_id": 2, "target_name": "雪碧",
-                     "turn_id": "t_demo", "tip_px": [713, 402],
+                     "turn_id": "t_demo", "tip_reliable": True, "frame_id": "demo-frame", "tip_px": [713, 402],
                      "reason": "指尖落在「雪碧」卡框内"}, "看清了指哪款"),
     ("/api/voice", {"state": "ready", "turn_id": "t_demo", "order_version": 1,
-                    "tasks": [{"item_id": "water", "display_name": "雪碧", "quantity": 2}]},
+                    "tasks": [{"item_id": "sprite", "display_name": "雪碧", "quantity": 2}]},
      "复述清单"),
     ("/api/voice", {"state": "ready", "normalized_text": "对", "turn_id": "t_demo"},
      "一次确认"),
@@ -258,14 +259,14 @@ AUTO_FLOW = (
     ("/api/vision", {"status": "ambiguous", "candidates": [1, 2], "turn_id": "t_demo2",
                      "reason": "两张降幅太接近"}, "视觉也拿不准"),
     ("/api/voice", {"state": "ready", "turn_id": "t_demo3", "order_version": 2,
-                    "tasks": [{"item_id": "water", "display_name": "雪碧", "quantity": 2},
+                    "tasks": [{"item_id": "sprite", "display_name": "雪碧", "quantity": 2},
                               {"item_id": "paper", "display_name": "宣传册", "quantity": 1}]},
      "补全后重新复述"),
     ("/api/voice", {"state": "ready", "normalized_text": "没错", "turn_id": "t_demo3"},
      "再次确认"),
     ("/api/voice", {"state": "failed", "normalized_text": "", "error": "ASR 超时",
                     "turn_id": "t_demo4"}, "识别挂了"),
-    ("/api/event", {"type": "done", "text": ""}, "交付完成回静屏"),
+    ("/api/event", {"type": "reset", "text": ""}, "结束屏显演示（不表示交付核验）"),
 )
 
 
@@ -273,6 +274,7 @@ def cmd_auto(args):
     _request(args.url, "POST", "/api/event", {"type": "reset"})
     for path, payload, label in AUTO_FLOW:
         body = dict(payload)
+        body.pop("order_version", None)
         status, resp = _request(args.url, "POST", path, body)
         s = resp.get("state", {})
         res = resp.get("result", {})
