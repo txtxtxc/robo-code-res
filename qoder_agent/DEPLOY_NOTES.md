@@ -124,11 +124,11 @@ PhysBrain 走现场 MCP 端点，token 从 `PHYSBRAIN_MCP_TOKEN` 读取，`dry_r
 | tests/ubuntu_edition | 53 | OK |
 | tests/visual_language_agent | 109 | OK |
 | tests/protocol | 14 | OK |
-| tests/infrastructure | 27 | OK |
+| tests/infrastructure | 29 | OK |
 | tests/orchestration | 74 | OK（1.0 s，`160e199` 带进来的屏显状态机） |
 | tests/qianduan_demo1 | 25 | OK（`310ec69`，Chen 的语音面板） |
 
-合计 600 项，全部通过；本分支 `qoder_agent` 已并入 `origin/ctl_language`（`b4e6751`），
+合计 602 项，全部通过；本分支 `qoder_agent` 已并入 `origin/ctl_language`（`b4e6751`），
 唯一冲突是 `zhike/orchestration/__init__.py` 的 add/add，按他们的包导出为准，
 `mock_run` 只留作 `python3 -m zhike.orchestration.mock_run` 入口。
 language 的 2 项 PortAudio error 已随第 2 节方案消失；跑测试前先
@@ -146,21 +146,72 @@ language 的 2 项 PortAudio error 已随第 2 节方案消失；跑测试前先
 4. 涉及机器人运动时，严格按 `qoder_agent/QODER-AGENT.md`：先 `capabilities`，
    小步、低速、有人看管、电源在手边；`stop()` 不是急停。
 
-## 8. 网关只读烟测（本机已验证，真机待栈起来）
+## 8. 网关只读烟测（2026-12-12 真机已跑通）
 
-`qoder_agent/tools/gateway_smoke.py` 的两条本机结果，都是 2026-12-12 实测：
+### 8.1 起栈前先把 CAN 单独验一遍
 
-- `--fake`（假传输走同一套解析/桥接）：8 步只读全绿，`la probe_readonly: ok=True
-  pass=9 degraded=2 block=0`，`arm(False) → NOT_ARMED`，守卫拦截 0 项，退出码 0。
-  两条 degraded 是 `planning`（假数据没给 ready）与 `depth`（无 D435i），符合预期。
-- 直连 `http://127.0.0.1:8765/mcp`（栈未启动）：8 步全部结构化
-  `connection: ConnectError: All connection attempts failed`，退出码 1，
-  **没有抛栈、没有重试风暴**；token 从 `file:mcp_token` 读到（38 B，不入仓）。
+`candump` 5 s 抓不到帧不等于线没接好——**Robstride 驱动不主动播，被轮询才回**，
+栈没起时总线静默是预期行为。用仓库自带的只读枚举工具问一遍才作数：
 
-真机栈起来后要看的三件事，按顺序：
+```bash
+cd /home/txc/lite-community
+export LD_LIBRARY_PATH="/opt/ros/jazzy/lib:$(ls -d lite_ws/install/*/lib | tr '\n' ':')$LD_LIBRARY_PATH"
+lite_ws/install/lite_driver/lib/lite_driver/robstride_discover --iface can0 --scan-from 1 --scan-to 32
+lite_ws/install/lite_driver/lib/lite_driver/robstride_discover --iface can1 --scan-from 1 --scan-to 32
+```
 
-1. `tools/list` 是否 18 个工具齐全（缺 `get_depth_image` 属正常，缺 `arm` 说明
-   launch 参数不对）。
-2. `get_joint_state` 的 `joints=` 数量：**14 就是硬件侧只广播了臂关节**，
-   la 的探测会坚持 16 维并报 block——这条要如实回给 la，不要靠改断言蒙过去。
-3. `get_camera_image` 的 `age_s` 与 `images=1`：证明裸列表那条桥接在真机上成立。
+实测：can0 找到 **id 11–18**，can1 找到 **id 21–28**，各 8 个执行器，
+`bus stats: rx=8 tx=32 rx_dropped=0 tx_failed=0`。
+→ **夹爪 18/28 在总线上**，16 个关节齐全；这个工具自己写明
+"Read-only; will not enable, disable, or command motion"，比先起栈再发现问题安全。
+
+### 8.2 起栈（本次实际用的三条命令）
+
+```bash
+cd /home/txc/lite-community && source tools/env.sh      # ROS_DOMAIN_ID=11
+# ① 底层（电机使能、zero_torque active，臂会变软）
+ros2 launch lite_bringup lite_bringup.launch.py use_fake_hardware:=false \
+    mode:=arms_grippers can_interface_left:=can0 can_interface_right:=can1 \
+    controller:=modes control_mode:=mit source_names:=lite_move_controller
+./tools/wait_stack_ready.sh                              # 就绪才继续
+# ② MCP 服务（本次没起 lite_move_controller，见 8.4）
+ros2 launch lite_mcp_server motion_server.launch.py mcp_host:=127.0.0.1 \
+    mcp_port:=8765 pose_frame:=world_root planner:=moveit \
+    enable_moveit_planner:=true planner_autostart:=false
+# ③ 头部相机（清掉 camera block）
+ros2 run usb_cam usb_cam_node_exe --ros-args \
+    -r __ns:=/deepcybo/lite/camera/head -r __node:=head_camera \
+    --params-file lite_ws/src/lite_vision_ros2/src/usb_cam-main/config/params_agent.yaml
+ros2 launch lite_frame_service frame_server.launch.py
+```
+
+- `wait_stack_ready.sh` 的输出：`✓ 就绪（MIT 组）：zero_torque=active，hold=inactive，
+  tracking=inactive，/joint_states 100.009 Hz`。
+- `hold_controller` 起栈日志里就写着**纯阻尼模式：机械臂会在自重下按 Kd 限速缓慢下沉**
+  （Kp=0，重力前馈关，Kd 0.5–5.0）——不是故障，但人得在旁边。
+- 本交付里**没有** `camera_selector.launch.py`（`params_agent.yaml` 的注释引用了它），
+  所以采集侧手搓了第 ③ 条的 `-r __ns:=`；话题对上 `frame_service.yaml` 里的
+  `/deepcybo/lite/camera/head/image_raw/compressed` 即可，腕部两路没有发布者。
+- 服务端日志：`MCP 已启动：http://127.0.0.1:8765/mcp auth=无（仅 loopback）`——
+  本机 loopback 下 token 根本没被校验，烟测仍然带 `file:mcp_token` 只是为了和跨机部署一致。
+- 日志落在 `.work/qoder_bringup.log` / `qoder_mcp.log` / `qoder_cam.log` /
+  `qoder_frame_service.log`，JSON 报告 `.work/qoder_gateway_smoke.json`（都不入仓）。
+
+### 8.3 `gateway_smoke.py` 真机结果
+
+见 [README.md](README.md) 的「2026-12-12 真机实测」：8 步里 7 步 ✓，只有
+`get_depth_image` 如实失败；`la probe_readonly pass=9 degraded=1 block=1`、
+`arm(False) → NOT_ARMED`、**守卫拦截 0 项**、退出码 0。
+三条待看事项当场有答案：工具 **18** 个、关节 **16** 个（`age_s≈0.005 s`）、
+`get_camera_image` **`images=1`**（裸列表桥接成立，640×360 / 18 KB / age 0.1 s / 源 1280×720 @ 9.9 Hz）。
+
+修完形状后 `--fake` 也改成逐字段照抄真机载荷，因此假传输的判定与真机完全一致
+（`block` 只来自 depth）——`tests/infrastructure` 里把它钉成了断言，以后真机形状一变，
+测试先红。
+
+### 8.4 仍未验证的
+
+- **`lite_move_controller` 没起**：本次只读探测不需要它；但厂商的安全说明写着
+  「本服务不做限幅，硬限位与急停在 `lite_move_controller`（limit_guard 与四道闸门）里」。
+  也就是**现在这条链路没有任何软件限幅**，任何运动都必须先把 Move 起起来再说。
+- 任何运动：没 arm、没动、没标定。收工用 `tools/safe_stop.sh`，不要 Ctrl-C。

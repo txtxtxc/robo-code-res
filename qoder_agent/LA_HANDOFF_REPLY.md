@@ -58,29 +58,62 @@ ros2 launch lite_mcp_server motion_server.launch.py \
 **token 分发**：机器人本机文件 `/home/txc/lite-community/.work/mcp_token`（0600，38 字节），
 只经 `--token` 或环境变量进入进程，不进仓库、不进作业书
 （`qoder_agent/QODER-AGENT.md` 里替换成了 `${LITE_MCP_TOKEN}`）。
+⚠️ 2026-12-12 真机复跑这三条命令是通的（`wait_stack_ready.sh` 报
+`zero_torque=active，/joint_states 100 Hz`），但服务端日志写着
+`MCP 已启动：http://127.0.0.1:8765/mcp auth=无（仅 loopback）`——
+**loopback 下 token 根本不校验**。跨机部署才需要它，别拿"带了 token"当安全边界。
 
-**MCP 与 studio 遥操是否共用数据源**：⚠️ **未在真机验证**（栈现在没起）。按代码读：
+**MCP 与 studio 遥操是否共用数据源**：✅ **2026-12-12 真机查过图**（栈起着，studio 没跑）——
+是同一个桥，但**不是"双写不可控"，是按 `source` 字段仲裁**：
 
-- MCP 这条流：`lite_mcp_server` → `lite_move_controller` 的命令接口（joint/pose + MoveIt）；
-- studio 那条流：`/lite_bridge/motion_command`（`robstride_msgs/MotionCommand`），
-  网页控制台 `127.0.0.1:8766` + `X-VR-Console-Token`。
-- 两者是**同一批电机的两个发布者**。同时开 = 双写，行为不可预期，官方作业书也把
-  「同一时刻只有一条运动流」列为铁律。现场要切到 MCP 前先按 studio 的
-  `/vr_teleop/enable false` 与 `/lite_bridge/set_source` 退出遥操——
-  这组服务名是从 studio 文档抄的，**需要你在真机上确认它确实存在**。
+- `/lite_bridge/source_status` 实读：`active_source: ''`、`state_name: IDLE`、
+  `control_mode_name: MIT`、`names: [lite_move_controller]`、`priorities: [10]`、
+  `ms_since_last: [-1.0]`、`rejected_commands: 0`——我按 `source_names:=lite_move_controller`
+  起的栈，所以**只有这一个源注册在案**，且当前没有源在 commanding。
+- `bridge_node.cpp:499` 是 `"丢弃未知数据源 '%s' 的命令"`：`~/motion_command` 每条消息自带
+  `source`，不在 `source_names` 里的**直接丢弃**。所以 studio 若用别的源名，
+  在这套 launch 下根本进不来，而不是和 MCP 抢同一批电机。
+- 图上现存的桥接口：`/lite_bridge/{motion_command,csp_command,source_status}` +
+  服务 `/lite_bridge/{set_source,set_active_source,set_mode,standby,clear_fault,get_status}`。
+- ⚠️ 仍然**没验证**的部分：studio 网页控制台（`127.0.0.1:8766` 当前没监听）与
+  `/vr_teleop/enable`——`ros2 service list | grep -c vr_teleop` 现在是 **0**，
+  因为遥操栈没跑。这组服务名依然是从 studio 文档抄的，**要你起了 studio 再确认**。
+- 结论落到操作上：MCP 期间不必"退遥操"，因为未注册的源进不来；但**一旦把遥操源名也加进
+  `source_names`，两条流就真的会按优先级仲裁**（列表越靠后越优先，`source_priorities` 空时按下标
+  10/20/30 递增）——那时"同一时刻只有一条运动流"才是硬约束。
 
-## 3. 网关侧刚修掉的三个真机形状问题（请 la 复核第 2 条）
+## 3. 网关侧修掉的三个真机形状问题 + 两条你探测里的断言要改
+
+2026-12-12 真机栈起来跑过 `qoder_agent/tools/gateway_smoke.py`：
+`tools/list 18` / `joint_dim=16` / `age_s≈0.005 s` / `get_camera_image images=1` /
+`pass=9 degraded=1 block=1` / `arm(False)→NOT_ARMED` / 守卫拦截 0 项。第 2 条的悬念有答案了。
 
 1. `get_camera_image` 返回**裸 content 列表**（`mcp_server.py:331` 签名 `-> list`），
    不是 `CallToolResult`。原解析读 `.content` 会把它判成"空返回"。
+   真机另有一条：元数据不在顶层，在 `data.images[0]`（`age_s/bytes/width/height/src_*`），
+   `data.count` 才是帧数——上层若按 `data["age_s"]` 判新鲜度会一直读到 `None`。
 2. `get_joint_state` 回 `joints={name:{position,...}}`，而 `zhike/execution/probe.py:161`
    读 `positions` 列表。网关已按服务端键序补 `names/positions/velocities/efforts/joint_dim`
-   （原始 `joints` 保留）。**但厂商文档说只有 14 个臂关节在广播**，夹爪项可能缺席：
-   如果真机确实是 14，`positions 长度不等于 16` 这条 block 是真的维度问题——
-   是探测断言该放宽到"14 臂 + 夹爪可选"，还是 `lite_bringup` 的关节广播要改，请你定。
+   （原始 `joints` 保留）。✅ **真机实测是 16，这条断言不用改**：`joint_names` = 左 7 + 右 7 +
+   `left_gripper` + `right_gripper`，`joint_dim=16`，`age_s≈0.005 s`；`robstride_discover`
+   在 can0 扫到 id 11–18、can1 扫到 id 21–28，夹爪 18/28 在线。
+   厂商文档那句"只有 14 个臂关节在广播"在这台机器上不成立。
 3. anyio/TaskGroup 会把原因包成 `ExceptionGroup`，只剩一句
    `unhandled errors in a TaskGroup (1 sub-exception)`。网关现在剥到最内层，
    现场能直接读到 `ConnectError: All connection attempts failed`。
+4. **`probe.py:120` 的 planning 判定在真机上永远不成立**：`"pose_global" in interfaces`
+   拿的是 `capabilities.interfaces`，而服务端那里放的是**给人读的散文**——
+   `"Global pose (move_pose_global): MoveIt plans a joint path (IK + planner), ..."`。
+   真机 `capabilities.planning = {backend: moveit, state: ready, ready: true, detail: ""}`，
+   却还是被判 `degraded`。规范名在这两处：`get_status.status.interfaces =
+   ["joint_linear","pose_linear","pose_global"]`、`capabilities.tools` 里的 `move_pose_global`。
+   建议改成读 `status.interfaces` 或 `"move_pose_global" in caps["tools"]`——
+   **这是你的模块，我没动，等你定。**
+5. `get_ee_state` 的 `arms[*].age_s` 真机恒为 `null`（末端速度是 TF 差分估算，
+   `velocity_estimated: true`），探测里别把 `None` 当陈旧。
+6. 顺带：`get_depth_image` 的拒绝是真的——头部是 **usb_cam（ASUS FHD webcam）**，不是 D435i；
+   腕部两路 `publishers: 0`。所以 `depth: block` 在换硬件/标定前不会消失，
+   三维目标这条在这台机器上只能等标定。
 
 ## 4. 第 3 节两个 Issue 的答复
 

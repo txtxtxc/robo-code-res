@@ -292,10 +292,11 @@ class SmokeGuardTest(unittest.TestCase):
         self.assertEqual(guard.blocked, [])
         self.assertEqual([entry["tool"] for entry in guard.calls], ["get_status"])
 
-    def test_fake_run_is_clean_and_reports_reachable(self):
+    def test_fake_run_matches_the_measured_hardware_verdict(self):
+        """假传输照抄 2026-12-12 真机载荷，所以 la 的判定也必须和真机一致：
+        只有 depth 是 block（头部是 usb_cam，不是 D435i）。"""
         import contextlib
         import io
-        import json  # noqa: F401  （断言里不用，只为确认脚本不依赖外部状态）
 
         with contextlib.redirect_stdout(io.StringIO()) as buffer:
             report = self.smoke.run(fake=True)
@@ -304,11 +305,41 @@ class SmokeGuardTest(unittest.TestCase):
         self.assertEqual(report["guard_blocked"], [])
         self.assertTrue(report["reachable"])
         self.assertTrue(report["adapter"]["ran"])
-        self.assertEqual(report["adapter"]["probe"]["summary"].get("block"), 0)
+        summary = report["adapter"]["probe"]["summary"]
+        gaps = report["adapter"]["probe"]["gaps"]
+        self.assertEqual([g["id"] for g in gaps if g["status"] == "block"], ["depth"])
+        self.assertEqual([g["id"] for g in gaps if g["status"] == "degraded"], ["planning"])
+        self.assertEqual(summary.get("block"), 1)
+        self.assertTrue(report["depth_only_block"])
         self.assertEqual(report["arm_gate"]["error_code"], "NOT_ARMED")
         self.assertTrue(all(entry["tool"] in self.smoke.READ_ONLY_TOOLS
                             for entry in report["guard_calls"]))
         self.assertIn("结论：degraded", buffer.getvalue())
+
+    def test_camera_summary_reads_nested_metadata_from_real_shape(self):
+        """真机把 age_s/bytes 放在 data.images[0]，不是顶层——摘要不能报 None。"""
+        payload = {"ok": True, "images": [{"data": "x", "mime_type": "image/jpeg"}],
+                   "data": {"ok": True, "camera": "head", "count": 1,
+                            "images": [{"age_s": 0.105, "bytes": 19391, "width": 640,
+                                        "height": 360, "source_width": 1280,
+                                        "source_height": 720}]}}
+        status, detail = self.smoke._summarise("get_camera_image", payload)
+        self.assertEqual(status, "ok")
+        self.assertIn("age_s=0.105", detail)
+        self.assertIn("bytes=19391", detail)
+        self.assertIn("640x360", detail)
+        self.assertIn("src=1280x720", detail)
+
+    def test_status_summary_reports_real_interface_names(self):
+        """接口名在 get_status.status.interfaces；planner 状态也要上屏。"""
+        payload = {"ok": True, "data": {"status": {
+            "armed": False, "mode": "pose",
+            "interfaces": ["joint_linear", "pose_linear", "pose_global"],
+            "planner": {"state": "ready"}, "plan": None, "last_plan_error": None}}}
+        status, detail = self.smoke._summarise("get_status", payload)
+        self.assertEqual(status, "ok")
+        self.assertIn("pose_global", detail)
+        self.assertIn("planner=ready", detail)
 
     def test_dead_endpoint_reports_fail_not_traceback(self):
         import contextlib

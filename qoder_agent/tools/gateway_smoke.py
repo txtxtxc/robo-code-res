@@ -102,19 +102,36 @@ class Result:
             self.content = [Block(text=json.dumps(payload, ensure_ascii=False))]
 
 
-FAKE_JOINTS = tuple([f"left_arm_joint{i}" for i in range(1, 8)] + ["left_gripper_joint"]
-                    + [f"right_arm_joint{i}" for i in range(1, 8)] + ["right_gripper_joint"])
+FAKE_JOINTS = tuple([f"left_{part}" for part in (
+    "shoulder_pitch", "shoulder_roll", "shoulder_yaw", "elbow_pitch",
+    "wrist_yaw", "wrist_roll", "wrist_pitch")]
+    + [f"right_{part}" for part in (
+        "shoulder_pitch", "shoulder_roll", "shoulder_yaw", "elbow_pitch",
+        "wrist_yaw", "wrist_roll", "wrist_pitch")]
+    + ["left_gripper", "right_gripper"])
 
 
 class FakeTransport:
-    """假 SDK 传输层：返回真机原始形状，让 McpGateway 的解析/桥接真的跑一遍。"""
+    """假 SDK 传输层：逐字段照抄 2026-12-12 真机抓到的原始载荷，
+    让 McpGateway 的解析/桥接与 la 的探测判定在同一份形状上跑一遍。"""
 
-    TOOLS = ("capabilities", "get_status", "get_joint_state", "get_ee_state",
-             "get_gripper_state", "arm", "disarm", "hold", "stop",
+    TOOLS = ("capabilities", "get_camera_image", "get_depth_image",
+             "get_point_at_pixel", "arm", "disarm", "stop", "hold", "get_status",
+             "get_joint_state", "get_ee_state", "get_gripper_state",
              "move_joints_linear", "move_pose_linear", "move_pose_global",
-             "open_gripper", "close_gripper", "set_gripper", "get_camera_image",
-             "get_depth_image")
+             "set_gripper", "open_gripper", "close_gripper")
     JOINTS = tuple(FAKE_JOINTS)
+    # 真机 capabilities.interfaces 是给人读的散文，工具名在 get_status.status.interfaces
+    INTERFACES = (
+        "Joint passthrough (move_joints_linear): linear interpolation in joint space.",
+        "Pose passthrough (move_pose_linear): linear position + slerp orientation.",
+        "Global pose (move_pose_global): MoveIt plans a joint path (IK + planner).",
+    )
+    CAMERA = {"name": "head",
+              "topic": "/deepcybo/lite/camera/head/image_raw/compressed",
+              "available": True, "publishers": 1, "fps": 9.9, "age_s": 0.034,
+              "width": 1280, "height": 720, "frames": 521, "uptime_s": 52.0,
+              "detail": ""}
 
     def __init__(self):
         self.closed = False
@@ -128,36 +145,63 @@ class FakeTransport:
                            "available_modes": ["pose", "joints"], "rate_hz": 30.0,
                            "pose_frame": "world_root", "arms": ["left", "right"],
                            "joint_dim": len(self.JOINTS), "joint_names": list(self.JOINTS),
-                           "cameras": ["head"], "interfaces": {}, "planning": {},
+                           "pose_dim": 14, "gripper_names": ["left_gripper", "right_gripper"],
+                           "cameras": {"head": self.CAMERA, "service_available": True,
+                                       "detail": "3 cameras configured"},
+                           "interfaces": list(self.INTERFACES),
+                           "planning": {"backend": "moveit", "state": "ready",
+                                        "ready": True, "detail": ""},
                            "tools": list(self.TOOLS)})
         if name == "get_status":
-            return Result({"ok": True, "status": {"armed": False, "stopped": True,
-                                                  "mode": "idle", "interfaces": {},
-                                                  "plan": None,
-                                                  "planning": {"in_flight": False},
-                                                  "last_plan_error": None,
-                                                  "downstream": {}}})
+            return Result({"ok": True, "status": {
+                "armed": False, "stopped": False, "mode": "pose",
+                "pose_frame": "world_root",
+                "interfaces": ["joint_linear", "pose_linear", "pose_global"],
+                "limits": {"linear_m_s": 0.05, "angular_rad_s": 0.5,
+                           "joint_rad_s": 0.5, "gripper_m_s": 0.02,
+                           "max_duration_s": 30.0},
+                "plan": None, "planning": None,
+                "planner": {"backend": "moveit", "state": "ready", "ready": True,
+                            "detail": "", "error_kind": None},
+                "last_plan_error": None, "downstream": {}}})
         if name == "get_joint_state":
             return Result({"ok": True, "age_s": 0.03, "stamp_s": 1.0,
                            "joints": {joint: {"position": 0.0, "velocity": None,
                                               "effort": None} for joint in self.JOINTS},
                            "units": {}})
         if name == "get_ee_state":
-            return Result({"ok": True, "frame": "world_root",
-                           "arms": {side: {"position": [0.0, 0.0, 0.0], "age_s": 0.05}
-                                    for side in ("left", "right")}})
+            return Result({"ok": True, "frame": "world_root", "arms": {
+                side: {"position": [0.13 * (1 if side == "left" else -1), 0.04, 0.23],
+                       "orientation": [0.99, -0.1, 0.07, -0.06],
+                       "linear_velocity": [0.0, 0.0, 0.0],
+                       "angular_velocity": [0.0, 0.0, 0.0],
+                       "velocity_estimated": True, "age_s": None}
+                for side in ("left", "right")}})
         if name == "get_gripper_state":
+            idle = {"mode": "idle", "phase": "idle", "target_m": 0.0,
+                    "commanded_m": 0.0, "measured_m": None, "effort": None,
+                    "held": False, "preload_released": False}
             return Result({"ok": True, "travel_m": 0.047,
-                           "grippers": {"left": {"opening_m": 0.02},
-                                        "right": {"opening_m": 0.0}}})
+                           "grippers": {"left": {"opening_m": 0.0235,
+                                                 "opening_fraction": 0.5},
+                                        "right": {"opening_m": 0.0234,
+                                                  "opening_fraction": 0.5}},
+                           "command": {"left": dict(idle), "right": dict(idle)}})
         if name == "get_camera_image":
-            # 真机这里是裸 content 列表：元数据文本块 + JPEG 图像块
-            return Result([Block(text=json.dumps({"ok": True, "age_s": 0.1,
-                                                  "latency_ms": 42, "bytes": 4096,
-                                                  "width": 640, "height": 360})),
-                           Block(data="aGVhZA==", mime="image/jpeg")])
+            # 真机：裸 content 列表；元数据不在顶层，在 data.images[0]
+            return Result([Block(text=json.dumps({
+                "ok": True, "camera": "head", "count": 1, "waited_s": 0.022,
+                "images": [{"camera": "head", "age_s": 0.105, "latency_ms": 1.7,
+                            "width": 640, "height": 360, "source_width": 1280,
+                            "source_height": 720, "bytes": 19391,
+                            "source_bytes": 294048, "mime": "image/jpeg",
+                            "rotate_deg": 0, "quality": 60}]})),
+                Block(data="aGVhZA==", mime="image/jpeg")])
         if name == "get_depth_image":
-            return Result({"ok": False, "reason": "no depth stream (D435i absent)"})
+            return Result({"ok": False, "reason": "head camera is 'usb_cam', not a "
+                           "RealSense: depth is only available when the head camera "
+                           "is an Intel RealSense D435i.", "head_camera": "usb_cam",
+                           "hint": "use get_camera_image for 2D targets"})
         return Result({"ok": True, "name": name})
 
     def close(self):
@@ -171,15 +215,17 @@ def _summarise(name, payload):
         return "fail", f"{err.get('kind')}: {str(err.get('message'))[:110]}"
     data = payload.get("data") or {}
     if name == "capabilities":
+        planning = data.get("planning") or {}
         return "ok", (f"armed={data.get('armed')} frame={data.get('pose_frame')} "
                       f"rate={data.get('rate_hz')} modes={data.get('available_modes')} "
-                      f"joint_dim={data.get('joint_dim')} tools={len(data.get('tools') or [])}")
+                      f"joint_dim={data.get('joint_dim')} pose_dim={data.get('pose_dim')} "
+                      f"planning={planning.get('state')} tools={len(data.get('tools') or [])}")
     if name == "get_status":
         status = data.get("status") or {}
-        planning = status.get("planning") or {}
+        planner = status.get("planner") or {}
         return "ok", (f"armed={status.get('armed')} mode={status.get('mode')} "
-                      f"plan_in_flight={bool(status.get('plan'))} "
-                      f"planning={planning.get('in_flight')} "
+                      f"interfaces={status.get('interfaces')} "
+                      f"planner={planner.get('state')} plan={bool(status.get('plan'))} "
                       f"last_plan_error={status.get('last_plan_error')}")
     if name == "get_joint_state":
         age = data.get("age_s")
@@ -188,14 +234,24 @@ def _summarise(name, payload):
             f"age_s={age} joints={len(data.get('joints') or {})} {fresh}")
     if name == "get_ee_state":
         arms = data.get("arms") or {}
-        return "ok", f"frame={data.get('frame')} arms={sorted(arms)} " \
-                     f"age_s={[arms[a].get('age_s') for a in sorted(arms)]}"
+        names = sorted(arms)
+        # 真机 age_s 恒为 null（TF 估算），别当成 stale
+        return "ok", (f"frame={data.get('frame')} arms={names} "
+                      f"pos={[arms[a].get('position') and [round(v, 3) for v in arms[a]['position']] for a in names]} "
+                      f"age_s={[arms[a].get('age_s') for a in names]}")
     if name == "get_gripper_state":
-        return "ok", f"travel_m={data.get('travel_m')} grippers={sorted(data.get('grippers') or {})}"
+        grippers = data.get("grippers") or {}
+        names = sorted(grippers)
+        return "ok", (f"travel_m={data.get('travel_m')} "
+                      f"opening_m={[grippers[a].get('opening_m') for a in names]} "
+                      f"fraction={[grippers[a].get('opening_fraction') for a in names]}")
     if name == "get_camera_image":
-        inner = data.get("status") if isinstance(data.get("status"), dict) else data
-        return "ok", (f"images={len(payload.get('images') or [])} "
-                      f"bytes={inner.get('bytes')} age_s={inner.get('age_s')}")
+        entries = data.get("images")
+        inner = (entries[0] if isinstance(entries, list) and entries
+                 and isinstance(entries[0], dict) else data)
+        return "ok", (f"images={len(payload.get('images') or [])} count={data.get('count')} "
+                      f"{inner.get('width')}x{inner.get('height')} bytes={inner.get('bytes')} "
+                      f"age_s={inner.get('age_s')} src={inner.get('source_width')}x{inner.get('source_height')}")
     return "ok", f"keys={sorted(k for k in data if k != 'ok')[:8]}"
 
 

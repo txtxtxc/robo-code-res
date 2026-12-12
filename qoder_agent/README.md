@@ -46,7 +46,7 @@ streamable_http_client() got an unexpected keyword argument 'headers'
 | `zhike/infrastructure/mcp_gateway.py` | la 要求的三方法网关 `list_tools() / call_tool(name, arguments, timeout_s) / close()`，返回 `{ok, data, images, raw_content, error}`；网络/鉴权/解析错误一律结构化，不抛业务异常；地址与 token 只从参数或 `LITE_MCP_URL` / `LITE_MCP_TOKEN` 来 |
 | `zhike/orchestration/mock_run.py` | 离线闭环：protocol 造命令 → `RobotAdapter`(mode=mock) 提交 → 轮询到终态 → 健康快照 |
 | `tests/protocol/`（14 项） | 消息校验、la fixture 等价、资源命名、mock 闭环 |
-| `tests/infrastructure/`（27 项） | 网关返回形状、拒绝保留、图像保留、错误结构化、真机形状桥接（裸列表/`joints`→`positions`/ExceptionGroup 剥层）、token 环境变量名兼容、注入 la 的 `McpDriver` 后 `probe()` 通过、烟测脚本只读守卫、本分支文件的凭据卫生检查 |
+| `tests/infrastructure/`（29 项） | 网关返回形状、拒绝保留、图像保留、错误结构化、真机形状桥接（裸列表/`joints`→`positions`/ExceptionGroup 剥层/`data.images[0]` 摘要）、token 环境变量名兼容、注入 la 的 `McpDriver` 后 `probe()` 通过、烟测脚本只读守卫 + 假传输复刻真机判定（`block` 只来自 depth）、本分支文件的凭据卫生检查 |
 
 ```bash
 python3 -m zhike.orchestration.mock_run            # 人读输出（离线，不连机器人）
@@ -77,6 +77,34 @@ python3 qoder_agent/tools/gateway_smoke.py --fake     # 不连机器人，自检
 注入 `RobotAdapter(mode=mcp)` 跑 la 的 `probe_readonly()`，最后证明
 `adapter.arm(confirm=False)` 在驱动层之前就返回 `NOT_ARMED`。
 
+### 2026-12-12 真机实测（栈已起，只读）
+
+`lite_bringup` + `lite_mcp_server` 起来后（`lite_move_controller` **没起**），
+`gateway_smoke.py` 的 8 步与 la 的探测：
+
+```
+✓ tools/list        18 个工具
+✓ capabilities      armed=False frame=world_root rate=30.0 modes=['pose','joints'] joint_dim=16 pose_dim=14
+✓ get_status        armed=False mode=pose interfaces=['joint_linear','pose_linear','pose_global'] planner=ready
+✓ get_joint_state   age_s=0.0048 joints=16 fresh
+✓ get_ee_state      arms=['left','right'] pos=[[0.132,0.04,0.234],[-0.144,0.064,0.242]] age_s=[None,None]
+✓ get_gripper_state travel_m=0.047 opening_m=[0.0235,0.0234] fraction=[0.50,0.50]
+✓ get_camera_image  images=1 count=1 640x360 bytes=18074 age_s=0.096 src=1280x720
+✗ get_depth_image   head camera is 'usb_cam', not a RealSense
+la probe_readonly: pass=9 degraded=1(planning) block=1(depth)  守卫拦截 0 项  arm(False)→NOT_ARMED  退出码 0
+```
+
+- **头部相机不是 D435i**：`/dev/video0` 是 ASUS FHD webcam（1280×720 @ 9.9 Hz），
+  `get_camera_image` 能出真图，`get_depth_image` 是真的没有深度通道。
+  像素→`world_root` 的三维目标在这台机器上**只能等标定/换硬件**，不是软件缺口。
+- **腕部两路相机没有发布者**（`capabilities.cameras.wrist_*.available=false`），只有头部可用。
+- **`planning=degraded` 是 la 探测的断言问题，不是机器人没就绪**：服务端
+  `capabilities.interfaces` 是给人读的散文（`"Global pose (move_pose_global): ..."`），
+  而 `probe.py:120` 做的是 `"pose_global" in interfaces` 精确成员判断——真机上永远不成立。
+  工具名在 `get_status.status.interfaces` 与 `capabilities.tools` 里。详见
+  [LA_HANDOFF_REPLY.md](LA_HANDOFF_REPLY.md) 第 3 节。
+- **`get_ee_state` 的 `age_s` 真机恒为 `null`**（末端速度是 TF 差分估算），别按 stale 处理。
+
 - **守卫**：`ReadOnlyGuard` 只放行只读工具名，`arm/disarm/stop/hold/move_*/夹爪` 一律本地拒绝并记进
   `guard_blocked`。报告里这个数**必须是 0**；不为 0 说明上层代码写错了，脚本直接退出码 2。
 - **判定**：`tools/list`、`capabilities`、`get_status`、`get_joint_state` 四步决定退出码
@@ -84,18 +112,21 @@ python3 qoder_agent/tools/gateway_smoke.py --fake     # 不连机器人，自检
 - **它证明了什么**：地址、token、SDK 兼容、返回形状、la 的探测在真机上成立到哪一步。
   **没证明**：任何运动能力——没 arm、没动、没标定。
 
-### 烟测顺带修掉的三个真机形状问题
+### 烟测顺带修掉的四个真机形状问题
 
 写在网关里（txc 拥有），不在 la 的模块里改：
 
 1. `get_camera_image` 返回的是**裸 content 列表**（`mcp_server.py:331` 签名 `-> list`），
    不是 `CallToolResult`。原 `_split_content` 只读 `.content`，真机取图会被判成"空返回"。
+   ✅ 真机已验证：`images=1`，JPEG 块原样进 `payload["images"]`。
+   顺带一条：元数据**不在顶层**，在 `data.images[0]`（`age_s/bytes/width/height/src_*`），
+   烟测的摘要第一版因此报了 `bytes=None`，已按真机形状改回来。
 2. `get_joint_state` 回 `joints={name:{position,...}}`，而 la 的 `probe.py:161` 读
    `positions` 列表——不桥接的话真机一切正常也报 `block`。`_adapt_tool_payload()` 按服务端
    的键序补 `names/positions/velocities/efforts/joint_dim`，原始 `joints` 保留。
-   ⚠️ 厂商文档说**只有 14 个臂关节在广播**，夹爪项可能缺席；真机第一次跑要盯
-   `joints=` 的数量，如果确实是 14，`positions 长度不等于 16` 这条 block 是真的维度问题，
-   得和 la 对齐是探测断言还是硬件配置。
+   ✅ **2026-12-12 真机已确认是 16 个**：`joint_names` = 左 7 + 右 7 + `left_gripper` +
+   `right_gripper`，`joint_dim=16`，`age_s≈0.005 s`。厂商文档说的"只有 14 个臂关节在广播"
+   在这台机器上不成立（`robstride_discover` 也扫到 can0 id 11–18、can1 id 21–28，夹爪在线）。
 3. anyio/TaskGroup 会把真实原因包成 `ExceptionGroup`，报告只剩
    `unhandled errors in a TaskGroup (1 sub-exception)`。`_describe()` 剥到最内层，
    现在直接读到 `ConnectError: All connection attempts failed`。
