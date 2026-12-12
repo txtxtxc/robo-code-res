@@ -22,3 +22,6 @@ zhike/vision/models/*.task
 .aclreports/
 .piptmp*/
 __pycache__/
+
+# 本机运行产物（模型、录音、账本、token、PortAudio 解包）——不入库
+runtime/

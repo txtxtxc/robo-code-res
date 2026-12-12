@@ -34,6 +34,31 @@ streamable_http_client() got an unexpected keyword argument 'headers'
 这是跨模块改动，按仓库约定应由 ctl 评审后再进 `ctl_language`；本分支先独立成支，
 避免直接在别人的模块目录上留未评审提交。
 
+## txc 侧骨架：网关 + 公共协议（离线 mock 已跑通）
+
+回应 `zhike/execution/TXC_HANDOFF.md` 第 2、3 节欠的两件交付：
+
+| 文件 | 作用 |
+|---|---|
+| `zhike/protocol.py` | 1.0/1.1 消息体：`command` / `task_step` / `capabilities` / `goal_from_task` / `health_snapshot` / `validate_message` / `canonical_json`；资源命名与 la 的 `resources.py` 交叉校验 |
+| `zhike/infrastructure/mcp_gateway.py` | la 要求的三方法网关 `list_tools() / call_tool(name, arguments, timeout_s) / close()`，返回 `{ok, data, images, raw_content, error}`；网络/鉴权/解析错误一律结构化，不抛业务异常；地址与 token 只从参数或 `LITE_MCP_URL` / `LITE_MCP_TOKEN` 来 |
+| `zhike/orchestration/mock_run.py` | 离线闭环：protocol 造命令 → `RobotAdapter`(mode=mock) 提交 → 轮询到终态 → 健康快照 |
+| `tests/protocol/`（14 项） | 消息校验、la fixture 等价、资源命名、mock 闭环 |
+| `tests/infrastructure/`（14 项） | 网关返回形状、拒绝保留、图像保留、错误结构化、注入 la 的 `McpDriver` 后 `probe()` 通过 |
+
+```bash
+python3 -m zhike.orchestration.mock_run            # 人读输出
+python3 -m zhike.orchestration.mock_run --json     # 完整报告
+python3 -m unittest discover -s tests/protocol -t tests/protocol
+python3 -m unittest discover -s tests/infrastructure -t tests/infrastructure
+```
+
+mock 跑通只证明**接口对得上**：`submit=accepted → running → completed`，同时 la 的只读探测如实报
+`depth: block`（头部不是 D435i，标定前三维目标不可执行）——这条在真机上同样成立，别当已完成。
+
+还差的：真机 `validated=true` 的技能 profile 与 `validated_skill_profiles`、`config/` 目录、
+像素→`world_root` 的转换（依赖深度与标定）、以及前端本身。
+
 ## 快速开始
 
 ```bash
