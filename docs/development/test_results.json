@@ -152,6 +152,32 @@
       "outcome": "passed",
       "evidence": "tests/ubuntu_edition/test_physbrain.py",
       "note": "PhysBrain 1.5 supplement: official 12MB raw image limit, annotated-image retention and SHA256, local image path converted to base64, explicit server-side path contract, retry_after_s/busy surface, timeout applied; fake transport only, real MCP/annotated images not field-verified."
+    },
+    {
+      "id": "RUN-ORCH-74",
+      "stage": "DEV-023",
+      "date": "2026-12-11",
+      "executed_at": null,
+      "time_note": "Exact timestamp not recorded; the suite finished before the machine clock read at 22:48:47 +08:00.",
+      "source_kind": "local_test_execution",
+      "orchestration_tests": 74,
+      "total_tests": 74,
+      "outcome": "passed",
+      "evidence": "tests/orchestration",
+      "note": "Front-screen five-state machine, order confirmation and expression/state decoupling; Python 3.12 standard library only, ~1.07 s. On-screen rendering verified separately via X11 screenshots; no real ASR/vision/execution event source connected."
+    },
+    {
+      "id": "RUN-VOICE-PANEL-25",
+      "stage": "DEV-024",
+      "date": "2026-12-12",
+      "executed_at": "2026-12-12T13:46:00+08:00",
+      "time_note": "Machine clock observed after the suites; exact start not recorded.",
+      "source_kind": "local_test_execution",
+      "voice_panel_tests": 25,
+      "total_tests": 25,
+      "outcome": "passed",
+      "evidence": "tests/qianduan_demo1/test_voice_panel.py",
+      "note": "Voice-only web console demo: snapshot contract, listening gate, local ASR simulation, real visual_language_agent or demo rules, understanding states, external transcript/understanding ingest, one-click demo, reset, logs; headless Edge interaction check passed. No real microphone/ASR, camera, display, PhysBrain or motion."
     }
   ],
   "measurements": [
@@ -594,7 +620,8 @@
     "Current counts are 94 language + 100 agent = 194 (offline task planner added 20 tests).",
     "Ubuntu edition adds 48 adapter tests: 94 language + 100 agent + 48 ubuntu = 242 on 2026-12-11; real ROS 2 camera, ml result, PhysBrain MCP and teleop integration are not yet field-verified.",
     "Acceptance review on 2026-12-11 rejected the planner; 9 regression tests were added and all 251 tests pass. Real ml observations, D1-D3 calibration and robot execution remain unverified.",
-    "PhysBrain 1.5 supplement (DEV-022) adds 5 Ubuntu tests: 94 language + 109 agent + 53 ubuntu = 256 pass. Real PhysBrain MCP, annotated image and busy/retry behavior were not field-verified; only fake transport."
+    "PhysBrain 1.5 supplement (DEV-022) adds 5 Ubuntu tests: 94 language + 109 agent + 53 ubuntu = 256 pass. Real PhysBrain MCP, annotated image and busy/retry behavior were not field-verified; only fake transport.",
+    "qianduan_demo1 voice console adds 25 API/rule tests on 2026-12-12; real microphone, Paraformer and external bridge remain unconnected/unverified; camera, display, PhysBrain and motion are out of this part."
   ],
   "pending_designs": [
     {

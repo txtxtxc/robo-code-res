@@ -1,0 +1,113 @@
+/* 知客前台屏 · 800×800
+   规则：除表情与文字外，其余一律纯黑。不用色块、边框、图标、渐变。 */
+
+:root {
+  --ink: #ffffff;
+  --ink-dim: #6b6b6b;
+  --face-big: 250px;
+  --face-small: 148px;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100%;
+  background: #000;
+  overflow: hidden;
+  cursor: none;
+}
+
+body {
+  font-family: "Noto Sans CJK SC", "DejaVu Sans", sans-serif;
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+#stage {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 30px;
+  padding: 28px 34px;
+  text-align: center;
+}
+
+.face {
+  font-size: var(--face-big);
+  line-height: 1;
+  font-weight: 400;
+  letter-spacing: 2px;
+  white-space: nowrap;
+  transition: font-size .25s ease;
+}
+
+/* 有清单时表情缩小，给文字让位 */
+#stage.has-items .face { font-size: var(--face-small); }
+
+.headline {
+  font-size: 54px;
+  line-height: 1.28;
+  font-weight: 500;
+  max-width: 740px;
+}
+
+#stage.has-items .headline { font-size: 44px; }
+
+.items {
+  list-style: none;
+  width: 100%;
+  max-width: 700px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 1fr auto auto auto;
+  align-items: baseline;
+  gap: 18px;
+  font-size: 42px;
+  line-height: 1.3;
+}
+
+.row .label { text-align: left; }
+.row .qty   { color: var(--ink); font-variant-numeric: tabular-nums; }
+.row .src   { color: var(--ink-dim); font-size: 32px; letter-spacing: 1px; }
+.row .stock { font-size: 30px; width: 1.2em; text-align: left; }
+
+/* 超过 4 行时收紧，保证 800 高度内不溢出 */
+#stage.count-5 .row,
+#stage.count-6 .row,
+#stage.count-7 .row,
+#stage.count-8 .row { font-size: 34px; }
+
+.note {
+  font-size: 30px;
+  color: var(--ink-dim);
+  max-width: 720px;
+  line-height: 1.4;
+}
+
+/* 空文本不占位，避免画面出现无意义留白 */
+.headline:empty, .note:empty { display: none; }
+.items:empty { display: none; }
+
+.hint {
+  position: fixed;
+  left: 0; right: 0; bottom: 10px;
+  text-align: center;
+  font-size: 18px;
+  color: #333;
+}
+
+/* 执行中：表情做极缓慢呼吸，纯字号变化，不引入任何颜色或图形 */
+.state-executing .face { animation: breathe 2.4s ease-in-out infinite; }
+
+@keyframes breathe {
+  0%, 100% { transform: scale(1); }
+  50%      { transform: scale(1.06); }
+}

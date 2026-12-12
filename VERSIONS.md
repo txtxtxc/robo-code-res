@@ -14,6 +14,7 @@ visual_language_agent/     共享核心（理解状态机、解析、同帧校�
 - 语音采集/播放/键盘交互依赖 Windows（`winsound`、`msvcrt`），Windows 版保留这些 GUI 能力。
 - 图像仍可由 Windows 同机 ml 前端提供，或使用 `--vision-result` 夹具；真实相机由 Ubuntu 官方服务出图。
 - 用途：离线夹具、解析规则、状态机、任务规划回归测试。
+- 声音控制台 Demo：`qianduan_demo1/`（`启动声音控制面板Demo.cmd`），网页展示监听开关、模拟 ASR、理解输出与运行日志；不接真实麦克风/ASR，不含相机、屏显、PhysBrain 与运动。
 
 ## Ubuntu 遥操版（本阶段新增）
 
@@ -38,5 +39,6 @@ visual_language_agent/     共享核心（理解状态机、解析、同帧校�
 ## 验收状态（2026-12-11）
 
 - 单元测试：`tests/ubuntu_edition` 53、`tests/visual_language_agent` 109、`tests/language` 94，全部通过（Windows 开发机）。
+- 声音控制台 Demo 新增 25 项接口/规则测试通过（2026-12-12），无头浏览器交互检查通过；真实麦克风、Paraformer 与外部桥接未接通。
 - 真实取图、真实 ml 回执、真实 PhysBrain、标注图复核、遥操联动均**未现场验收**；当前只用替身传输和人工夹具验证协议。
 - 详细步骤见 [ubuntu_edition/README.md](ubuntu_edition/README.md) 与 [开发日志](开发日志.md)。
