@@ -9,8 +9,10 @@ from __future__ import annotations
 import asyncio
 import base64
 import hashlib
+import inspect
 import json
 import os
+from contextlib import AsyncExitStack
 from pathlib import Path
 
 MAX_IMAGE_BYTES = 12_000_000  # 官方限制：单张 12 MB，base64 前的原始字节
@@ -99,10 +101,19 @@ class McpSdkTransport:
         ClientSession, connect = await self._open()
 
         async def run_session():
-            async with connect(self.url, headers=self._headers()) as streams:
-                async with ClientSession(streams[0], streams[1]) as session:
-                    await session.initialize()
-                    return await operation(session)
+            async with AsyncExitStack() as stack:
+                parameters = inspect.signature(connect).parameters
+                if "headers" in parameters:
+                    connection = connect(self.url, headers=self._headers())
+                elif "http_client" in parameters:
+                    client = await stack.enter_async_context(self._http_client())
+                    connection = connect(self.url, http_client=client)
+                else:
+                    raise PhysBrainError("PHYSBRAIN_SDK_UNSUPPORTED: MCP transport signature")
+                streams = await stack.enter_async_context(connection)
+                session = await stack.enter_async_context(ClientSession(streams[0], streams[1]))
+                await session.initialize()
+                return await operation(session)
 
         try:
             return await asyncio.wait_for(run_session(), timeout=self.timeout_s)
@@ -115,6 +126,11 @@ class McpSdkTransport:
             raise
         except Exception as exc:  # noqa: BLE001
             raise PhysBrainError(f"{failure_code}: {type(exc).__name__}: {exc}") from exc
+
+    def _http_client(self):
+        # SDK 2.x moved request headers from connect() to its HTTP client.
+        from mcp.client.streamable_http import create_mcp_http_client
+        return create_mcp_http_client(headers=self._headers())
 
     async def list_tools(self):
         listed = await self._run(
@@ -133,10 +149,13 @@ class McpSdkTransport:
                 data = json.loads(text)
             except json.JSONDecodeError:
                 data = None
-        ok = True
+        # A protocol-level tool error takes precedence over payload JSON.
+        is_error = bool(getattr(called, "isError", False)
+                        or getattr(called, "is_error", False))
+        ok = not is_error
         if isinstance(data, dict) and data.get("ok") is False:
             ok = False
-        return {"ok": ok, "data": data, "text": text,
+        return {"ok": ok, "is_error": is_error, "data": data, "text": text,
                 "image_blocks": len(images), "images": images}
 
     def list_tools_sync(self):

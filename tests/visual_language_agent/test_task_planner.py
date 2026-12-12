@@ -81,6 +81,32 @@ def visitor(xy=(0.0, 0.0), *, visitor_id="v1", revision=REV, observed_at=NOW, **
 
 
 class TaskPlannerTest(unittest.TestCase):
+    def test_invalid_first_candidate_does_not_hide_valid_target(self):
+        for invalid in (target("old", observed_at="2026-12-12T09:00:00+08:00"),
+                        target("uncalibrated", revision="other"),
+                        target("missing-pose", pose=None)):
+            with self.subTest(invalid=invalid["target_id"]):
+                result = self.plan(targets=[invalid, target("valid")])
+                self.assertEqual(result["status"], "task_ready")
+                self.assertEqual(result["goals"][0]["target"]["target_id"], "valid")
+
+    def test_invalid_observation_does_not_reserve_same_target_id(self):
+        result = self.plan(targets=[target("T1", pose=None), target("T1")])
+        self.assertEqual(result["status"], "task_ready")
+
+    def test_each_unit_still_requires_a_distinct_valid_target(self):
+        result = self.plan(request=understanding(quantity=2),
+                           targets=[target("bad", pose=None), target("T1")])
+        self.assertEqual(result["goals"][0]["status"], "task_ready")
+        self.assertEqual(result["goals"][1]["reason_code"], "SOURCE_MISSING")
+
+    def test_structured_visual_attributes_survive_planning(self):
+        attrs = {"color": ["红色"]}
+        result = self.plan(request=understanding(visual_attributes=attrs))
+        self.assertEqual(result["goals"][0]["item"]["visual_attributes"], attrs)
+        result["goals"][0]["item"]["visual_attributes"]["color"].append("绿色")
+        self.assertEqual(attrs, {"color": ["红色"]})
+
     def plan(self, config=None, *, request=None, targets=None, sighting=None, **kwargs):
         return plan_delivery(
             request or understanding(),

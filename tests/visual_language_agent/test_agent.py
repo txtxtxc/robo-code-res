@@ -11,6 +11,30 @@ FRAME = {"frame_id": "f_01", "image_sha256": hashlib.sha256(IMAGE).hexdigest(),
 
 
 class AgentTest(unittest.TestCase):
+    def test_multicolour_request_clarifies_without_authorizing_partial_task(self):
+        result = UnderstandingAgent().start_turn(
+            "我要一个红色水杯和一个绿色水杯", session_id="s", turn_id="t")
+        self.assertEqual(result["state"], "clarifying")
+        self.assertEqual(len(result["changes"]), 2)
+        self.assertEqual(result["tasks"], [])
+        self.assertFalse(result["execution_authorized"])
+
+    def test_finish_preserves_semantic_conditions_without_granting_permission(self):
+        # Exercise the completion boundary directly; public vision routing must
+        # continue rejecting unverified conditions rather than invoking this.
+        agent, pending = self.start()
+        attrs = {"color": ["红色"]}
+        spatial = {"relation": "left", "perspective": "unspecified"}
+        agent._data["changes"][0]["reference"].update(
+            visual_attributes=attrs, spatial_constraint=spatial)
+        agent._finish("sprite")
+        result = agent.snapshot()
+        self.assertEqual(result["tasks"][0]["visual_attributes"], attrs)
+        self.assertEqual(result["tasks"][0]["spatial_constraint"], spatial)
+        attrs["color"].append("绿色")
+        self.assertEqual(result["tasks"][0]["visual_attributes"], {"color": ["红色"]})
+        self.assertFalse(result["execution_authorized"])
+
     def start(self, agent=None, text="我要这个", **kwargs):
         agent = agent or UnderstandingAgent()
         result = agent.start_turn(text, session_id="s1", turn_id="t1", frame=FRAME, **kwargs)
