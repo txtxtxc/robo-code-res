@@ -119,16 +119,20 @@ PhysBrain 走现场 MCP 端点，token 从 `PHYSBRAIN_MCP_TOKEN` 读取，`dry_r
 
 | 套件 | 数量 | 结果 |
 |---|---|---|
-| tests/execution | 204 | OK（10.7 s） |
+| tests/execution | 204 | OK（10.6 s） |
 | tests/language | 94 | OK |
 | tests/ubuntu_edition | 53 | OK |
 | tests/visual_language_agent | 109 | OK |
 | tests/protocol | 14 | OK |
-| tests/infrastructure | 23 | OK |
+| tests/infrastructure | 27 | OK |
+| tests/orchestration | 74 | OK（1.0 s，`160e199` 带进来的屏显状态机） |
+| tests/qianduan_demo1 | 25 | OK（`310ec69`，Chen 的语音面板） |
 
-合计 497 项，全部通过；language 的 2 项 PortAudio error 已随第 2 节方案消失。
-`source runtime/ubuntu_edition/env.sh` 后再跑，否则 language 会因为找不到
-PortAudio 重新报 2 个 error。
+合计 600 项，全部通过；本分支 `qoder_agent` 已并入 `origin/ctl_language`（`b4e6751`），
+唯一冲突是 `zhike/orchestration/__init__.py` 的 add/add，按他们的包导出为准，
+`mock_run` 只留作 `python3 -m zhike.orchestration.mock_run` 入口。
+language 的 2 项 PortAudio error 已随第 2 节方案消失；跑测试前先
+`source runtime/ubuntu_edition/env.sh`，否则会重新报那 2 个 error。
 
 ## 7. 真机测试清单（未执行，留给现场）
 

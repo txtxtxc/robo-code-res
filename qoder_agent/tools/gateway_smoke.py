@@ -28,7 +28,8 @@ if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
 from zhike import protocol  # noqa: E402
-from zhike.infrastructure.mcp_gateway import McpGateway, McpGatewayError  # noqa: E402
+from zhike.infrastructure.mcp_gateway import (  # noqa: E402
+    DEFAULT_TOKEN_ENV, FALLBACK_TOKEN_ENVS, McpGateway, McpGatewayError)
 from zhike.orchestration.mock_run import probe_summary  # noqa: E402
 
 DEFAULT_URL = "http://127.0.0.1:8765/mcp"
@@ -73,9 +74,10 @@ class ReadOnlyGuard:
 def resolve_token(explicit=None):
     if explicit:
         return explicit.strip(), "--token"
-    env = os.environ.get("LITE_MCP_TOKEN", "").strip()
-    if env:
-        return env, "LITE_MCP_TOKEN"
+    for name in (DEFAULT_TOKEN_ENV,) + FALLBACK_TOKEN_ENVS:
+        value = os.environ.get(name, "").strip()
+        if value:
+            return value, name
     for path in TOKEN_FILES:
         target = Path(path)
         if target.is_file():

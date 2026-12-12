@@ -72,6 +72,23 @@ class ConstructionTest(unittest.TestCase):
             os.environ.pop("LITE_MCP_URL", None)
         self.assertEqual(built.url, "http://127.0.0.1:8765/mcp")
 
+    def test_token_falls_back_to_la_env_name(self):
+        """la 的 mcp_smoke 用 MCP_AUTH_TOKEN；网关两个名字都认，现场不用改导出。"""
+        saved = {name: os.environ.pop(name, None)
+                 for name in ("LITE_MCP_TOKEN", "MCP_AUTH_TOKEN", "LITE_MCP_URL")}
+        try:
+            os.environ["MCP_AUTH_TOKEN"] = "la-style-token"
+            os.environ["LITE_MCP_URL"] = "http://127.0.0.1:8765/mcp"
+            built = McpGateway(timeout_s=1.0)
+            self.assertEqual(built._token, "la-style-token")
+            os.environ["LITE_MCP_TOKEN"] = "txc-style-token"
+            self.assertEqual(McpGateway(timeout_s=1.0)._token, "txc-style-token")
+        finally:
+            for name, value in saved.items():
+                os.environ.pop(name, None)
+                if value is not None:
+                    os.environ[name] = value
+
     def test_no_credential_literals_in_gateway(self):
         """真凭据只在运行时比对——测试文件自己也不能写出 token 片段。"""
         with open(os.path.join(REPO, "zhike", "infrastructure", "mcp_gateway.py"),
@@ -104,7 +121,12 @@ class SecretHygieneTest(unittest.TestCase):
              "zhike/orchestration/mock_run.py", "qoder_agent/tools/gateway_smoke.py",
              "qoder_agent/tools/lite_mcp_check.py", "qoder_agent/README.md",
              "qoder_agent/DEPLOY_NOTES.md", "qoder_agent/QODER-AGENT.md",
+             "qoder_agent/LA_HANDOFF_REPLY.md",
              "ubuntu_edition/physbrain.py", "tests/infrastructure/test_mcp_gateway.py")
+
+    def test_harness_covers_its_own_branch_files(self):
+        missing = [rel for rel in self.FILES if not os.path.isfile(os.path.join(REPO, rel))]
+        self.assertEqual(missing, [])
 
     def test_no_live_secret_or_venue_address(self):
         import re

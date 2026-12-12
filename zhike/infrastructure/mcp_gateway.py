@@ -14,6 +14,8 @@ import os
 
 DEFAULT_URL_ENV = "LITE_MCP_URL"
 DEFAULT_TOKEN_ENV = "LITE_MCP_TOKEN"
+# la 的 mcp_smoke.py 与机器人侧文档用的是 MCP_AUTH_TOKEN；两个名字都认，省得现场改导出
+FALLBACK_TOKEN_ENVS = ("MCP_AUTH_TOKEN",)
 
 
 class McpGatewayError(RuntimeError):
@@ -23,6 +25,15 @@ class McpGatewayError(RuntimeError):
 def _error(kind, message):
     return {"ok": False, "data": None, "images": [], "raw_content": [],
             "error": {"kind": kind, "message": str(message)}}
+
+
+def _env_token(token_env):
+    """按 LITE_MCP_TOKEN → MCP_AUTH_TOKEN 的顺序取 token；都空就返回空串（匿名）。"""
+    for name in (token_env,) + FALLBACK_TOKEN_ENVS:
+        value = (os.environ.get(name) or "").strip()
+        if value:
+            return value
+    return ""
 
 
 def _describe(exc):
@@ -160,7 +171,7 @@ class McpGateway:
             raise McpGatewayError(
                 f"MCP 地址未配置：传 url 或设置 {url_env}（形如 http://127.0.0.1:8765/mcp）")
         self.url = resolved
-        self._token = token if token is not None else os.environ.get(token_env, "")
+        self._token = token if token is not None else _env_token(token_env)
         self._transport = McpSdkTransport(resolved, token=self._token,
                                           timeout_s=self.timeout_s)
 
