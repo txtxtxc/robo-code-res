@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>知客 · 声音控制台（演示）</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-mark" aria-hidden="true">ZK</div>
+    <div class="brand-text">
+      <h1>知客 · 声音控制台</h1>
+      <p>监听开关 · 模拟 ASR · 离线理解 · 运行日志</p>
+    </div>
+  </div>
+  <div class="topbar-actions">
+    <span class="badge badge-demo">DEMO · 声音 PART</span>
+    <span class="badge" id="engineBadge" title="语音理解引擎">理解引擎：检测中</span>
+    <button class="btn btn-primary" id="demoRunBtn" type="button">一键演示</button>
+    <button class="btn btn-ghost" id="resetBtn" type="button">复位</button>
+  </div>
+</header>
+
+<main class="layout">
+  <section class="card card-listen" aria-labelledby="listenTitle">
+    <div class="card-head">
+      <h2 id="listenTitle"><span class="index">01</span>声音监听</h2>
+      <span class="pill" id="asrStatus">待机</span>
+    </div>
+    <div class="listen-row">
+      <button class="listen-toggle" id="listenToggle" type="button" aria-pressed="false">
+        <span class="listen-dot" aria-hidden="true"></span>
+        <span id="listenLabel">开始监听</span>
+      </button>
+      <span class="hint" id="asrHint">演示版不打开麦克风；用下方语句模拟一段 ASR 终稿。</span>
+    </div>
+
+    <div class="preset-row" id="presetRow" aria-label="预设语句"></div>
+
+    <div class="utterance-row">
+      <input id="utteranceInput" type="text" value="拿一瓶水" maxlength="120"
+             placeholder="输入模拟语音文本">
+      <button class="btn" id="sendUtterance" type="button" disabled>发送模拟语音</button>
+    </div>
+
+    <div class="transcript-block">
+      <span class="block-label">识别原话</span>
+      <p class="transcript" id="transcriptText">尚未收到语音。</p>
+      <dl class="inline-meta">
+        <div><dt>来源</dt><dd id="metaSource">--</dd></div>
+        <div><dt>提供方</dt><dd id="metaProvider">--</dd></div>
+        <div><dt>会话 / 轮次</dt><dd id="metaTurn">--</dd></div>
+        <div><dt>识别耗时</dt><dd id="metaInference">--</dd></div>
+      </dl>
+    </div>
+
+    <p class="fineprint">
+      监听开关和“发送模拟语音”只驱动本地演示状态；真实录音与 ASR 仍由
+      <code>zhike.language.auto_recording_app</code> 负责，接入格式见
+      <code>qianduan_demo1/README.md</code>。
+    </p>
+  </section>
+
+  <section class="card card-understanding" aria-labelledby="understandingTitle">
+    <div class="card-head">
+      <h2 id="understandingTitle"><span class="index">02</span>理解输出</h2>
+      <span class="state-chip" id="understandingState">—</span>
+    </div>
+    <div class="summary" id="understandingSummary">等待一条语音。</div>
+    <details class="raw-details" open>
+      <summary>原始理解 JSON</summary>
+      <pre id="rawJson">{}</pre>
+    </details>
+    <div class="scope-note">
+      <strong>本页范围</strong>
+      <p>只包含声音监听与理解。相机取图、800×800 前台屏和 PhysBrain 不在本 part；
+      本页不会打开麦克风、访问相机或发送执行指令。</p>
+      <p>理解结果始终是语义提案：<code>execution_authorized=false</code>、
+      <code>physbrain_called=false</code>。</p>
+    </div>
+  </section>
+
+  <section class="card card-log" aria-labelledby="logTitle">
+    <div class="card-head">
+      <h2 id="logTitle"><span class="index">03</span>运行日志</h2>
+      <div class="log-tools">
+        <label class="check"><input type="checkbox" id="autoScroll" checked> 自动滚动</label>
+        <button class="btn btn-small btn-ghost" id="clearLogs" type="button">清空</button>
+      </div>
+    </div>
+    <div class="log-list" id="logList" role="log" aria-live="polite">
+      <p class="log-empty">正在连接本地演示服务…</p>
+    </div>
+    <div class="log-footer">
+      <span id="connectionState">连接中…</span>
+      <span id="clock" class="mono"></span>
+    </div>
+  </section>
+</main>
+
+<footer class="footnote">
+  声音 part 演示 · 全部为本地模拟，未连接真实麦克风、ASR 模型、相机或机器人。
+  接口与验收步骤见 <code>qianduan_demo1/README.md</code>。
+</footer>
+
+<div class="toast" id="toast" role="status" hidden></div>
+<script src="/app.js"></script>
+</body>
+</html>
