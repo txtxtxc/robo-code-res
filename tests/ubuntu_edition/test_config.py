@@ -47,6 +47,31 @@ class ConfigTests(unittest.TestCase):
             with self.assertRaises(ConfigError):
                 load_config(path)
 
+    def test_mcp_camera_backend_loads(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "config.json"
+            path.write_text(json.dumps({"camera": {
+                "backend": "mcp", "camera": "head", "max_width": 640,
+                "quality": 90, "max_age_s": 2.5,
+                "mcp_url": "http://127.0.0.1:8765/mcp",
+            }}), encoding="utf-8")
+            config = load_config(path)
+            self.assertEqual(config.camera.backend, "mcp")
+            self.assertEqual(config.camera.max_width, 640)
+            self.assertEqual(config.camera.quality, 90)
+            self.assertEqual(config.camera.max_age_s, 2.5)
+
+    def test_bad_camera_mcp_fields_rejected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "config.json"
+            for camera in ({"backend": "mcp", "max_width": -1},
+                           {"backend": "mcp", "quality": 0},
+                           {"backend": "mcp", "max_age_s": 0},
+                           {"backend": "mcp", "mcp_url": "127.0.0.1:8765"}):
+                path.write_text(json.dumps({"camera": camera}), encoding="utf-8")
+                with self.assertRaises(ConfigError):
+                    load_config(path)
+
     def test_bad_url_rejected(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "config.json"

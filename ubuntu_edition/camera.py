@@ -1,18 +1,22 @@
 """Ubuntu 取图适配：同帧 JPEG、唯一 frame_id 与内容哈希。
 
-优先使用遥操主机上的 ``lite_frame_service``（ROS 2 服务）；也支持直接订阅
-压缩图像话题和读取离线快照目录。不打开 /dev/video*，不抢占遥操或采集进程。
+优先使用遥操主机上的 ``lite_frame_service``（ROS 2 服务）；也支持官方
+prime-lite MCP 的 ``get_camera_image``、直接订阅压缩图像话题以及读取离线快照
+目录。不打开 /dev/video*，不抢占遥操或采集进程。
 """
 from __future__ import annotations
 
+import base64
 from dataclasses import dataclass
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import time
 
 MAX_IMAGE_BYTES = 16 * 1024 * 1024
+DEFAULT_MCP_URL = "http://127.0.0.1:8765/mcp"
 DEFAULT_TOPICS = {
     "head": "/deepcybo/lite/camera/head/image_raw/compressed",
     "left": "/deepcybo/lite/camera/wrist_left/image_raw/compressed",
@@ -292,6 +296,170 @@ class Ros2TopicFrameSource:
                     pass
 
 
+def _mcp_result_parts(result):
+    """拆出 get_camera_image 的文本元数据与图像块，不依赖 SDK 的具体类型。"""
+    blocks = getattr(result, "content", None)
+    if blocks is None and isinstance(result, (list, tuple)):
+        blocks = result
+    if not blocks:
+        raise CameraError("CAMERA_MCP_EMPTY: 工具没有返回内容")
+    texts = []
+    images = []
+    for block in blocks:
+        kind = getattr(block, "type", None)
+        if kind == "text":
+            value = getattr(block, "text", None)
+            if value is not None:
+                texts.append(str(value))
+        elif kind == "image":
+            data = getattr(block, "data", None)
+            mime = (getattr(block, "mime_type", None)
+                    or getattr(block, "mimeType", None) or "")
+            if not isinstance(data, str) or not data:
+                raise CameraError("CAMERA_MCP_IMAGE_INVALID: 图像块缺少 base64")
+            if mime and mime != "image/jpeg":
+                raise CameraError(f"CAMERA_MCP_IMAGE_INVALID: 只接受 JPEG，收到 {mime}")
+            try:
+                images.append(base64.b64decode(data, validate=True))
+            except (ValueError, TypeError) as exc:
+                raise CameraError(f"CAMERA_MCP_IMAGE_INVALID: base64 无效: {exc}") from exc
+    if not texts:
+        raise CameraError("CAMERA_MCP_EMPTY: 缺少元数据文本")
+    try:
+        metadata = json.loads("\n".join(texts))
+    except json.JSONDecodeError as exc:
+        raise CameraError(f"CAMERA_MCP_METADATA_INVALID: {exc}") from exc
+    if not isinstance(metadata, dict):
+        raise CameraError("CAMERA_MCP_METADATA_INVALID: 顶层必须是对象")
+    return metadata, images
+
+
+def _mcp_call(url, token, name, arguments, timeout_s):
+    """Call one prime-lite MCP tool. Imported lazily so file sources stay SDK-free."""
+    try:
+        import anyio
+        from mcp import ClientSession
+        from mcp.client.streamable_http import (
+            create_mcp_http_client, streamable_http_client)
+    except Exception as exc:  # noqa: BLE001 - 缺 mcp/anyio 必须明确报错
+        raise CameraError(
+            "MCP_SDK_UNAVAILABLE: 需要安装 mcp（本机验证 2.3.0）；"
+            + f"{type(exc).__name__}: {exc}"
+        ) from exc
+
+    async def run():
+        headers = {"Authorization": f"Bearer {token}"} if token else None
+        with anyio.fail_after(timeout_s):
+            if headers:
+                client = create_mcp_http_client(headers=headers)
+                async with client:
+                    async with streamable_http_client(url, http_client=client) as streams:
+                        async with ClientSession(streams[0], streams[1]) as session:
+                            await session.initialize()
+                            return await session.call_tool(name, dict(arguments))
+            async with streamable_http_client(url) as streams:
+                async with ClientSession(streams[0], streams[1]) as session:
+                    await session.initialize()
+                    return await session.call_tool(name, dict(arguments))
+
+    try:
+        return anyio.run(run)
+    except TimeoutError as exc:
+        raise CameraError(f"CAMERA_MCP_TIMEOUT: {name} 超过 {timeout_s:g}s") from exc
+    except CameraError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - 网络/鉴权/协议错误统一结构化
+        raise CameraError(f"CAMERA_MCP_ERROR: {type(exc).__name__}: {exc}") from exc
+
+
+class McpFrameSource:
+    """官方 prime-lite ``get_camera_image`` 的最新帧适配。
+
+    每次 ``capture()`` 是一次独立的 MCP 调用；工具只缓存持续视频流的**最新帧**，
+    因此返回的 ``age_s`` 是画面真实年龄，服务缺失/流停住会失败，不会拿旧帧冒充。
+    一个实例只取一个相机；需要三路时分别调用。
+    """
+
+    def __init__(self, url=DEFAULT_MCP_URL, camera="head", *,
+                 token="", token_env="LITE_MCP_TOKEN", timeout_s=5.0,
+                 max_width=1280, quality=85, max_age_s=5.0, caller=None):
+        if not isinstance(url, str) or not url.startswith(("http://", "https://")):
+            raise CameraError("CAMERA_MCP_URL_INVALID: 需要 http(s) MCP 地址")
+        if camera not in DEFAULT_TOPICS:
+            raise CameraError(f"CAMERA_NAME_INVALID: {camera}")
+        if type(max_width) is not int or not 0 <= max_width <= 4096:
+            raise CameraError("CAMERA_MAX_WIDTH_INVALID: 需要 0..4096 的整数（0=原图）")
+        if type(quality) is not int or not 1 <= quality <= 95:
+            raise CameraError("CAMERA_QUALITY_INVALID: 需要 1..95 的整数")
+        if type(max_age_s) not in (int, float) or not math.isfinite(max_age_s) or max_age_s <= 0:
+            raise CameraError("CAMERA_MAX_AGE_INVALID: 需要正数秒")
+        if not isinstance(token, str):
+            raise CameraError("CAMERA_TOKEN_INVALID: token 必须是字符串")
+        if token_env:
+            token = token or os.environ.get(token_env, "") or os.environ.get("MCP_AUTH_TOKEN", "")
+        self.url = url
+        self.camera = camera
+        self.timeout_s = _positive_timeout(timeout_s)
+        self.max_width = max_width
+        self.quality = quality
+        self.max_age_s = float(max_age_s)
+        self._token = token
+        self._caller = caller
+
+    def _call_tool(self, name, arguments):
+        if self._caller is not None:
+            return self._caller(name, arguments, self.timeout_s)
+        return _mcp_call(self.url, self._token, name, arguments, self.timeout_s)
+
+    def capture(self):
+        arguments = {"camera": self.camera, "max_width": self.max_width,
+                     "quality": self.quality}
+        result = self._call_tool("get_camera_image", arguments)
+        if getattr(result, "is_error", False) or getattr(result, "isError", False):
+            raise CameraError("CAMERA_MCP_TOOL_ERROR: get_camera_image 返回错误")
+        metadata, images = _mcp_result_parts(result)
+        if metadata.get("ok") is False:
+            reason = metadata.get("reason") or metadata.get("error") or "工具拒绝"
+            raise CameraError(f"CAMERA_MCP_FAILED: {reason}")
+        entries = metadata.get("images")
+        if not isinstance(entries, list):
+            errors = metadata.get("errors")
+            raise CameraError(f"CAMERA_MCP_FAILED: 没有 images 字段，errors={errors!r}")
+        if len(entries) != 1 or len(images) != 1:
+            raise CameraError(
+                f"CAMERA_MCP_COUNT_MISMATCH: 请求 {self.camera}，"
+                f"元数据 {len(entries)} 张、图像块 {len(images)} 张；一个实例只取单路")
+        entry = entries[0]
+        if not isinstance(entry, dict):
+            raise CameraError("CAMERA_MCP_METADATA_INVALID: images[0] 必须是对象")
+        reported_camera = entry.get("camera") or self.camera
+        if reported_camera != self.camera:
+            raise CameraError(
+                f"CAMERA_MISMATCH: 工具返回 {reported_camera}，请求 {self.camera}")
+        age_s = entry.get("age_s")
+        if type(age_s) not in (int, float) or not math.isfinite(age_s) or age_s < 0:
+            raise CameraError("CAMERA_MCP_METADATA_INVALID: age_s 缺失或无效")
+        if age_s > self.max_age_s:
+            raise CameraError(
+                f"CAMERA_STALE_FRAME: 最新帧已 {age_s:.2f}s 旧，超过 {self.max_age_s:g}s")
+        image_bytes = images[0]
+        expected_bytes = entry.get("bytes")
+        if expected_bytes is not None and expected_bytes != len(image_bytes):
+            raise CameraError(
+                "CAMERA_MCP_BYTES_MISMATCH: 元数据 "
+                f"{expected_bytes}，实际 {len(image_bytes)}")
+        width = entry.get("width")
+        height = entry.get("height")
+        frame = build_frame(image_bytes, self.camera, frame_id=f"mcp-{self.camera}",
+                            width=width, height=height)
+        latency_ms = entry.get("latency_ms")
+        detail = (f"age_s={age_s:.3f}; latency_ms={latency_ms!r}; "
+                  f"quality={entry.get('quality')!r}; source="
+                  f"{entry.get('source_width')}x{entry.get('source_height')}")
+        return CapturedFrame(image_bytes=image_bytes, frame=frame, source="mcp",
+                             stamp_s=time.time() - float(age_s), detail=detail)
+
+
 def make_camera_source(config):
     if config.backend == "none":
         return None
@@ -301,4 +469,10 @@ def make_camera_source(config):
         return Ros2FrameSource(config.service, config.camera, config.timeout_s)
     if config.backend == "ros2_topic":
         return Ros2TopicFrameSource(config.topic, config.camera, config.timeout_s)
+    if config.backend == "mcp":
+        token = os.environ.get(config.mcp_token_env, "") or os.environ.get("MCP_AUTH_TOKEN", "")
+        return McpFrameSource(
+            config.mcp_url, config.camera, token=token, token_env="",
+            timeout_s=config.timeout_s, max_width=config.max_width,
+            quality=config.quality, max_age_s=config.max_age_s)
     raise CameraError(f"CAMERA_BACKEND_UNKNOWN: {config.backend}")

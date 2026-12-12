@@ -42,12 +42,13 @@ cp ubuntu_edition/config.example.json ubuntu_edition/config.json
 
 | backend | 用途 | 说明 |
 | --- | --- | --- |
-| `ros2_service` | 首选，遥操/官方服务 | 调用 `/lite_vision/frame/capture`，类型 `lite_vision_interfaces/srv/CaptureFrame`；请求 `camera/timeout_s/save_file/save_path`，响应含 `ok/message/camera/width/height/encoding/frame_id/stamp_s/image`。服务没有新帧时明确失败，不返回旧帧。 |
+| `mcp` | prime-lite 官方 MCP | 调用 `get_camera_image`，取持续视频流的最新帧；`age_s` 超过 `camera.max_age_s` 明确失败，不返回旧帧。一个实例只取一路；`mcp_url` 默认 `http://127.0.0.1:8765/mcp`，token 从 `mcp_token_env`（默认 `LITE_MCP_TOKEN`，回退 `MCP_AUTH_TOKEN`）读取。`max_width=0` 保留原图。 |
+| `ros2_service` | 遥操/画面服务 | 调用 `/lite_vision/frame/capture`，类型 `lite_vision_interfaces/srv/CaptureFrame`；请求 `camera/timeout_s/save_file/save_path`，响应含 `ok/message/camera/width/height/encoding/frame_id/stamp_s/image`。服务没有新帧时明确失败，不返回旧帧。 |
 | `ros2_topic` | 服务不可用时 | 订阅 `sensor_msgs/msg/CompressedImage`，SensorDataQoS，等一帧后退出。话题名在 `camera.topic` 配置，如 `/deepcybo/lite/camera/head/image_raw/compressed`。 |
 | `file` | 无 ROS 2 的联调/测试 | 读取目录内 `latest.json` + JPEG；校验清单哈希、相机名；无清单时取最新 `.jpg`。 |
 | `none` | 纯语言测试 | 不取图；指代指令保持 `waiting_vision` 并显式说明相机未配置。 |
 
-服务/话题后端都不会打开 `/dev/video*`，不干扰遥操画面。`camera.camera` 只接受 `head`、`wrist_left`、`wrist_right`、`left`、`right`。
+MCP/服务/话题后端都不会打开 `/dev/video*`，不干扰遥操画面。`camera.camera` 只接受 `head`、`wrist_left`、`wrist_right`、`left`、`right`。MCP 帧仍经 `build_frame` 生成 `frame_id`（`mcp-<相机>@<哈希前缀>`）、`image_sha256` 与实际 JPEG 宽高，可直接交给 `visual_language_agent` 的 `provide_vision`。
 
 ## 4. 视觉回执契约（ml / Codex）
 

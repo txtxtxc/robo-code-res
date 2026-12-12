@@ -1,0 +1,4 @@
+# 状态机、MCP 客户端与真实 VAD；Paraformer/模型依赖见 zhike/language/requirements-asr.txt。
+transitions==0.9.3
+mcp>=1.0,<3
+webrtcvad-wheels>=2.0.14,<3

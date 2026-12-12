@@ -30,11 +30,19 @@ def _extract_visual_descriptions(text, aliases):
     """Extract descriptions rather than treating them as product names."""
     boundaries = "|".join(re.escape(x) for x in sorted(aliases, key=len, reverse=True))
     appearance = re.compile(r"(?:长得像|看起来像|形状像|外形像|像)[\u4e00-\u9fffA-Za-z]{1,16}?(?=的|那个|这个|[，,。；;]|$|" + boundaries + r")")
+    # Hair colour and gender describe the person, but still gate the same vision check.
+    person = re.compile(r"(?:[红橙黄绿蓝紫黑白灰粉棕褐金银]色(?:的)?头发(?:的)?|(?:女|男)(?:的|士|生))")
     color = re.compile(r"(?:红|橙|黄|绿|蓝|紫|黑|白|灰|粉|棕|褐|金|银)色")
     attributes = {}
-    for key, pattern in (("appearance", appearance), ("color", color)):
-        values = list(dict.fromkeys(m.group() for m in pattern.finditer(text)))
-        if values:
+    for key, pattern in (("appearance", appearance), ("person", person), ("color", color)):
+        values = list(dict.fromkeys(
+            m.group().rstrip("的") if key == "person" else m.group()
+            for m in pattern.finditer(text)
+        ))
+        if key == "person":
+            if values:
+                attributes.setdefault("appearance", []).extend(values)
+        elif values:
             attributes[key] = values
         text = pattern.sub("", text)
     return text, attributes

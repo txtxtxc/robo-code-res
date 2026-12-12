@@ -6,7 +6,7 @@ import json
 import math
 from pathlib import Path
 
-CAMERA_BACKENDS = ("ros2_service", "ros2_topic", "file", "none")
+CAMERA_BACKENDS = ("mcp", "ros2_service", "ros2_topic", "file", "none")
 CAMERA_NAMES = ("head", "wrist_left", "wrist_right", "left", "right")
 
 
@@ -22,6 +22,11 @@ class CameraConfig:
     topic: str = ""
     timeout_s: float = 2.0
     directory: str = ""
+    mcp_url: str = "http://127.0.0.1:8765/mcp"
+    mcp_token_env: str = "LITE_MCP_TOKEN"
+    max_width: int = 1280
+    quality: int = 85
+    max_age_s: float = 5.0
 
 
 @dataclass(frozen=True)
@@ -59,7 +64,9 @@ def _check_timeout(value, name):
 
 def camera_config_from_dict(raw):
     raw = _require_mapping(raw, "camera")
-    _check_keys(raw, ("backend", "camera", "service", "topic", "timeout_s", "directory"), "camera")
+    _check_keys(raw, ("backend", "camera", "service", "topic", "timeout_s", "directory",
+                      "mcp_url", "mcp_token_env", "max_width", "quality", "max_age_s"),
+                "camera")
     backend = raw.get("backend", "ros2_service")
     if backend not in CAMERA_BACKENDS:
         raise ConfigError("camera.backend 只能是 " + ", ".join(CAMERA_BACKENDS))
@@ -83,8 +90,25 @@ def camera_config_from_dict(raw):
         raise ConfigError("camera.directory 必须是字符串")
     if backend == "file" and not directory.strip():
         raise ConfigError("camera.backend=file 时必须提供 directory")
+    mcp_url = raw.get("mcp_url", "http://127.0.0.1:8765/mcp")
+    if not isinstance(mcp_url, str) or not mcp_url.startswith(("http://", "https://")):
+        raise ConfigError("camera.mcp_url 必须是 http(s) 地址")
+    mcp_token_env = raw.get("mcp_token_env", "LITE_MCP_TOKEN")
+    if not isinstance(mcp_token_env, str) or not mcp_token_env.strip():
+        raise ConfigError("camera.mcp_token_env 必须是非空环境变量名")
+    max_width = raw.get("max_width", 1280)
+    if type(max_width) is not int or not 0 <= max_width <= 4096:
+        raise ConfigError("camera.max_width 必须是 0..4096 的整数（0=原图）")
+    quality = raw.get("quality", 85)
+    if type(quality) is not int or not 1 <= quality <= 95:
+        raise ConfigError("camera.quality 必须是 1..95 的整数")
+    max_age_s = raw.get("max_age_s", 5.0)
+    if type(max_age_s) not in (int, float) or not math.isfinite(max_age_s) or max_age_s <= 0:
+        raise ConfigError("camera.max_age_s 必须是正数秒")
     return CameraConfig(backend=backend, camera=camera, service=service, topic=topic,
-                        timeout_s=float(timeout_s), directory=directory)
+                        timeout_s=float(timeout_s), directory=directory, mcp_url=mcp_url,
+                        mcp_token_env=mcp_token_env, max_width=max_width,
+                        quality=quality, max_age_s=float(max_age_s))
 
 
 def physbrain_config_from_dict(raw):

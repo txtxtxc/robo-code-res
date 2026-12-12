@@ -635,6 +635,9 @@ class UtteranceParser:
                 ]
             if reference["kind"] == "item":
                 decided_items.add(reference["item_id"])
+                if operation != "remove_item":
+                    # Later clauses may omit the item: "拿一瓶水，再拿一瓶".
+                    last_item_id = reference["item_id"]
             changes.append(
                 {"operation": operation, "reference": reference, "quantity": result["quantity"]}
             )

@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <title>ATLAS-01 · 机器人控制台</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="ambient" aria-hidden="true">
+    <span class="ambient-glow glow-a"></span>
+    <span class="ambient-glow glow-b"></span>
+  </div>
+
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" fill="none">
+            <path d="M16 2.8 27.5 9.4v13.2L16 29.2 4.5 22.6V9.4L16 2.8Z" stroke="currentColor" stroke-width="1.2"/>
+            <path d="m11 21 5-11 5 11M13.1 16.8h5.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="16" cy="16" r="1.4" fill="currentColor"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-name">ATLAS<span>/01</span></div>
+          <p class="brand-sub">ROBOT CONTROL CONSOLE</p>
+        </div>
+      </div>
+
+      <div class="top-status" aria-label="系统状态">
+        <div class="status-chip" id="statusVision">
+          <i class="status-dot is-demo"></i>
+          <span>视觉</span>
+          <strong>演示画面</strong>
+        </div>
+        <div class="status-chip" id="statusDisplay">
+          <i class="status-dot is-live"></i>
+          <span>显示屏</span>
+          <strong>在线</strong>
+        </div>
+        <div class="status-chip" id="statusVoice">
+          <i class="status-dot"></i>
+          <span>语音</span>
+          <strong>待命</strong>
+        </div>
+      </div>
+
+      <div class="top-right">
+        <div class="clock-block">
+          <time id="clock">--:--:--</time>
+          <span id="dateLabel">------------</span>
+        </div>
+        <div class="demo-badge">
+          <i></i>
+          LOCAL DEMO
+        </div>
+      </div>
+    </header>
+
+    <main class="console-grid">
+      <section class="panel camera-panel" aria-labelledby="cameraTitle">
+        <header class="panel-head">
+          <div>
+            <span class="eyebrow">VISION / CAM 01</span>
+            <h2 id="cameraTitle">图像采集</h2>
+          </div>
+          <button class="btn btn-quiet" id="cameraBtn" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 7h3l1.5-2h7L17 7h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z"/>
+              <circle cx="12" cy="13" r="3.5"/>
+            </svg>
+            <span id="cameraBtnLabel">接入相机</span>
+          </button>
+        </header>
+
+        <div class="camera-stage" id="cameraStage">
+          <canvas id="simFeed" width="1280" height="720" aria-label="模拟相机画面"></canvas>
+          <video id="cameraVideo" autoplay muted playsinline hidden></video>
+          <img id="robotCameraFeed" alt="机器头相机画面" hidden>
+
+          <div class="cam-topline">
+            <span class="feed-tag is-demo" id="feedTag">
+              <i></i>
+              <span id="feedTagLabel">SIMULATED FEED</span>
+            </span>
+            <span class="cam-time" id="camTime">--:--:--</span>
+          </div>
+
+          <div class="focus-frame" aria-hidden="true">
+            <span class="corner tl"></span>
+            <span class="corner tr"></span>
+            <span class="corner bl"></span>
+            <span class="corner br"></span>
+            <i class="focus-dot"></i>
+          </div>
+          <div class="scan-sweep" aria-hidden="true"></div>
+
+          <div class="cam-bottomline">
+            <span>CAM-01 / FORWARD</span>
+            <span id="camResolution">1280 × 720</span>
+          </div>
+          <div class="capture-flash" id="captureFlash" aria-hidden="true"></div>
+        </div>
+
+        <div class="capture-row">
+          <button class="btn btn-primary capture-btn" id="captureBtn" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <circle cx="12" cy="12" r="8.2"/>
+              <circle cx="12" cy="12" r="4.2" fill="currentColor" stroke="none"/>
+            </svg>
+            采集画面
+          </button>
+          <div class="capture-spec">
+            <span>JPEG · 本地缓存</span>
+            <span id="captureCountLabel">已采集 0 张</span>
+          </div>
+        </div>
+
+        <div class="gallery-head">
+          <span>最近采集</span>
+          <span class="gallery-hint">点击缩略图投屏</span>
+        </div>
+        <div class="gallery" id="gallery">
+          <div class="gallery-empty" id="galleryEmpty">
+            <span class="empty-icon" aria-hidden="true"></span>
+            还没有采集画面
+          </div>
+        </div>
+
+        <div class="cam-telemetry" aria-label="视觉管线状态">
+          <div class="telemetry-item">
+            <span>输入源</span>
+            <strong id="telemetrySource">模拟画面</strong>
+          </div>
+          <div class="telemetry-item">
+            <span>分辨率</span>
+            <strong id="telemetryResolution">1280 × 720</strong>
+          </div>
+          <div class="telemetry-item">
+            <span>采集管线</span>
+            <strong class="is-good" id="telemetryPipeline">READY</strong>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel display-panel" aria-labelledby="displayTitle">
+        <header class="panel-head">
+          <div>
+            <span class="eyebrow">DISPLAY / SCREEN A</span>
+            <h2 id="displayTitle">显示屏控制</h2>
+          </div>
+          <div class="fs-tools">
+            <label class="fs-endpoint">
+              <span>屏显服务</span>
+              <input id="fsEndpoint" type="text" value="http://127.0.0.1:8770" spellcheck="false" autocomplete="off">
+            </label>
+            <button class="btn btn-quiet btn-small" id="fsConnectBtn" type="button">连接</button>
+            <span class="pill" id="fsPill">
+              <i></i>
+              <span id="fsPillLabel">未连接</span>
+            </span>
+          </div>
+        </header>
+
+        <div class="screen-shell">
+          <div class="screen is-mirror" id="robotScreen" data-mode="face" data-state="idle" data-accent="mint">
+            <div class="screen-chrome">
+              <span class="screen-brand"><i></i>ATLAS OS</span>
+              <span id="syncLabel">未接入</span>
+            </div>
+
+            <div class="screen-content fs-mirror-body">
+              <div class="fs-face" id="fsFace" role="img" aria-label="前台屏表情">-_-</div>
+              <p class="fs-headline" id="fsHeadline"></p>
+              <ul class="fs-items" id="fsItems"></ul>
+              <p class="fs-note" id="fsNote"></p>
+              <img class="fs-poster" id="fsPoster" alt="前台屏整屏图" hidden>
+            </div>
+
+            <div class="screen-footerline">
+              <span>800 × 800 · HDMI-1-0</span>
+              <span id="screenModeMeta">FACE / IDLE</span>
+            </div>
+
+            <div class="screen-scanlines" aria-hidden="true"></div>
+            <div class="brightness-veil" id="brightnessVeil" aria-hidden="true"></div>
+            <div class="screen-off" id="screenOff" aria-hidden="true">
+              <i></i>
+              <span>DISPLAY OFF</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="mode-tabs" role="group" aria-label="显示屏内容模式">
+          <button class="mode-tab" id="tabFace" type="button" data-mode="face" aria-pressed="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+              <circle cx="12" cy="12" r="8.4"/><path d="M8.5 13.7c.9 1.5 2.1 2.2 3.5 2.2s2.6-.7 3.5-2.2M9 9.7h.01M15 9.7h.01" stroke-linecap="round"/>
+            </svg>
+            表情
+          </button>
+          <button class="mode-tab" id="tabText" type="button" data-mode="text" aria-pressed="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+              <path d="M5 6.5h14M12 6.5V19M8.5 19h7" stroke-linecap="round"/>
+            </svg>
+            文字
+          </button>
+          <button class="mode-tab" id="tabImage" type="button" data-mode="image" aria-pressed="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+              <rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.5"/><path d="m5 17 4.6-4.6 3.8 3.8 2.2-2.2 3.4 3" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            图像
+          </button>
+        </div>
+
+        <div class="mode-zone">
+          <div class="mode-panel" data-panel="face">
+            <div class="preset-grid" role="group" aria-label="表情预设">
+              <button class="preset-btn is-active" type="button" data-face="-_-"><i></i>待机</button>
+              <button class="preset-btn" type="button" data-face="(*^ω^*)"><i></i>开心</button>
+              <button class="preset-btn" type="button" data-face="(≧∇≦)"><i></i>专注</button>
+              <button class="preset-btn" type="button" data-face="(＾ω＾)"><i></i>说话</button>
+              <button class="preset-btn" type="button" data-face="O_o"><i></i>疑惑</button>
+              <button class="preset-btn" type="button" data-face="(-.-)zzZ"><i></i>睡眠</button>
+            </div>
+
+            <div class="mini-head">
+              <span>表情接管</span>
+              <span id="fsFaceMode">policy</span>
+            </div>
+            <div class="fs-face-row">
+              <input id="fsFaceInput" type="text" maxlength="16" placeholder="(＾ω＾)" autocomplete="off">
+              <button class="btn btn-primary btn-small" id="fsFaceSend" type="button">写入</button>
+              <button class="btn btn-quiet btn-small" id="fsFaceAuto" type="button">交还推导</button>
+            </div>
+
+            <div class="mini-head">
+              <span>状态流转</span>
+              <span id="fsMirrorState">--</span>
+            </div>
+            <div class="fs-state-grid" role="group" aria-label="屏显状态事件">
+              <button class="preset-btn" type="button" data-fs-event="visitor_detected">识别客人</button>
+              <button class="preset-btn" type="button" data-fs-event="confirmed">确认执行</button>
+              <button class="preset-btn" type="button" data-fs-event="mismatch">理解偏差</button>
+              <button class="preset-btn" type="button" data-fs-event="miss">漏拿提醒</button>
+              <button class="preset-btn" type="button" data-fs-event="done">交付完成</button>
+              <button class="preset-btn" type="button" data-fs-event="reset">复位</button>
+            </div>
+
+            <div class="mini-head">
+              <span>订单清单 · order_updated</span>
+              <button type="button" id="fsOrderAdd">+ 加一行</button>
+            </div>
+            <div class="fs-order" id="fsOrderRows"></div>
+            <button class="btn btn-primary fs-push" id="fsOrderPush" type="button">推送清单到前台屏</button>
+          </div>
+
+          <div class="mode-panel" data-panel="text" hidden>
+            <div class="mini-head">
+              <span>屏上文字</span>
+              <span id="fsTextMode">policy</span>
+            </div>
+            <textarea id="messageInput" maxlength="64" rows="2" placeholder="输入要显示在屏幕上的文字…"></textarea>
+            <div class="text-tools">
+              <div class="phrase-chips">
+                <button class="phrase-chip" type="button" data-phrase="欢迎光临 · 知客">欢迎光临</button>
+                <button class="phrase-chip" type="button" data-phrase="正在为您取物，请稍候">请稍候</button>
+                <button class="phrase-chip" type="button" data-phrase="感谢光临，慢走">感谢光临</button>
+              </div>
+              <button class="btn btn-primary btn-small" id="sendTextBtn" type="button">
+                应用
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                  <path d="M5 12h13M13 7l5 5-5 5" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </button>
+              <button class="btn btn-quiet btn-small" id="releaseTextBtn" type="button">交还推导</button>
+            </div>
+            <p class="mode-hint">接管期间状态机不再改屏上文字，交还后立刻恢复当前状态该说的话</p>
+          </div>
+
+          <div class="mode-panel" data-panel="image" hidden>
+            <label class="upload-zone" id="uploadZone" for="imageInput" tabindex="0">
+              <input type="file" id="imageInput" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" hidden>
+              <span class="upload-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 16V5M7.5 9.5 12 5l4.5 4.5M5 15v3a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3"/>
+                </svg>
+              </span>
+              <img id="uploadPreview" alt="" hidden>
+              <span class="upload-copy">
+                <strong id="uploadTitle">上传屏幕图片</strong>
+                <span id="uploadHint">点击选择，或将图片拖入此区域 · 上限 4MB</span>
+              </span>
+            </label>
+            <button class="btn btn-quiet btn-small" id="clearImageBtn" type="button">撤下图片</button>
+          </div>
+        </div>
+
+        <div class="display-utility">
+          <div class="brightness-control">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"/>
+              <path d="M12 2.8v2M12 19.2v2M2.8 12h2M19.2 12h2M5.5 5.5l1.4 1.4M17.1 17.1l1.4 1.4M18.5 5.5l-1.4 1.4M6.9 17.1l-1.4 1.4" stroke-linecap="round"/>
+            </svg>
+            <label for="brightness">亮度</label>
+            <input type="range" id="brightness" min="10" max="100" step="1" value="88">
+            <output id="brightnessValue" for="brightness">88%</output>
+          </div>
+
+          <div class="accent-picker" role="group" aria-label="屏幕色彩方案">
+            <button class="swatch swatch-plain" type="button" data-accent="plain" aria-pressed="false" aria-label="纯白"></button>
+            <button class="swatch swatch-mint is-active" type="button" data-accent="mint" aria-pressed="true" aria-label="薄荷绿"></button>
+            <button class="swatch swatch-amber" type="button" data-accent="amber" aria-pressed="false" aria-label="琥珀色"></button>
+            <button class="swatch swatch-ice" type="button" data-accent="ice" aria-pressed="false" aria-label="冰川蓝"></button>
+          </div>
+
+          <div class="power-control">
+            <span>屏幕</span>
+            <button class="switch switch-compact" id="powerSwitch" type="button" role="switch" aria-checked="true" aria-label="显示屏电源">
+              <span class="switch-knob"></span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel asr-panel" aria-labelledby="asrTitle">
+        <header class="panel-head">
+          <div>
+            <span class="eyebrow">VOICE / ASR 01</span>
+            <h2 id="asrTitle">语音交互</h2>
+          </div>
+          <span class="pill" id="voicePill">
+            <i></i>
+            <span id="voicePillLabel">待命</span>
+          </span>
+        </header>
+
+        <div class="listen-card" id="listenCard">
+          <div class="listen-main">
+            <button class="mic-orb" id="micButton" type="button" aria-pressed="false" aria-label="切换语音监听">
+              <span class="mic-rings" aria-hidden="true"></span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="9" y="3.2" width="6" height="11" rx="3"/>
+                <path d="M5.8 11.2a6.2 6.2 0 0 0 12.4 0M12 17.4v3.4M8.8 20.8h6.4"/>
+              </svg>
+            </button>
+            <div class="listen-copy">
+              <span class="listen-kicker">AUDIO INPUT</span>
+              <strong id="listenState">语音服务未连接</strong>
+              <p id="listenHint">启动本机语音服务后自动接入</p>
+            </div>
+          </div>
+          <button class="switch" id="listenSwitch" type="button" role="switch" aria-checked="false" aria-label="语音监听开关">
+            <span class="switch-knob"></span>
+          </button>
+        </div>
+
+        <div class="waveform-block">
+          <div class="waveform" id="waveform" aria-hidden="true"></div>
+          <div class="waveform-meta">
+            <span id="listenTimer">00:00</span>
+            <span id="listenSource">VOICE LINK</span>
+          </div>
+        </div>
+
+        <div class="output-card" id="outputCard">
+          <div class="output-head">
+            <span>声音理解输出</span>
+            <span id="outputTime">等待输入</span>
+          </div>
+          <p class="transcript is-placeholder" id="transcript">开启真实麦克风监听，或输入文本送入理解 Agent。</p>
+
+          <div class="nlu-grid">
+            <div class="nlu-item">
+              <span>理解状态</span>
+              <strong id="nluState">—</strong>
+            </div>
+            <div class="nlu-item">
+              <span>路由</span>
+              <strong id="nluRoute">—</strong>
+            </div>
+            <div class="nlu-item">
+              <span>引擎</span>
+              <strong id="nluEngine">—</strong>
+            </div>
+          </div>
+
+          <div class="entity-row" id="entityRow" hidden></div>
+
+          <div class="response-row" id="responseRow" hidden>
+            <span class="response-tag">ATLAS</span>
+            <p id="responseText"></p>
+          </div>
+        </div>
+
+        <div class="history-block">
+          <div class="mini-head">
+            <span>最近识别</span>
+            <button id="clearHistoryBtn" type="button">清空</button>
+          </div>
+          <ul class="history-list" id="historyList">
+            <li class="history-empty">暂无识别记录</li>
+          </ul>
+        </div>
+
+        <form class="sim-form" id="simForm">
+          <label for="simInput">真实文本注入<span>直接送入同一套理解 Agent</span></label>
+          <div class="sim-input-row">
+            <input id="simInput" type="text" maxlength="80" autocomplete="off" placeholder="试试：拿一瓶水 / 这个来两瓶 / 取消">
+            <button type="submit" aria-label="发送文本指令">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M5 12h13M13 7l5 5-5 5"/>
+              </svg>
+            </button>
+          </div>
+        </form>
+      </section>
+
+
+      <section class="panel log-panel" aria-labelledby="logTitle">
+        <header class="log-head">
+          <div class="log-title">
+            <span class="eyebrow">SYSTEM / TRACE</span>
+            <h2 id="logTitle">运行日志</h2>
+          </div>
+          <div class="log-tools">
+            <div class="log-filters" role="group" aria-label="日志筛选">
+              <button type="button" data-filter="ALL" aria-pressed="true">ALL</button>
+              <button type="button" data-filter="SYS" aria-pressed="false">SYS</button>
+              <button type="button" data-filter="VISION" aria-pressed="false">VISION</button>
+              <button type="button" data-filter="DISPLAY" aria-pressed="false">DISPLAY</button>
+              <button type="button" data-filter="ASR" aria-pressed="false">ASR</button>
+            </div>
+            <button class="log-clear" id="clearLogBtn" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 7h16M9 7V5h6v2M6.5 7l.8 12.5h9.4L17.5 7M10 11v5M14 11v5"/>
+              </svg>
+              清空
+            </button>
+          </div>
+        </header>
+
+        <div class="log-body" id="logBody" role="log" aria-live="polite" aria-label="系统运行日志"></div>
+
+        <footer class="log-footer">
+          <span class="log-live"><i></i>日志实时写入</span>
+          <span>会话时长 <b id="uptime">00:00:00</b></span>
+          <span class="log-note">所有数据均来自本地演示环境</span>
+        </footer>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      <span>ATLAS CONTROL · BUILD 0.2.0</span>
+      <span>显示屏控制直连前台屏显服务 · 其余通道为演示环境</span>
+    </footer>
+  </div>
+
+  <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

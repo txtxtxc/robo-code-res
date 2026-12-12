@@ -5,7 +5,12 @@
     "service": "/lite_vision/frame/capture",
     "topic": "",
     "timeout_s": 2.0,
-    "directory": ""
+    "directory": "",
+    "mcp_url": "http://127.0.0.1:8765/mcp",
+    "mcp_token_env": "LITE_MCP_TOKEN",
+    "max_width": 1280,
+    "quality": 85,
+    "max_age_s": 5.0
   },
   "physbrain": {
     "url": "http://127.0.0.1:8800/mcp",

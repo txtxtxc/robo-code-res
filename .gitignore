@@ -22,3 +22,6 @@ zhike/vision/models/*.task
 .aclreports/
 .piptmp*/
 __pycache__/
+
+# 实时控制台的本地录音/取帧
+voice_console/runtime/
