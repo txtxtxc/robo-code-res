@@ -31,6 +31,12 @@ from .state import OrderLine
 DEFAULT_URL = "http://127.0.0.1:8770"
 
 
+def _confirmation_context(state):
+    """Client-side binding; never manufacture context in the server."""
+    return {key: state.get(key) for key in ("session_id", "order_version", "confirmation_id")}
+
+
+
 def _request(url, method, path, payload=None, timeout=5):
     data = None if payload is None else json.dumps(payload, ensure_ascii=False).encode("utf-8")
     req = urllib.request.Request(url.rstrip("/") + path, data=data, method=method)
@@ -83,6 +89,12 @@ def cmd_event(args):
             return 2
         payload.update(extra)
     payload["type"] = args.type
+    if args.type == "confirmed":
+        status, state = _request(args.url, "GET", "/api/state")
+        if status >= 400:
+            return _show(status, state)
+        # Preserve any explicitly supplied bindings, including stale ones: the server rejects them.
+        payload = {**_confirmation_context(state), **payload}
     return _show(*_request(args.url, "POST", "/api/event", payload))
 
 
@@ -222,12 +234,16 @@ def cmd_demo(args):
     # 先把机器复位：否则上一轮遗留的高 order_version 会把脚本里的小版本
     # 事件全判成过期，demo 就不可重复了。
     _request(args.url, "POST", "/api/event", {"type": "reset"})
+    previous_state = {}
     for etype, payload, dwell in DEMO_FLOW:
         body = dict(payload)
         body.pop("order_version", None)
         body["type"] = etype
+        if etype == "confirmed":
+            body.update(_confirmation_context(previous_state))
         status, resp = _request(args.url, "POST", "/api/event", body)
         s = resp.get("state", {})
+        previous_state = s
         print("%-16s -> %-9s %s  %s" % (etype, s.get("state"), s.get("expression"),
                                         s.get("headline")), flush=True)
         if status >= 400:
@@ -272,11 +288,15 @@ AUTO_FLOW = (
 
 def cmd_auto(args):
     _request(args.url, "POST", "/api/event", {"type": "reset"})
+    previous_state = {}
     for path, payload, label in AUTO_FLOW:
         body = dict(payload)
         body.pop("order_version", None)
+        if path == "/api/voice" and body.get("normalized_text") in ("对", "没错"):
+            body.update(_confirmation_context(previous_state))
         status, resp = _request(args.url, "POST", path, body)
         s = resp.get("state", {})
+        previous_state = s
         res = resp.get("result", {})
         tag = res.get("skipped") or ("ok" if status < 400 else "拒")
         print("%-14s %-16s %s  %-9s %-8s %s" % (

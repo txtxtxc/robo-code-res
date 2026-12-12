@@ -637,6 +637,8 @@ class FaceState:
         if not self.confirm_open:
             # §11「无确认窗口时点头或说好」→ 不确认订单；答过一次的也不重算
             return "当前没有待确认的清单"
+        if not all(event.get(k) is not None for k in ("session_id", "order_version", "confirmation_id")):
+            return "确认事件缺少清单绑定"
         self.confirm_open = False
         self.state = "executing"
         self.scene = "executing"

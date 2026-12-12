@@ -85,6 +85,24 @@ class OrderBoundaryTests(unittest.TestCase):
         self.assertFalse(self.state.snapshot()["execution_authorized"])
         self.assertEqual("display_only", self.state.snapshot()["scope"])
 
+    def test_confirmation_requires_all_three_binding_fields(self):
+        self.order(); self.show()
+        context = self.binding()
+        for missing in (None, "session_id", "order_version", "confirmation_id"):
+            with self.subTest(missing=missing):
+                partial = {} if missing is None else {k: v for k, v in context.items() if k != missing}
+                self.assertFalse(self.state.apply({"type": "confirmed", **partial})["ok"])
+                self.assertTrue(self.state.confirm_open)
+                self.assertEqual("confirm", self.state.state)
+        self.assertTrue(self.state.apply({"type": "confirmed", **context})["ok"])
+
+    def test_unbound_voice_confirmation_is_not_bound_by_translation(self):
+        self.order(); self.show()
+        result = self.link.feed_voice({"state": "ready", "raw_text": "对"})
+        self.assertFalse(result["applied"][0]["ok"])
+        self.assertEqual("confirm", self.state.state)
+        self.assertTrue(self.state.confirm_open)
+
     def test_wrong_bindings_are_rejected_without_changing_turn(self):
         self.order(); self.show()
         for key, value in (("session_id", "other"), ("confirmation_id", "old"), ("order_version", 8)):

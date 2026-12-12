@@ -16,6 +16,7 @@
   var ACCENTS = ["plain", "mint", "amber", "ice"];
   var imageVersion = null;
   var presentationSent = null;
+  var renderedState = null;
 
   /* #stage 内容区只有 732px，250px 字号下 (*^ω^*) 这类宽表情会被裁掉两侧。
      WebKitGTK 把溢出文本的 Range / scrollWidth 都截到容器宽度，量不到真实字宽，
@@ -101,6 +102,7 @@
   function render(s) {
     if (!s || typeof s !== "object") return;
 
+    renderedState = s;
     applyShell(s);
     applyImage(s);
     faceEl.textContent = s.expression || "-_-";
@@ -209,6 +211,12 @@
     ev.preventDefault();
     var pair = maker();
     var evt = Object.assign({ type: pair[0] }, pair[1] || {});
+    if (evt.type === "confirmed") {
+      if (!renderedState || !renderedState.confirm_open) return;
+      evt.session_id = renderedState.session_id;
+      evt.order_version = renderedState.order_version;
+      evt.confirmation_id = renderedState.confirmation_id;
+    }
     post("/api/event", evt);
   });
 

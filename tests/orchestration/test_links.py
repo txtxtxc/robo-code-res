@@ -313,6 +313,10 @@ class TestAutoLink(unittest.TestCase):
                           ("session_id", "order_version", "confirmation_id")}})
         return result
 
+    def binding(self):
+        snap = self.m.snapshot()
+        return {k: snap[k] for k in ("session_id", "order_version", "confirmation_id")}
+
     def snap(self):
         return self.m.snapshot()
 
@@ -333,12 +337,12 @@ class TestAutoLink(unittest.TestCase):
     def test_one_confirmation_only(self):
         self.lk.feed_voice(WAITING)
         self.vision(UNIQUE)
-        first = self.lk.feed_voice({"state": "ready", "normalized_text": "对",
+        first = self.lk.feed_voice({"state": "ready", "normalized_text": "对", **self.binding(),
                                     "turn_id": "t1"})
         self.assertEqual("executing", self.snap()["state"])
         self.assertFalse(self.snap()["confirm_open"])
         # 再点头一次：确认阶段只有一次，这句连事件都不会生成，屏幕不动
-        second = self.lk.feed_voice({"state": "ready", "normalized_text": "对",
+        second = self.lk.feed_voice({"state": "ready", "normalized_text": "对", **self.binding(),
                                      "turn_id": "t9"})
         self.assertEqual("no_change", second["skipped"])
         self.assertEqual([], second["applied"])
@@ -348,7 +352,7 @@ class TestAutoLink(unittest.TestCase):
     def test_miss_switches_to_confused_and_reasks(self):
         self.lk.feed_voice(WAITING)
         self.vision(UNIQUE)
-        self.lk.feed_voice({"state": "ready", "normalized_text": "对", "turn_id": "t1"})
+        self.lk.feed_voice({"state": "ready", "normalized_text": "对", **self.binding(), "turn_id": "t1"})
         self.lk.feed_voice({"state": "ready", "normalized_text": "好像漏拿了一瓶",
                             "turn_id": "t2"})
         s = self.snap()
