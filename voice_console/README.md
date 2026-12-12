@@ -1,4 +1,4 @@
-# voice_console：真实语音 + 头相机控制台
+# voice_console：真实语音 + 头/腕相机控制台
 
 日期：2026-12-12。本目录是「声音全流程 + 相机数据接口」的独立部分，复用仓库
 `zhike/language` 与 `visual_language_agent`，不改动前台屏服务或其他版块代码。
@@ -43,6 +43,7 @@ python3 voice_console/voice_server.py
 | `ATLAS_VOICE_PORT` | `8791` | 服务端口 |
 | `ATLAS_AUDIO_DEVICE` | `default` | ALSA 采集设备 |
 | `ATLAS_CAMERA_ENABLED` | `1` | 设为 `0` 关闭相机接口 |
+| `ATLAS_CAMERA_REFRESH_S` | `3` | 服务端头/双腕相机自动取图间隔（秒）；`0` 关闭，限制在 0–30 |
 | `ATLAS_CAMERA_MCP_URL` | `http://127.0.0.1:8765/mcp` | prime-lite MCP 地址 |
 | `LITE_MCP_TOKEN` | 空 | MCP Bearer token；也接受 `MCP_AUTH_TOKEN` |
 | `ATLAS_LANGUAGE_ROOT` | 自动查找 | 指向含 `zhike/language` 的仓库根目录 |
@@ -53,10 +54,13 @@ python3 voice_console/voice_server.py
 | --- | --- | --- |
 | `GET` | `/api/camera/state` | 相机状态、缓存统计、每路最新帧、最近帧；`frame.url` 指向取图路由 |
 | `GET` | `/api/camera/frame?frame_id=...` | 返回缓存中的原始 JPEG；附 `X-Frame-Id`、`X-Camera-Id`、`X-Image-Sha256`、`X-Captured-At-Ms` |
-| `POST` | `/api/camera/capture` | `{"camera":"head"}`；也接受 `wrist_left`、`wrist_right`、`all` |
+| `POST` | `/api/camera/capture` | `{"camera":"head"}`；也接受 `wrist_left`、`wrist_right`、`all`；`{"auto":true}` 按自动触发处理，失败去重、成功不写日志 |
 
 相机名接受 `head`、`wrist_left`、`wrist_right`、`left`、`right`。每次取图对应
-一次 MCP 调用，只接受服务端最新帧：
+一次 MCP 调用，只接受服务端最新帧。服务启动后默认每 3 s 在服务端自动取头帧和
+左右腕帧（同一条 `get_camera_image` 通路），不依赖页面是否打开。头相机失败退避
+6 s；腕相机失败后每 30 s 重试，每路连续失败只记一条 warn，恢复时记一条恢复日志。
+页面只轮询最新帧。
 
 - `age_s` 超过 `max_age_s`（默认 5 s）返回 409 `CAMERA_STALE_FRAME`，不返回旧帧。
 - MCP 返回 `ok=false`、空内容、多图、相机名不一致、字节数/宽高与 JPEG 不符时
@@ -106,6 +110,12 @@ POST /api/voice/vision
 
 - 相机舞台优先显示浏览器实时相机，其次显示 prime-lite 头相机最新帧，最后才回退
   模拟画面；头相机帧超过新鲜度时明确标为 `STALE`，不冒充实时。
+- 头相机由服务端每 3 s 自动取帧并写入缓存，页面轮询显示；标签页隐藏、页面刷新后
+  也能立即看到最新帧。MCP 失败时服务端退避 6 s 并保留最后一帧，页面把超过 5 s 的
+  帧标为 `STALE`，不逐帧刷日志。
+- 头显画面下方是左右腕两个 116 px 小窗（4:3），不抢头显主视觉；显示 `LIVE` /
+  `Ns 旧帧` / `未接入` / `加载失败`。腕相机没有发布者时显示 `NO SIGNAL` 与
+  `未接入`，不伪造画面；恢复后自动显示最新帧。
 - 采集按钮会把当前真实帧绘入本地画廊；视觉结果回来时同一轮语音卡片会从
   `等待视觉` 刷新为 `理解完成`。
 - 页面不渲染 HTML 字符串，所有动态文字走 `textContent`；前台屏控制仍只是调用

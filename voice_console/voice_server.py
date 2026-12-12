@@ -53,6 +53,15 @@ MAX_EVENTS = 500
 MAX_BODY = 16 * 1024
 VISION_TIMEOUT_MS = 10000
 CAMERA_ENABLED = os.environ.get("ATLAS_CAMERA_ENABLED", "1") != "0"
+try:
+    CAMERA_REFRESH_S = float(os.environ.get("ATLAS_CAMERA_REFRESH_S", "3"))
+except ValueError:
+    CAMERA_REFRESH_S = 3.0
+if 0 < CAMERA_REFRESH_S < 1:
+    CAMERA_REFRESH_S = 1.0
+CAMERA_REFRESH_S = min(max(CAMERA_REFRESH_S, 0.0), 30.0)
+CAMERA_AUTO_BACKOFF_S = 6.0
+CAMERA_WRIST_RETRY_S = 30.0
 
 STATIC_FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
@@ -170,6 +179,11 @@ class VoiceEngine:
         self._vision_watch_thread: threading.Thread | None = None
         self.camera = None
         self.camera_error: str | None = None
+        self._camera_auto_stop = threading.Event()
+        self._camera_auto_thread: threading.Thread | None = None
+        self._camera_auto_failed = False
+        self._wrist_error_logged: dict[str, str] = {}
+        self._wrist_retry_at: dict[str, float] = {}
         if CAMERA_ENABLED:
             try:
                 self.camera = CameraBridge()
@@ -970,30 +984,40 @@ class VoiceEngine:
             "vision": vision,
         }
 
-    def capture_camera(self, camera: str = "head") -> dict:
+    def capture_camera(self, camera: str = "head", trigger: str = "manual") -> dict:
         if self.camera is None:
             raise VoiceError("相机接口不可用：" + (self.camera_error or "未配置"), 503)
+        automatic = trigger == "auto"
         try:
             if camera == "all":
-                out = self.camera.capture_all(trigger="manual")
+                out = self.camera.capture_all(trigger=trigger)
                 frames, errors = out["frames"], out["errors"]
             else:
                 camera = normalize_camera(camera)
                 frames = [public_frame(frame) for frame in
-                          self.camera.capture(camera, trigger="manual")]
+                          self.camera.capture(camera, trigger=trigger)]
                 errors = []
         except CameraError as exc:
-            self._record_event("camera", f"手动取图失败 · {exc}", "warn")
+            if automatic:
+                self._record_camera_error(str(exc))
+            else:
+                self._record_event("camera", f"手动取图失败 · {exc}", "warn")
             raise VoiceError(str(exc), exc.status) from exc
+        recovered = self._camera_error_logged is not None
         self._camera_error_logged = None
-        self._record_event(
-            "camera",
-            f"手动取图 · {', '.join(frame['frame_id'] for frame in frames)}"
-            + (f" · {len(errors)} 路失败" if errors else ""),
-            "success" if not errors else "warn",
-        )
+        if automatic:
+            if recovered:
+                self._record_event("camera", "相机取图已恢复 · 自动刷新", "success")
+        else:
+            self._record_event(
+                "camera",
+                f"手动取图 · {', '.join(frame['frame_id'] for frame in frames)}"
+                + (f" · {len(errors)} 路失败" if errors else ""),
+                "success" if not errors else "warn",
+            )
         return {
             "ok": True,
+            "server_time_ms": wall_ms(),
             "camera": self.camera.snapshot(),
             "frames": frames,
             "errors": errors,
@@ -1006,6 +1030,76 @@ class VoiceEngine:
         if frame is None:
             raise VoiceError("帧不存在或已从缓存淘汰", 404)
         return frame, frame["_image"]
+
+    def start_camera_auto(self) -> None:
+        if self.camera is None or CAMERA_REFRESH_S <= 0 or self._camera_auto_thread is not None:
+            return
+        self._camera_auto_thread = threading.Thread(
+            target=self._camera_auto_loop, name="voice-camera-auto", daemon=True)
+        self._camera_auto_thread.start()
+        self._record_event(
+            "camera",
+            f"相机自动刷新 · 每 {CAMERA_REFRESH_S:g}s 取头/腕帧",
+            "success",
+        )
+
+    def _camera_auto_loop(self) -> None:
+        interval = CAMERA_REFRESH_S
+        while not self._camera_auto_stop.is_set():
+            started = time.monotonic()
+            self._capture_wrist_frame("wrist_left")
+            self._capture_wrist_frame("wrist_right")
+            head_ok = self._capture_auto_frame("head")
+            interval = CAMERA_REFRESH_S if head_ok else CAMERA_AUTO_BACKOFF_S
+            elapsed = time.monotonic() - started
+            self._camera_auto_stop.wait(max(1.0, interval - elapsed))
+
+    def _capture_wrist_frame(self, camera: str) -> None:
+        now = time.monotonic()
+        if now < self._wrist_retry_at.get(camera, 0.0):
+            return
+        if self._capture_auto_frame(camera):
+            self._wrist_retry_at.pop(camera, None)
+        else:
+            self._wrist_retry_at[camera] = time.monotonic() + CAMERA_WRIST_RETRY_S
+
+    def _capture_auto_frame(self, camera: str) -> bool:
+        try:
+            self.camera.capture(camera, trigger="auto")
+        except CameraError as exc:
+            self._record_auto_camera_error(camera, str(exc))
+            return False
+        except Exception as exc:  # noqa: BLE001
+            self._record_auto_camera_error(camera, f"{type(exc).__name__}: {exc}")
+            return False
+        if camera == "head":
+            if self._camera_auto_failed:
+                self._camera_auto_failed = False
+                self._record_event("camera", "相机取图已恢复 · 自动刷新", "success")
+        else:
+            self._clear_wrist_error(camera)
+        return True
+
+    def _record_auto_camera_error(self, camera: str, message: str) -> None:
+        if camera == "head":
+            self._camera_auto_failed = True
+            self._record_camera_error(message)
+            return
+        if camera in self._wrist_error_logged:
+            return
+        self._wrist_error_logged[camera] = message
+        self._record_event("camera", f"腕相机取图失败 · {camera} · {message}", "warn")
+
+    def _clear_wrist_error(self, camera: str) -> None:
+        if self._wrist_error_logged.pop(camera, None) is not None:
+            self._record_event("camera", f"腕相机已恢复 · {camera}", "success")
+
+    def stop_camera_auto(self) -> None:
+        self._camera_auto_stop.set()
+        thread = self._camera_auto_thread
+        if thread is not None and thread.is_alive():
+            thread.join(timeout=2.0)
+        self._camera_auto_thread = None
 
     # ------------------------------------------------------------- ASR + NLU
 
@@ -1175,6 +1269,7 @@ class VoiceEngine:
 
     def shutdown(self) -> None:
         self._stop_event.set()
+        self.stop_camera_auto()
         proc = self._capture_proc
         if proc is not None and proc.poll() is None:
             proc.terminate()
@@ -1430,7 +1525,10 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(HTTPStatus.OK, snap)
                 return
             if path == "/api/camera/capture":
-                result = self.engine.capture_camera(body.get("camera", "head"))
+                result = self.engine.capture_camera(
+                    body.get("camera", "head"),
+                    trigger="auto" if body.get("auto") is True else "manual",
+                )
                 self._json(HTTPStatus.OK, result)
                 return
             snap = self.engine.clear_history()
@@ -1457,8 +1555,11 @@ def main() -> int:
         engine.shutdown()
         return 1
     server.engine = engine
+    engine.start_camera_auto()
     print(f"[voice] 控制台: http://{HOST}:{PORT}")
     print(f"[voice] 引擎: {engine.engine_name} · 麦克风: {engine._device_name}")
+    if engine.camera is not None and CAMERA_REFRESH_S > 0:
+        print(f"[voice] 相机自动刷新: 每 {CAMERA_REFRESH_S:g}s（头 + 双腕）")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

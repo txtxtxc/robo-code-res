@@ -24,6 +24,10 @@
     simFeed: $("#simFeed"),
     cameraVideo: $("#cameraVideo"),
     robotCameraFeed: $("#robotCameraFeed"),
+    wristLeftImage: $("#wristLeftImage"),
+    wristLeftState: $("#wristLeftState"),
+    wristRightImage: $("#wristRightImage"),
+    wristRightState: $("#wristRightState"),
     feedTag: $("#feedTag"),
     feedTagLabel: $("#feedTagLabel"),
     camTime: $("#camTime"),
@@ -124,6 +128,10 @@
       robotAgeS: 0,
       browserResolution: "",
       serviceStatus: "",
+      wrist: {
+        left: { frameId: "", failedId: "", ageS: 0, stale: false, attached: false },
+        right: { frameId: "", failedId: "", ageS: 0, stale: false, attached: false },
+      },
     },
     screen: {
       mode: "face",
@@ -1458,6 +1466,62 @@
     el.responseRow.hidden = true;
   }
 
+  const WRIST_CAMERAS = { left: "wrist_left", right: "wrist_right" };
+
+  function applyWristFeed(camera, side, image, stateEl, serverNow, maxAge) {
+    const wrist = state.camera.wrist[side];
+    const frame = camera.latest && camera.latest[WRIST_CAMERAS[side]];
+
+    if (!frame || !frame.frame_id) {
+      if (wrist.frameId) {
+        image.hidden = true;
+        image.removeAttribute("src");
+      }
+      wrist.frameId = "";
+      wrist.failedId = "";
+      wrist.ageS = 0;
+      wrist.stale = false;
+      const unavailable = camera.status === "disabled" || camera.status === "unavailable";
+      stateEl.textContent = unavailable ? "不可用" : "未接入";
+      stateEl.dataset.state = unavailable ? "off" : "idle";
+      return;
+    }
+
+    const age = Math.max(0, (serverNow - Number(frame.captured_at_ms || 0)) / 1000);
+    wrist.ageS = age;
+    wrist.stale = age > maxAge;
+    if (frame.frame_id !== wrist.frameId) {
+      wrist.frameId = frame.frame_id;
+      wrist.failedId = "";
+      image.src = cameraFrameUrl(frame.frame_id);
+      image.hidden = false;
+      if (!wrist.attached) {
+        wrist.attached = true;
+        addLog(
+          "VISION",
+          `${side === "left" ? "左" : "右"}腕相机已接入 · ${frame.width}×${frame.height} · ${frame.frame_id} · MCP`,
+          "success"
+        );
+      }
+    }
+    if (wrist.failedId === wrist.frameId) {
+      stateEl.textContent = "加载失败";
+      stateEl.dataset.state = "stale";
+      return;
+    }
+    stateEl.textContent = wrist.stale ? `${Math.round(age)}s 旧帧` : "LIVE";
+    stateEl.dataset.state = wrist.stale ? "stale" : "live";
+  }
+
+  function handleWristImageError(side, stateEl) {
+    const wrist = state.camera.wrist[side];
+    if (!wrist.frameId) return;
+    wrist.failedId = wrist.frameId;
+    (side === "left" ? el.wristLeftImage : el.wristRightImage).hidden = true;
+    stateEl.textContent = "加载失败";
+    stateEl.dataset.state = "stale";
+  }
+
   function applyCameraSnapshot(snapshot) {
     const camera = snapshot && snapshot.camera;
     if (!camera) return;
@@ -1474,11 +1538,13 @@
         state.camera.robotFrameKey = head.frame_id;
         state.camera.robotFrame = head;
         el.robotCameraFeed.src = cameraFrameUrl(head.frame_id);
-        addLog(
-          "VISION",
-          `${first ? "头相机已接入" : "头相机新帧"} · ${head.width}×${head.height} · ${head.frame_id} · MCP`,
-          first ? "success" : "info"
-        );
+        if (first || head.trigger !== "auto") {
+          addLog(
+            "VISION",
+            `${first ? "头相机已接入" : "头相机新帧"} · ${head.width}×${head.height} · ${head.frame_id} · MCP`,
+            first ? "success" : "info"
+          );
+        }
       } else {
         state.camera.robotFrame = head;
       }
@@ -1492,6 +1558,9 @@
       state.camera.robotAgeS = 0;
       el.robotCameraFeed.removeAttribute("src");
     }
+
+    applyWristFeed(camera, "left", el.wristLeftImage, el.wristLeftState, serverNow, maxAge);
+    applyWristFeed(camera, "right", el.wristRightImage, el.wristRightState, serverNow, maxAge);
 
     state.camera.serviceStatus = camera.status || "";
     updateCameraUI();
@@ -1507,6 +1576,14 @@
     updateCameraUI();
     addLog("VISION", "头相机帧加载失败 · 回退模拟画面", "warn");
   });
+
+  for (const [side, image, stateEl] of [
+    ["left", el.wristLeftImage, el.wristLeftState],
+    ["right", el.wristRightImage, el.wristRightState],
+  ]) {
+    image.crossOrigin = "anonymous";
+    image.addEventListener("error", () => handleWristImageError(side, stateEl));
+  }
 
   function applyVoiceSnapshot(snapshot, { initial = false, reconnected = false, fromPoll = false } = {}) {
     if (!snapshot || !snapshot.service) return;

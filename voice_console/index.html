@@ -104,6 +104,29 @@
           <div class="capture-flash" id="captureFlash" aria-hidden="true"></div>
         </div>
 
+        <div class="wrist-feeds" aria-label="腕部相机画面">
+          <figure class="wrist-feed">
+            <div class="wrist-frame">
+              <img id="wristLeftImage" alt="左手腕相机画面" hidden>
+              <span class="wrist-fallback">NO SIGNAL</span>
+            </div>
+            <figcaption>
+              <span>L · 左手腕</span>
+              <span class="wrist-state" id="wristLeftState" data-state="idle">未接入</span>
+            </figcaption>
+          </figure>
+          <figure class="wrist-feed">
+            <div class="wrist-frame">
+              <img id="wristRightImage" alt="右手腕相机画面" hidden>
+              <span class="wrist-fallback">NO SIGNAL</span>
+            </div>
+            <figcaption>
+              <span>R · 右手腕</span>
+              <span class="wrist-state" id="wristRightState" data-state="idle">未接入</span>
+            </figcaption>
+          </figure>
+        </div>
+
         <div class="capture-row">
           <button class="btn btn-primary capture-btn" id="captureBtn" type="button">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
