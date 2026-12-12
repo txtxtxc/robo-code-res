@@ -191,6 +191,19 @@
       "outcome": "passed",
       "evidence": "tests/orchestration (test_state.py, test_server.py, test_links.py)",
       "note": "Front-screen FSM plus auto-switching link layer: scene table (20 situations), one-use confirmation window, miss/wrong -> confused face with the agreed re-ask line, voice/vision translation with turn dedupe, camera-file readers for vision-test-data/results-final/report.csv and single-image JSON, menu_locator subprocess failure path, new HTTP routes with a vision-file directory allowlist. Offline, stdlib only, no robot motion."
+    },
+    {
+      "id": "RUN-SCREEN-PLACEMENT-218",
+      "stage": "DEV-027",
+      "date": "2026-12-12",
+      "executed_at": "2026-12-12T17:07:30+08:00",
+      "time_note": "Machine clock read at 17:09:20. Captures: 16:35:42 (drift evidence), 16:43:43 (geometry-mode fix), 17:07:36/37 (fullscreen-mode fix and keyboard).",
+      "source_kind": "local_test_execution",
+      "orchestration_tests": 218,
+      "total_tests": 218,
+      "outcome": "passed",
+      "evidence": "tests/orchestration (test_state.py, test_server.py, test_links.py, test_face.py)",
+      "note": "Window-placement self-check for the front screen: monitor pick priority, pin alignment with 2px tolerance, and the rule that a dropped external screen never relocates the customer UI onto the laptop panel. Reproduces the real defect where mutter re-centres the mapped 800x800 window at 880,400 on the 2560x1600 primary. Second round pins the window with fullscreen_on_monitor, drops keep_above and sends only the missing half of the correction so the fix stops provoking a new WM re-placement. Hot test on HDMI-1-0: forced windowmove recovered within 0.2s, 96s position poll showed zero drift, 60s timer tick observed (placement.source=timer), manual POST /api/placement roundtrip, demo keys still work in fullscreen, serve-only reports no-window. Offline suites are stdlib only, no robot motion, no real capture device."
     }
   ],
   "measurements": [

@@ -16,6 +16,8 @@
     POST /api/expression  agent 接管/交还表情（等价 set_expression 事件）
     POST /api/text        接管/交还屏上文字（等价 set_text / auto_text 事件）
     POST /api/display     屏面通道：display_mode / power / brightness / accent
+    GET  /api/placement   窗口位置自检结果（face.py 每 60s 写一次）
+    POST /api/placement   催一次立即自检（挪窗要在 GTK 主循环里做，会等结果）
     POST /api/image       整屏图；请求体就是图片二进制，用 Content-Type 标类型
     POST /api/image/clear 撤下整屏图
     POST /api/state       直接覆盖显示（绕过状态机，调试用）
@@ -27,6 +29,7 @@
 import json
 import os
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
@@ -175,6 +178,8 @@ class _Handler(BaseHTTPRequestHandler):
             return self._sse()
         if path == "/api/link":
             return self._send(200, self._link_state())
+        if path == "/api/placement":
+            return self._send(200, {"placement": self.machine.placement})
         return self._send(404, {"error": "not found"})
 
     def _link_state(self):
@@ -185,6 +190,31 @@ class _Handler(BaseHTTPRequestHandler):
                 "last_result": self.link.last_result,
                 "journal": list(self.link.journal)[-8:],
                 "vision_dir": os.path.realpath(self.vision_dir)}
+
+    def _placement_check(self, body):
+        """催一次窗口位置自检。挪窗只能在 GTK 主循环里做，所以结果要等一下。"""
+        probe = getattr(self.machine, "placement_probe", lambda: None)()
+        if probe is None:
+            return self._send(503, {"error": "界面窗口未启动，位置自检不可用",
+                                    "placement": self.machine.placement})
+        before = (self.machine.placement or {}).get("checks")
+        try:
+            probe()
+        except Exception as exc:
+            return self._send(500, {"error": "自检调度失败：%s" % exc})
+        try:
+            wait = min(max(float(body.get("timeout") or 2.0), 0.0), 10.0)
+        except (TypeError, ValueError):
+            wait = 2.0
+        deadline = time.monotonic() + wait
+        snap = self.machine.placement
+        while time.monotonic() < deadline:
+            snap = self.machine.placement
+            if (snap or {}).get("checks") != before:
+                break
+            time.sleep(0.05)
+        return self._send(200, {"placement": snap,
+                                "fresh": (snap or {}).get("checks") != before})
 
     def do_POST(self):
         path = self.path.split("?", 1)[0]
@@ -235,6 +265,8 @@ class _Handler(BaseHTTPRequestHandler):
             except (ValueError, IOError, OSError) as exc:
                 return self._send(400, {"error": "读视觉文件失败：%s" % exc})
             return self._send(200, {"result": result, "state": self.machine.snapshot()})
+        if path == "/api/placement":
+            return self._placement_check(body)
         if path in ("/api/text", "/api/display"):
             kind = "auto_text" if body.get("auto") is True else (
                 "set_text" if path == "/api/text" else "set_display")

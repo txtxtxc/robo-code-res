@@ -38,6 +38,10 @@ python3 -m zhike.orchestration.face --serve-only
 # 指定屏：按序号或按分辨率
 python3 -m zhike.orchestration.face --monitor 1
 python3 -m zhike.orchestration.face --size 800x800
+
+# 窗口位置自检（默认开，60s 一次）
+python3 -m zhike.orchestration.face --check-interval 15
+python3 -m zhike.orchestration.face --no-watchdog
 ```
 
 ### 2.1 命令行推状态
@@ -74,6 +78,42 @@ $C demo --speed 0.6                        # 跑一遍含纠错分支的完整�
 | `0` / `Esc` | 复位到平静态 |
 
 URL 加 `?keys=1` 会在屏幕底部显示这行键位提示（默认不显示，保持纯黑画面）。
+
+### 2.3 窗口位置自检 —— 为什么画面有时会跑到笔记本上
+
+**实测原因**：`mutter` 在窗口映射完成之后还会再「居中摆放」一次，把我们
+开窗时的定位覆盖掉。800×800 的窗口被居中到 2560×1600 内屏正好是 `880,400`，
+于是客户屏上只剩壁纸、界面却在自己的电脑上动。同类成因还有：外接屏被
+DRM/HPD 抖掉后重排、分辨率或排列改了、`pick` 当时没找到 800×800 屏而兜底到主屏。
+
+**先让它没法被挪走**：`pin_to_monitor()` 用 `fullscreen_on_monitor()` 把画面
+整屏钉在目标屏——合成器接管这块屏的摆放，WM 不再对它做居中，这个模式下也
+**不设 `keep_above`**（否则一闪到内屏就会盖住用户自己的窗口）。整屏请求被拒时
+才回落到 `move + resize` + `keep_above`，靠下面三层兜住：
+
+| 层 | 时机 | 作用 |
+|---|---|---|
+| 映射后纠正 | 开窗后 0.6s / 1.6s | 抢在 WM 居中之后按回目标屏 |
+| 即时纠正 | `configure-event` | WM 一挪窗就在下一个 idle 里贴回去（限流 0.5s，连续 6 次无效则停手等巡检） |
+| 兜底巡检 | 每 `--check-interval` 秒（默认 60） | 重读屏列表，处理屏掉了 / 几何时变了 / 窗口被别处挪走 |
+
+纠正时只发缺的那一半（先 `resize` 后 `move`，位置本来就对就不碰尺寸）——
+`resize` 请求本身会招来一次重新摆放，是上一版「越修越闪」的原因。
+整屏模式下 `move/resize` 无效，改为重发一次 `fullscreen_on_monitor`。
+
+判定逻辑是纯函数 `decide_placement(monitors, target, win_geom, ...)`，返回
+`ok / repin / retarget / remode / monitor-gone / no-monitor` 与要不要挪窗。
+**硬规则：外接屏掉线时绝不把界面搬进内屏**（`monitor-gone` 原地不动，屏接回来
+的下一轮自动归位）；只有 `--monitor 0` 这类显式点名才允许落在主屏。
+
+每轮结果写进快照的 `placement` 字段（只存不推，免得每分钟重绘一次 800×800），
+含 `pin_mode`（`fullscreen` / `geometry`）：
+
+```bash
+python3 -m zhike.orchestration.ctl placement            # 一行结论 + 当前屏列表
+python3 -m zhike.orchestration.ctl placement --check    # 催一次立即自检并等结果
+python3 -m zhike.orchestration.ctl placement --json
+```
 
 ---
 
@@ -160,6 +200,8 @@ POST /api/event        {"type": "auto_expression"}
 | `POST` | `/api/state` | 直接覆盖显示（绕过状态机，调试用） |
 | `GET` | `/api/state` | 当前快照 |
 | `GET` | `/api/link` | 联动层现场：`pending` / 最近判定 / 最近翻译结果 |
+| `GET` | `/api/placement` | 窗口位置自检结果（`face.py` 每 60s 写一轮，见 §2.3） |
+| `POST` | `/api/placement` | 催一次立即自检并等结果；窗口没起来回 **503** |
 | `GET` | `/api/image` | 当前整屏图字节（快照里只有版本号，不含字节） |
 | `GET` | `/api/events` | SSE 长连接，状态变化即推送快照 |
 
@@ -276,7 +318,7 @@ lk.feed_camera("frame.jpg", calib="blank.jpg")   # 子进程调 menu_locator，�
 
 ```bash
 python3 -m unittest discover -s tests/orchestration -t tests/orchestration
-# Ran 181 tests ... OK（本机实测，约 2.3 s，纯标准库）
+# Ran 218 tests ... OK（本机实测，约 2.8 s，纯标准库）
 ```
 
 覆盖：五态流转与文字、清单解析与复述文案、库存标注、过期 `order_version`
@@ -284,15 +326,22 @@ python3 -m unittest discover -s tests/orchestration -t tests/orchestration
 目录穿越被拒、`replace` 校验；表情与文字两轴接管（manual 模式下状态流转不改
 被接管的轴、`auto_*` 交还推导权、空 / 非字符串被 409 拒绝、自定义 policy 生效、
 `reset` 收回归属）；屏面通道（整屏模式 / 电源 / 亮度 / 配色 / 图片白名单与体积上限）；
-以及自动切换联动层 —— 语音与视觉的各种壳与缺字段、四态视觉映射、
+自动切换联动层 —— 语音与视觉的各种壳与缺字段、四态视觉映射、
 一次确认窗口、漏拿 / 错拿话术、去重、料位合并、品类冲突、
-`report.csv` 真实数据读取、`menu_locator` 子进程失败支路、HTTP 新路由与文件白名单。
+`report.csv` 真实数据读取、`menu_locator` 子进程失败支路、HTTP 新路由与文件白名单；
+窗口位置自检（挑屏优先级、贴屏判定、被 WM 居中到内屏后回正、外接屏掉线不搬进内屏、
+`pin_to_monitor` 的整屏/几何两条支路、`placement` 遥测不触发 SSE 重绘、
+`/api/placement` 两条路由与无窗口时 503）。
 
 界面渲染已在本机 `HDMI-1-0` 800×800 实测抓帧确认：`guest / confirm / executing / error`
 四态文字与表情均正确显示，背景纯黑。自动切换亦已按真实输入路径热测试：
 `127.0.0.1:8791` 语音服务的 `latest` 快照原样 POST、`vision-test-data/results-final/report.csv`
 逐条喂入，物理屏抓帧确认 `confirm → executing → miss(O_o + 约定话术) → pointed →
 ambiguous_point → confirm → clarify → asr_failed → idle` 每一步的实际画面。
+位置自检同样在真机验证：整屏钉住模式下 `xdotool windowmove` 把窗口甩到 `880,400`，
+**0.2s 内**回到 `2560,0`（带时间戳的日志记到同一秒内两条 `wm-move` 纠正），
+外接屏抓帧恢复 `-_-`、内屏区域只剩壁纸；60s 定时器按点触发（`placement.source = timer`）；
+整屏模式下 `1`~`7` 路演键盘仍生效（`key 1` → `guest (*^ω^*)` + 招呼句上屏）。
 
 ---
 
@@ -315,3 +364,9 @@ ambiguous_point → confirm → clarify → asr_failed → idle` 每一步的实
    键盘 `1`~`7` 演示走的是 policy 模式，不代表最终表情逻辑。
 9. **口头反馈靠关键词表**（`scenes.py` 的肯定 / 否定 / 漏拿 / 错拿）：
    现场噪音、方言或换说法会判成「没答上来」，此时按理解状态重新复述，不会误授权。
+10. **位置自检只管 GTK 窗口这条路径**：`--serve-only` 或没装 WebKit 时用浏览器看页面，
+    没有窗口可挪，`placement` 记 `no-window`；浏览器窗口跑到哪块屏不归本模块管。
+11. **挪窗依赖 X11 的客户请求被采纳**：本机 GNOME/X11 实测有效。Wayland 下合成器
+    一般不允许客户端自行定位，这套纠正会退化成「记状态、挪不动」；未在本机验证。
+    另外若 WM 连续 6 次拒绝我们的定位，即时纠正会停手（避免与 WM 死磕），
+    等下一轮巡检再试——此时 `placement.status` 会停在 `repin`，`ctl placement` 能看出来。

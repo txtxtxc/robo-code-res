@@ -145,6 +145,36 @@ def cmd_link(args):
     return 0
 
 
+def cmd_placement(args):
+    method = "POST" if args.check else "GET"
+    status, body = _request(args.url, method, "/api/placement", {} if args.check else None)
+    if args.json:
+        # 裸 JSON，方便管道；出错时仍走 _show 带上状态码
+        if status < 400:
+            print(json.dumps(body, ensure_ascii=False, indent=2))
+            return 0
+        return _show(status, body)
+    if status >= 400:
+        return _show(status, body)
+    p = body.get("placement") or {}
+    if not p:
+        print("还没有自检记录（界面窗口没起来？先跑 python3 -m zhike.orchestration.face）")
+        return 0
+    mode = {"fullscreen": "整屏钉住", "geometry": "几何定位"}.get(p.get("pin_mode"), "-")
+    print("%-13s 第 %s 次 · %s · 目标 %s · 窗口 %s · %s"
+          % (p.get("status"), p.get("checks"), mode, p.get("target"),
+             _fmt_win(p.get("window")), p.get("detail")))
+    for m in p.get("monitors") or []:
+        print("  屏 %s" % m)
+    return 0
+
+
+def _fmt_win(g):
+    if not g:
+        return "未知"
+    return "%dx%d+%d+%d" % (g["width"], g["height"], g["x"], g["y"])
+
+
 def cmd_scene(args):
     payload = {"type": "scene", "scene": args.name}
     if args.text:
@@ -295,6 +325,11 @@ def main(argv=None):
 
     sub.add_parser("link", help="联动层现场：pending / 最近判定 / 最近翻译").set_defaults(
         func=cmd_link)
+
+    p = sub.add_parser("placement", help="窗口位置自检：是否还贴在外接屏上")
+    p.add_argument("--check", action="store_true", help="催一次立即自检并等结果")
+    p.add_argument("--json", action="store_true", help="原样打印 JSON")
+    p.set_defaults(func=cmd_placement)
 
     p = sub.add_parser("scene", help="按情境名整屏切换")
     p.add_argument("name")

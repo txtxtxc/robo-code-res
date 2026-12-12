@@ -255,6 +255,28 @@ class FaceState:
         self.image = None
         self.image_mime = None
         self.image_version = 0
+        # 窗口位置自检结果（face.py 每分钟写一次）。纯遥测，不参与渲染，
+        # 所以只存不推——否则每秒一次的 SSE 会让 800×800 屏白白重绘。
+        self.placement = None
+        self._placement_probe = None
+
+    # --------------------------------------------------------- 位置自检遥测
+
+    def set_placement_probe(self, probe):
+        """注入「立即自检」的回调（face.py 用它把检查丢进 GTK 主循环）。"""
+        self._placement_probe = probe if callable(probe) else None
+
+    def placement_probe(self):
+        return self._placement_probe
+
+    def set_placement(self, info):
+        """记录一轮位置自检。非字典一律丢掉，免得把 None 之类写进快照。"""
+        if not isinstance(info, dict):
+            return False
+        with self._lock:
+            self.placement = dict(info)
+            self.placement.setdefault("checked_ms", self._clock())
+        return True
 
     # ------------------------------------------------------------------ 订阅
 
@@ -383,6 +405,7 @@ class FaceState:
                 "image_mime": self.image_mime,
                 "last_event": self.last_event,
                 "last_reject": self.last_reject,
+                "placement": self.placement,
                 "ts_ms": self.updated_ms,
             }
 
