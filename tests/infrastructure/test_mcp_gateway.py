@@ -117,12 +117,14 @@ def bearer_literals(text):
 class SecretHygieneTest(unittest.TestCase):
     """本分支新增/改动的每个文件都不许带现场地址或凭据片段。"""
 
-    FILES = ("zhike/infrastructure/mcp_gateway.py", "zhike/protocol.py",
+    FILES = ("zhike/infrastructure/mcp_gateway.py", "zhike/infrastructure/robot_link.py",
+             "zhike/protocol.py",
              "zhike/orchestration/mock_run.py", "qoder_agent/tools/gateway_smoke.py",
              "qoder_agent/tools/lite_mcp_check.py", "qoder_agent/README.md",
              "qoder_agent/DEPLOY_NOTES.md", "qoder_agent/QODER-AGENT.md",
              "qoder_agent/LA_HANDOFF_REPLY.md",
-             "ubuntu_edition/physbrain.py", "tests/infrastructure/test_mcp_gateway.py")
+             "ubuntu_edition/physbrain.py", "tests/infrastructure/test_mcp_gateway.py",
+             "tests/infrastructure/test_robot_link.py")
 
     def test_harness_covers_its_own_branch_files(self):
         missing = [rel for rel in self.FILES if not os.path.isfile(os.path.join(REPO, rel))]

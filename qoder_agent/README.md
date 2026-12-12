@@ -16,6 +16,7 @@ SDK 上跑通的**最小代码补丁**。
 | [LA_HANDOFF_REPLY.md](LA_HANDOFF_REPLY.md) | 对 `zhike/execution/TXC_HANDOFF.md` 的回执：gateway/protocol 验收方式、MCP 三终端启动参数、token 分发、遥操与 MCP 是否共用数据源、Issue A/B 答复、请 la 定的两件事 |
 | [tools/lite_mcp_check.py](tools/lite_mcp_check.py) | 只读连接自检脚本（不依赖 Qoder；不 arm、不发运动指令）。token 从 `--token` 或本机 token 文件读取，脚本内无明文凭据 |
 | [tools/gateway_smoke.py](tools/gateway_smoke.py) | **真机网关只读烟测**：走 `McpGateway` + `RobotAdapter.probe_readonly()`，带只读守卫（运动工具在本地被拦）。`--fake` 用假传输自检，不联网 |
+| `../zhike/infrastructure/robot_link.py` | 第 3 步（a）的桥：`RobotAdapter` 的 feedback/health → 前台屏已有的六个事件名。测试 `../tests/infrastructure/test_robot_link.py`（17 项），物理屏热测记录见 [DEPLOY_NOTES.md §9](DEPLOY_NOTES.md) |
 | `../ubuntu_edition/physbrain.py` | 代码补丁：适配 mcp SDK 2.x 的 `streamable_http_client`（详见下一节） |
 
 ## PhysBrain MCP 适配器补丁
@@ -149,6 +150,20 @@ la probe_readonly: pass=9 degraded=1(planning) block=1(depth)  守卫拦截 0 �
   收口，别再各写一套。
 
 顺序不变：**先等栈起来跑通 `gateway_smoke.py`**，在没拿到真机 `capabilities` 之前不写按钮语义。
+
+### 桥已落地（2026-12-12）
+
+栈起来后按上面的口径写了 `zhike/infrastructure/robot_link.py`：`RobotLink` 吃
+`{命令或任务 id: item_id}` 的绑定，把 `completed/failed/cancelled/...` 翻成
+`done` / `miss`，`accepted/running` 与 `health` 只进遥测；`arm` 与 `stop` 原样透传，
+桥里没有任何自动 arm 路径。**没动 `zhike/orchestration/` 一行**，只调它的
+`POST /api/event` 或进程内同一个 `FaceState`。
+
+物理屏（`HDMI-1-0` 800×800）热测通过，细节与两张待决事项见
+[DEPLOY_NOTES.md §9](DEPLOY_NOTES.md)：成功链 `executing → done → idle`、失败链
+`miss → error` 都在真屏上抓到图；真机 MCP 的 `status/probe/health` 跑完屏状态一字未动。
+其中一条要人定：**原文 `reason` 现在只在 `/api/state` 里，前台页面 error 态显示的是
+`note`（「请确认后我继续」）**——要不要把「夹爪未触达：空抓」印给客人看，是文案决定，不是桥决定。
 
 ## 快速开始
 

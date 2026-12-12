@@ -124,11 +124,11 @@ PhysBrain 走现场 MCP 端点，token 从 `PHYSBRAIN_MCP_TOKEN` 读取，`dry_r
 | tests/ubuntu_edition | 53 | OK |
 | tests/visual_language_agent | 109 | OK |
 | tests/protocol | 14 | OK |
-| tests/infrastructure | 29 | OK |
+| tests/infrastructure | 46 | OK（第 9 节的桥 17 项在内） |
 | tests/orchestration | 74 | OK（1.0 s，`160e199` 带进来的屏显状态机） |
 | tests/qianduan_demo1 | 25 | OK（`310ec69`，Chen 的语音面板） |
 
-合计 602 项，全部通过；本分支 `qoder_agent` 已并入 `origin/ctl_language`（`b4e6751`），
+合计 619 项（2026-12-12 复跑，含第 9 节新增的 17 项），全部通过；本分支 `qoder_agent` 已并入 `origin/ctl_language`（`b4e6751`），
 唯一冲突是 `zhike/orchestration/__init__.py` 的 add/add，按他们的包导出为准，
 `mock_run` 只留作 `python3 -m zhike.orchestration.mock_run` 入口。
 language 的 2 项 PortAudio error 已随第 2 节方案消失；跑测试前先
@@ -215,3 +215,54 @@ ros2 launch lite_frame_service frame_server.launch.py
   「本服务不做限幅，硬限位与急停在 `lite_move_controller`（limit_guard 与四道闸门）里」。
   也就是**现在这条链路没有任何软件限幅**，任何运动都必须先把 Move 起起来再说。
 - 任何运动：没 arm、没动、没标定。收工用 `tools/safe_stop.sh`，不要 Ctrl-C。
+
+## 9. 执行反馈 → 前台屏的桥（2026-12-12 热测）
+
+代码 `zhike/infrastructure/robot_link.py`（`RobotLink` / `ScreenSink` / `reason_from`），
+测试 `tests/infrastructure/test_robot_link.py` 17 项；`tests/infrastructure` 合计 46 项 OK。
+
+映射只吃他们已有的六个事件名，不新增协议面：
+
+| la 的反馈 | 屏上事件 | 说明 |
+|---|---|---|
+| `accepted` / `running` | — | 只进 `link.telemetry`，不打扰客人 |
+| `completed`（该物品绑定的步骤全落定） | `done` | 同物品多条任务要数齐 |
+| `failed` / `cancelled` / `unknown` / `rejected` | `miss` + `item_id` + 原文 `reason` | `cancelled` 走 miss 不走 reset：东西确实没送到，清单得留着补单 |
+| 未登记 `item_id` 的步骤（复位、预定位…） | — | 屏上语义是「您还有 X 没拿」，没有 X 就不能发 |
+
+### 9.1 物理屏热测（不是浏览器截图）
+
+`HDMI-1-0` 800×800 @ `+2560+0`，`python3 -m zhike.orchestration.face` 的窗口 pid 96681；
+抓图 `ffmpeg -f x11grab -video_size 800x800 -i :1+2560,0`，产物在 `runtime/hot_test/`（gitignore）。
+脚本 `runtime/hot_test/hot_run.py` 是一次性的，不入库。
+
+- **A 成功链**：`reset` → `order_updated`(纸杯×2) → `confirmed` → 屏进 `executing`
+  （截图 `panel_a2_executing.png`：`(≧∇≦)` + 「好的，马上为您取」+ 纸杯 ×2 S1 ●）→
+  mock 适配器 `submit` 后手动时钟轮询 **1280 次** → 桥自己推 `done` → 屏回 `idle`。
+- **B 失败链**：`miss` 后屏进 `error`（`panel_b2_miss.png`：`O_o` +
+  「您还有瓶装水没拿」+ 清单保留 water×1 S2 ●），`/api/state` 的
+  `reason = "夹爪未触达：空抓"` 原文没被改写。
+- **C 真机只读**：`McpGateway` 外面套 `gateway_smoke.ReadOnlyGuard`，
+  `status` / `probe` / `health` 跑完屏状态 `error → error` 一字未动，
+  桥推给屏的事件仍然只有 A/B 那两条；`probe` 与 8.3 完全一致
+  （`pass=9 degraded=1 block=1`，block 只来自 depth）。
+
+### 9.2 顺带钉死的两个事实
+
+1. **`arm(False)` 的闸门在 la 的驱动里，不在守卫里**：`zhike/execution/drivers/mcp.py:204`
+   对 `confirm is not True` 直接本地返回 `NOT_ARMED`，**连 `arm` 工具都不发**——
+   本次守卫拦截 0 项就是这么来的。桥的 `arm(confirm=False)` 只是把这条透传出来，
+   不做任何默认放行。
+2. ⚠️ **原文原因目前上不了屏面**：`state.py` 把 `reason` 存进快照，但
+   `zhike/orchestration/web/face.js:21` 是 `s.note || (state==="error" ? s.reason : "")`，
+   而 error 态的 `note` 恒为「请确认后我继续」，于是 `reason` 只在 `/api/state` 可见。
+   这属于**面向客人的文案决定**（前台屏不该印「夹爪未触达：空抓」这种工程术语），
+   所以我没动 `zhike/orchestration`——要上屏建议加操作员态而不是改客人态。
+
+### 9.3 还没做的
+
+- 真机的运动反馈→屏：没 arm、没动，A/B 的 `done`/`miss` 由 mock 适配器喂；
+  桥本身对 `mcp` 与 `mock` 两种 adapter 是同一条代码路径（见 `MockAdapterLoopTest`）。
+- 操作员界面（下单→提交→单步）还没接：`RobotLink.register` 的 `命令/任务 → item_id`
+  绑定目前由调用方给，桥不去猜订单内容。
+
