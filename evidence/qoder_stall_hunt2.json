@@ -1,0 +1,47 @@
+{
+  "record": "阈值改回官方 200 ms 后的停摆复现尝试与既有假设的推翻",
+  "wall_window": [1797073405, 1797074650],
+  "verdict": "NOT_REPRODUCED_at_official_200ms_and_leading_hypothesis_falsified",
+  "threshold_revert": {
+    "method": "运行时 ros2 param set，未重启 Move、未改任何文件",
+    "why_no_restart": "重启会让桥进 SAFE_HOLD，无刚度窗口内手臂曾下沉约 0.2 rad；且上次 SIGINT 留下 gripper_node/lite_ik_node/task_target_adapter 孤儿导致双实例抢源",
+    "values": {"state_timeout_ms": "600.0 -> 200.0", "bridge_status_timeout_ms": "200.0"},
+    "confirmed": "两次 ros2 param get 均返回 200.0",
+    "note": "该改动是运行时的，重启会回到 .work/lmc_state600.yaml 的值；官方原文件一直是 200.0，未动过"
+  },
+  "exposure_under_200ms": {
+    "duration": "约 20 分钟在线，其中含 55 s 的 20 Hz ik_query 负载",
+    "state_fresh_violations": 0,
+    "log_match_count_before_and_after": "1 -> 1（无新增）",
+    "move_state": "RUNNING / bridge_authorized=true / ACTIVE，frames_published 持续增长到 212652"
+  },
+  "publisher_is_definitely_fresh": {
+    "method": "独立进程 RELIABLE + depth1000 订阅 /joint_states，同时比较到达间隔与 header.stamp 间隔",
+    "idle_40s": {"frames": 3952, "max_arrival_gap_ms": 334.1, "max_stamp_gap_ms": 12.6, "unreceived_frames": 65},
+    "load_40s": {"frames": 3951, "max_arrival_gap_ms": 327.3, "max_stamp_gap_ms": 12.4, "unreceived_frames": 32},
+    "reading": "stamp 间隔从未超过 12.6 ms -> ros2_control 的发布回路没有停过；到达间隔的 330 ms 全部分别出现在各自探针启动后 1.4-3.7 s，是 DDS 参与者发现/匹配抖动，属于测量侧假象",
+    "consequence": "此前用『外部到达间隔仍是 10 ms』反证发布器没掉线，逻辑成立但证据类型太弱；现在用 stamp 直接证明发布端健康"
+  },
+  "hypotheses_now_rejected": {
+    "Move 同步调用 lite_ik_node 的 QueryIk 把回调组占住": "Move 的 Service Clients 只有 /lite_bridge 的 get_status/set_mode/set_source，没有通往 lite_ik_node 的客户端；IK 是它进程内的 pick_ik/PickIkPlugin",
+    "ik_query 求解耗时可达 330 ms 从而独占回调组": "受控 20 Hz 负载下 Move 的 ik_query RTT 为 p50 5.42 / p95 7.53 / max 27.52 ms（598 次），远够不到 200 ms 阈值；上一轮出现的 330.74/325.48 ms 两个尖峰都落在负载进程自己启动后的前几次调用，是它自己的发现抖动而非求解耗时",
+    "整机周期性冻结": "同一时刻 Move 的 frames_published 照常增长（200 ms 内 +30），且 stamp 连续，说明没有整机停摆",
+    "cgroup CPU 配额限流": "cpu.stat 里没有 nr_throttled 字段，未配置配额",
+    "绑核导致的 CPU 争用": "move/ik/control/bridge/motion_server 的 Cpus_allowed_list 全是 0-15",
+    "RT 调度缺失或竞争": "所有控制进程均为 SCHED_OTHER、ni=0，内核是 generic PREEMPT_DYNAMIC"
+  },
+  "measurement_pitfalls_fixed_this_round": [
+    "/proc/PID/comm 被内核截断到 15 字符：move_controller_node -> move_controller，ros2_control_node -> ros2_control_no。因此 qoder_sched_probe.py 之前只覆盖到 bridge_node 和 lite_ik_node，从未看到 Move —— 那轮『空闲无停摆』的结论对 Move 无效。已改为前缀匹配",
+    "/proc/PID/task/TID/schedstat 的第 2 列（等待时间）对阻塞在 futex 的睡眠线程会凭空跳增（实测 20 ms 窗口内报 333 ms、甚至 5000 ms），不能用作抢占证据。已弃用，改为只用线程状态计数 + schedstat 第 1 列 run_time",
+    "/proc/PID/stat 的 utime/stime 在 CLK=100 下只有 10 ms 粒度，配 25 ms 采样无法分辨 300 ms 事件。已改为按线程求和 schedstat run_time（ns）",
+    "Node 没有 spin_once，必须 rclpy.spin_once(node)；写错会让两个订阅静默收不到任何数据（表现为 js_frames=0）",
+    "pgrep -f 'qoder_stamp_log.py' 会匹配到含同一字符串的 shell 包装进程，导致等待循环永不退出"
+  ],
+  "still_unexplained": {
+    "observed": "此前真实记录的 227/329/340/382/383 ms 失鲜（Move 自己的 steady_clock 计时，非外部推断）",
+    "condition_diff": "那些事件出现在预摆位 + demo 运行 + lite_ik_node RECOVERY + MCP 与 --check-only 并发的重负载时段；本轮受控 ik_query 负载与空载都没能让它复现",
+    "status": "未定位。当前证据只排除了发布端、IK 往返耗时、整机冻结、cgroup 限流、绑核与 RT 竞争这几条",
+    "next_if_needed": "要再抓必须在同等负载下复现（预摆位 + demo 运行），并把 stamp 对照与 Move 自身的 state_fresh 行放进同一时间轴；本轮的探针已具备该能力"
+  },
+  "safety": "全程未修改仓库任何原文件，未绕过仲裁，未清障重试；双臂仍由 Move 主动保持在 demo 准备位"
+}

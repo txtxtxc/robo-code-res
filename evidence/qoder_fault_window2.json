@@ -1,0 +1,66 @@
+{
+  "record": "FAULT 故障窗口记录（第二次复现，用于根因定位；未做任何清障重试）",
+  "trial_blocked": "20 秒左圆右方未执行：run_circle_square 要求从已授权的 MIT STANDBY 启动，当前 FAULT",
+  "fault_event": {
+    "wall": 1797071476.833458,
+    "log_line": 136,
+    "level": "WARN",
+    "text": "state_fresh=false：/joint_states 年龄 227 ms（阈值 200 ms）、stateReady=1、目标年龄 16 ms（阈值 60 ms）",
+    "resulting_state": {
+      "state": 8,
+      "state_name": "FAULT",
+      "state_detail": "运行中 /joint_states 失鲜",
+      "bridge_authorized": false,
+      "bridge_active_source": "",
+      "bridge_arbitration_state": "IDLE"
+    }
+  },
+  "key_negative_evidence": {
+    "stream_was_not_interrupted": "FAULT 之后每条 5 秒诊断仍为 /joint_states 年龄 当前 7 ms，最大永久停在 227 ms（单次尖峰被锁存）",
+    "external_probe": "同一时段 .work/qoder_trial_raw.jsonl 实测 2270 帧，间隔 ~10 ms；ros2 topic hz = 99.848 / 99.990，min=max=0.010s；check-only 自述 1 s 内 100 帧、有效帧最大间隔 11 ms",
+    "conclusion": "不是发布者掉线，而是 Move 节点自身有 ~227 ms 没有执行 /joint_states 回调",
+    "age_is_not_stamp_based": "libmove_controller_node_runtime.so 链接 std::chrono::steady_clock::now()，未用 header.stamp 求龄，因此该年龄等价于回调执行时刻的到达年龄"
+  },
+  "leading_hypothesis": {
+    "statement": "Move 的某个回调（疑似对 lite_bridge 的同步 get_status 或对 lite_ik_node 的 QueryIk）在互斥回调组内占用过久，饿死了 /joint_states 回调，使其 steady-clock 年龄越过 200 ms 阈值。",
+    "status": "未被证实，仅为当前最简解释",
+    "supporting_facts": [
+      "诊断行持续统计“桥 get_status 超时 0 次”，说明 Move 会同步调用桥的 get_status（0 次超时只排除超时，不排除 200 ms 以内的阻塞）",
+      "control_rate=100 / ik_rate=25，存在周期性 IK 往返",
+      "move_controller_node 有 22 线程，但同组回调不会并发",
+      "尖峰出现在有并发活动的时刻（MCP arm/move/hold 之后、以及我启动 run_circle_square --check-only 的 IK 预检窗口内），纯空闲期未出现"
+    ],
+    "counter_evidence": [
+      "上一会话的首次 FAULT 并未伴随 --check-only，因此 IK 预检不是唯一触发条件",
+      "tick 自身耗时平均 0.3 ms / 最大 2.2 ms，说明不是计算慢，而是被别的东西阻塞"
+    ]
+  },
+  "co_occurrence": {
+    "my_action": "run_circle_square.py --check-only 于 FAULT 前数秒启动（时间窗重叠）",
+    "note": "可能由该次 IK 预检争用触发，但样本量为 1，不作为因果结论"
+  },
+  "machine_state": {
+    "nproc": 16,
+    "load_average": [4.89, 4.14, 3.85],
+    "saturated": false,
+    "top_cpu": ["firefox 41.8%", "frame_server 27.1%", "motion_server 19.8%", "realsense2_camera 17.3%"],
+    "move_threads": 22
+  },
+  "pre_fault_success_this_session": {
+    "single_joint_trial": "实测位移 +0.029588 rad / 请求 0.03，见 qoder_trial_pass.json",
+    "meaning": "运动链本身已通，FAULT 是运行期反复出现的软闭锁，不是接线或控制器选择错误"
+  },
+  "rule_followed": "按既定约定：再次失鲜进入 FAULT 即停止派发运动、只记录故障窗口，不调用 clear_fault 做循环清障重试",
+  "official_defaults_observed": {
+    "readme_20s_command": "ros2 run lite_move_controller run_circle_square.py --enable-gripper --duration 20 --speed 0.01 --stats-file ...",
+    "trajectory_range": "左圆直径 12 cm、右方圆角正方形边长 8 cm（README 第 54 行）",
+    "wrapper_env_defaults_not_applied": "DURATION=200 SPEED=0.01 PREPOSE=30 PLANE=vertical DIST_SYM=0.20 属 run_circle_square.sh，直跑 .py 时不生效",
+    "safety_note": "12 cm / 8 cm 的幅度本身与当前摆位（tip z≈0.23 m）不相冲突，几何不是本次阻断项"
+  },
+  "next_single_shot_plan_requiring_confirmation": [
+    "先挂 30–60 s 只读监视器，同时记录 /joint_states 的到达间隔与 Move 自报年龄，确认尖峰只与某类活动共现",
+    "现场人员确认后，做一次 /lite_move_controller/clear_fault，确认回到 STANDBY 且 bridge_authorized=true（这是单次受控恢复，不是循环重试）",
+    "随后立即执行官方 20 秒命令，不叠加其它 ROS 活动（尤其不并发 run_circle_square --check-only 或相机负载）",
+    "若同窗口再次 FAULT，则阻塞源基本落在 Move 自身的同步调用，届时把 .work 记录交给官方，而不是我们继续清障"
+  ]
+}

@@ -1,0 +1,72 @@
+{
+  "schema_version": "1.1",
+  "scene_id": "scene_fixture_001",
+  "ts_ms": 1000,
+  "mode": "replay",
+  "frame_refs": [
+    {
+      "camera_id": "head",
+      "frame_id": "frame_head_0001",
+      "ts_ms": 980,
+      "image_path": "fixtures/head_0001.jpg",
+      "depth_path": null,
+      "depth_unit_m": null,
+      "calibration_revision": null
+    }
+  ],
+  "sources": [
+    {"source_id": "S1", "item_id": "cup", "availability": "available",
+     "count_estimate": null, "confidence": 0.6},
+    {"source_id": "S2", "item_id": "cup", "availability": "available",
+     "count_estimate": null, "confidence": 0.6},
+    {"source_id": "S3", "item_id": "water", "availability": "available",
+     "count_estimate": null, "confidence": 0.5}
+  ],
+  "drops": [
+    {"drop_id": "D_LEFT", "occupancy": "clear", "visible_counts": {}},
+    {"drop_id": "D_CENTER", "occupancy": "clear", "visible_counts": {}},
+    {"drop_id": "D_RIGHT", "occupancy": "clear", "visible_counts": {}}
+  ],
+  "visitor_source_order": ["S1", "S2", "S3"],
+  "visitor_drop_preference": ["D_LEFT", "D_CENTER", "D_RIGHT"],
+  "pointing_candidates": [
+    {"item_id": "cup", "source_id": "S1", "score": 0.7,
+     "reference_id": "ref_red", "target_id": "cup_red_01",
+     "started_at_ms": 700, "ended_at_ms": 1100},
+    {"item_id": "cup", "source_id": "S2", "score": 0.65,
+     "reference_id": "ref_green", "target_id": "cup_green_01",
+     "started_at_ms": 1200, "ended_at_ms": 1600}
+  ],
+  "gestures": [],
+  "quality": "degraded",
+  "notes": [
+    "联调 fixture：不是相机采集，不是真机证据；depth_path 为 null 表示没有真实深度",
+    "visitor_source_order 只是访客视角的展示顺序，不代表 S1 一定是红杯所在"
+  ],
+  "objects": [
+    {
+      "target_id": "cup_red_01",
+      "item_id": "cup",
+      "attributes": {"color": "red"},
+      "source_id": "S1",
+      "observations": [
+        {"camera_id": "head", "frame_id": "frame_head_0001",
+         "bbox_norm": [0.18, 0.42, 0.32, 0.66]}
+      ],
+      "pose": null,
+      "track_status": "stable"
+    },
+    {
+      "target_id": "cup_green_01",
+      "item_id": "cup",
+      "attributes": {"color": "green"},
+      "source_id": "S2",
+      "observations": [
+        {"camera_id": "head", "frame_id": "frame_head_0001",
+         "bbox_norm": [0.55, 0.40, 0.70, 0.64]}
+      ],
+      "pose": null,
+      "track_status": "stable"
+    }
+  ]
+}

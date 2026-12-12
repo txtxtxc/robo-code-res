@@ -1,0 +1,87 @@
+{
+  "mode": "mock",
+  "driver": "mock",
+  "protocol_version": "1.1",
+  "motion_submission_mode": "single_global_target",
+  "dual_arm_mode": "coordinated_joint_target",
+  "skills": {
+    "dir": "zhike/execution/examples/skills",
+    "profiles": [
+      "transfer_one.mock",
+      "transfer_one.isolated.mock",
+      "cap_bottle.mock"
+    ],
+    "grasp_profile_map": {
+      "cup_shared_demo": "transfer_one.mock",
+      "cup_iso_demo": "transfer_one.isolated.mock",
+      "water_demo": "transfer_one.mock",
+      "cap_demo": "cap_bottle.mock"
+    },
+    "default_transfer_profile": "transfer_one.mock",
+    "default_cap_profile": "cap_bottle.mock"
+  },
+  "validated_skill_profiles": ["transfer_one.isolated.mock"],
+  "capabilities": {
+    "supports_dual_transfer": true,
+    "supports_execute_batch": true,
+    "supports_cap_bottle": true,
+    "supports_bimanual_grasp": false,
+    "max_parallel_tasks": 2
+  },
+  "routes": [
+    {"item_id": "cup", "source_id": "S1", "drop_id": "D_LEFT", "arms": ["left"], "grasp_profiles": ["cup_iso_demo"]},
+    {"item_id": "cup", "source_id": "S2", "drop_id": "D_RIGHT", "arms": ["right"], "grasp_profiles": ["cup_iso_demo"]},
+    {"item_id": "water", "source_id": "S3", "drop_id": "D_CENTER", "arms": ["left", "right"], "grasp_profiles": ["water_demo"]},
+    {"item_id": "bottle", "source_id": "S1", "drop_id": "D_CENTER", "arms": ["left"], "grasp_profiles": ["cap_demo"]}
+  ],
+  "limits": {
+    "speed_scale_min": 0.05,
+    "speed_scale_max": 1.0,
+    "pose_linear_max_distance_m": 0.15,
+    "pose_linear_max_rotation_rad": 0.60,
+    "trajectory_max_s": 30.0,
+    "first_power_on_speed_scale_max": 0.2
+  },
+  "batch": {"conflict_policy": "reject", "dual_arms": ["left", "right"]},
+  "journal": {"recover_on_startup": true, "fsync": true},
+  "hardware_profile": {
+    "base_mobile": false,
+    "reference_plane_id": "P_A",
+    "reference_height_m": null,
+    "layout_revision": "L1-simulated",
+    "calibration_revision": null,
+    "gripper_variant": "pla",
+    "camera_ids": ["head", "left_wrist", "right_wrist"]
+  },
+  "clock_kind": "manual",
+  "clock_start_ms": 0,
+  "poll_ms": 100,
+  "health": {
+    "planning_stuck_s": 10.0,
+    "progress_stall_s": 8.0,
+    "in_flight_warn_s": 120.0,
+    "timeout_s": 2.0,
+    "include_gripper": true
+  },
+  "mock": {
+    "armed": true,
+    "stop_unsupported": false,
+    "planner_available": true,
+    "supports_bimanual_hold": true,
+    "timings": {
+      "joint_ms": 400,
+      "pose_ms": 300,
+      "gripper_open_ms": 600,
+      "gripper_close_ms": 500,
+      "plan_ms": 150
+    },
+    "injections": []
+  },
+  "artifact": {
+    "supported_format_versions": ["physbrain.pose.v1"],
+    "accepted_frames": ["world_root"],
+    "accepted_conventions": ["world_root"],
+    "task_type_profile_map": {"pose_target": "transfer_one.isolated.mock"},
+    "max_bytes": 8388608
+  }
+}

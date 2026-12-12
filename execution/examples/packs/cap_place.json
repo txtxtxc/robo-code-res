@@ -1,0 +1,34 @@
+{
+  "profile_id": "cap_place",
+  "skill": "cap_bottle",
+  "protocol_version": "1.1",
+  "validated": false,
+  "simulated": true,
+  "applies_to": {"actions": ["cap_bottle"]},
+  "default_arm": "left",
+  "requires": {"routes": false, "calibration": false},
+  "stages": [
+    {"name": "open", "kind": "gripper_open", "arms": ["{arm}"],
+     "timeout_s": 5, "sim_duration_ms": 100, "resources": ["arm:{arm}"]},
+    {"name": "approach", "kind": "joint", "arms": ["{arm}"],
+     "named": {"{arm}_shoulder_pitch": 0.25, "{arm}_elbow_pitch": -0.45},
+     "speed_scale": 0.1, "timeout_s": 8, "sim_duration_ms": 150, "resources": ["arm:{arm}"]},
+    {"name": "grasp_cap", "kind": "gripper_close", "arms": ["{arm}"],
+     "min_opening_m": 0.006, "timeout_s": 6, "sim_duration_ms": 150,
+     "resources": ["arm:{arm}", "object:{target_id}"]},
+    {"name": "align", "kind": "joint", "arms": ["{arm}"],
+     "named": {"{arm}_wrist_yaw": 0.0, "{arm}_wrist_roll": 0.0},
+     "speed_scale": 0.1, "timeout_s": 8, "sim_duration_ms": 150,
+     "resources": ["arm:{arm}", "object:{target_id}"]},
+    {"name": "release", "kind": "gripper_open", "arms": ["{arm}"],
+     "timeout_s": 5, "sim_duration_ms": 100, "resources": ["arm:{arm}"]},
+    {"name": "retract", "kind": "joint", "arms": ["{arm}"],
+     "named": {"{arm}_shoulder_pitch": 0.2, "{arm}_elbow_pitch": -0.35},
+     "speed_scale": 0.1, "timeout_s": 8, "sim_duration_ms": 150, "resources": ["arm:{arm}"]}
+  ],
+  "notes": [
+    "动作包骨架：只做放盖，不做旋合/拧紧，不承诺扭矩或密封",
+    "关节值/位姿均为占位，必须现场录点后替换",
+    "真机启用前改 requires.routes=true、requires.calibration=true"
+  ]
+}

@@ -1,0 +1,58 @@
+{
+  "event": "用户断电再上电后运动链进入 FAULT（非失鲜停摆复现）",
+  "wall_window": [1797075118, 1797075416],
+  "pc_rebooted": false,
+  "processes_survived": {
+    "lite_bringup": [187541, 187570, 187572],
+    "move_chain": [255478, 255482, 255483, 255484, 255485],
+    "note": "上位机未重启（uptime 6h58m），只断/复了电机电源；motion_server(MCP) 早已按上一轮要求停止，未恢复"
+  },
+  "state_before_poweroff": {
+    "wall": 1797075118,
+    "left_elbow_pitch": -1.947987,
+    "right_elbow_pitch": 1.568699,
+    "left_shoulder_pitch": 0.440494,
+    "right_shoulder_pitch": 0.429564,
+    "grippers_m": [0.023518, 0.023509],
+    "effort_nonzero_joints": "12/16（MIT 保持中）"
+  },
+  "state_after_repower": {
+    "wall": 1797075403,
+    "left_elbow_pitch": -0.176185,
+    "right_elbow_pitch": 0.175418,
+    "left_shoulder_pitch": 0.140208,
+    "right_shoulder_pitch": 0.15574,
+    "grippers_m": [0.023484, 0.02354],
+    "effort": "全 16 关节 effort=0 -> 电机已去力矩，双臂自由下落到 HANG 机械位",
+    "elbow_drop_rad": {"left": 1.7718, "right": 1.3933},
+    "joint_feedback": "16 关节位置新鲜可达 -> can0/can1 UP，上电后总线未 bus-off"
+  },
+  "fault_evidence": {
+    "state": 8,
+    "state_name": "FAULT",
+    "state_detail": "底层安全故障：模式 HOLD（mit） controller=hold_controller[active]；仲裁 FAULT active=''  ⚠️ 处于 FAULT：调用 ~/clear_fault 才能恢复仲裁。原因：数据源 'lite_move...'",
+    "bridge_mode": "1 = HOLD",
+    "bridge_arbitration_state": "FAULT",
+    "bridge_active_source": "",
+    "bridge_authorized": false,
+    "joint_target_publisher": "ros2 topic echo /lite_move_controller/joint_target --once 无输出 -> 当前无目标下发活动"
+  },
+  "classification": "断电导致的底层掉力+源失权，属预期后果；与本轮已排除的 200ms 失鲜停摆不是同一事件，本轮未复现失鲜",
+  "recovery_services_available": [
+    "/lite_bridge/clear_fault",
+    "/lite_move_controller/clear_fault",
+    "/lite_bridge/set_mode",
+    "/lite_bridge/set_source",
+    "/lite_move_controller/enable",
+    "/LiteLeftArm/set_enabled",
+    "/LiteRightArm/set_enabled"
+  ],
+  "open_risk_before_enable": {
+    "issue": "Move 记住的上一个是 demo 末端目标（elbow 约 -1.95/+1.57 rad），实测已在 HANG（-0.18/+0.18）。若清障后直接使能并立刻恢复 Kp=20 MIT 保持，两肘有向上猛跳约 1.4-1.8 rad 的风险",
+    "mitigation_required": "使能后必须先核对 Move 的目标是否已重置为实测位；若不是，先把目标写成实测位再抬刚度",
+    "operator_action": "手臂下方空间清空，或人工托住前臂，随时可急停"
+  },
+  "requested_next_motion": "用户要求两只手向前抬 45 度（0.785 rad）——已暂停，等确认恢复顺序",
+  "thresholds": "断电前已把 state_timeout_ms / bridge_status_timeout_ms 运行时改回官方 200.0 并二次 get 验证；重启链路仍会用 .work/lmc_state600.yaml 的 600",
+  "safety": "未修改仓库原文件；未清障、未使能、未派发任何运动；无循环清障"
+}

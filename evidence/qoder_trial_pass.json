@@ -1,0 +1,74 @@
+{
+  "record": "官方流程干净重启后的最小单关节试动结果",
+  "wall_utc_like": 1797071464,
+  "verdict": "PASS_real_motion_observed",
+  "joint": "left_wrist_yaw",
+  "requested_delta_rad": 0.03,
+  "measured_delta_rad": 0.029588,
+  "achievement_ratio": 0.9863,
+  "speed_scale": 0.05,
+  "plan_duration_s": 1.2,
+  "baseline_mean_rad": -0.076741,
+  "final_mean_rad": -0.047153,
+  "target_command_rad": -0.047085,
+  "mcp_counters": {
+    "commands": 1,
+    "rejects": 0,
+    "expired": 0,
+    "plan_attempts": 0,
+    "plan_failures": 0,
+    "tick_errors": 0
+  },
+  "chain_state_after": {
+    "move_state_name": "RUNNING",
+    "move_state_detail": "目标恢复 → 全速下发",
+    "bridge_authorized": true,
+    "bridge_active_source": "lite_move_controller",
+    "bridge_arbitration_state": "ACTIVE",
+    "bridge_mode_name": "TRACKING",
+    "downstream_target_timeouts": 0,
+    "downstream_frames_rejected": 0,
+    "downstream_should_hold": false,
+    "joint_states_age_s": 0.0052,
+    "joint_states_rate_hz": 100.07,
+    "joint_states_max_gap_ms": 12.2,
+    "effort_nonzero": true,
+    "effort_samples": {
+      "right_shoulder_pitch": 0.47212,
+      "left_elbow_pitch": 0.09571
+    }
+  },
+  "command_layer_evidence": {
+    "topic": "/tracking_controller/command",
+    "msg_type": "robstride_msgs/msg/JointCommand",
+    "publisher_count": 1,
+    "publisher_node": "lite_bridge",
+    "motion_command_publisher_count": 1,
+    "motion_command_publisher_node": "lite_move_controller",
+    "cmd_q_ramp": "从 -0.076701 连续爬升到 -0.047085（无跳变、无回放旧目标）",
+    "kp": 20.0,
+    "kd": 1.0
+  },
+  "official_sequence_followed": [
+    "只 SIGINT 旧 motion_server launch 与 Move launch，保留健康的 ros2_control_node / lite_bridge（最小重启）",
+    "ros2 launch lite_move_controller move_controller.launch.py mode:=regular joint_mode:=arms_grippers task_target_format:=tf2",
+    "ros2 service call /lite_move_controller/enable std_srvs/srv/Trigger（README 第 186 行前的 enable 步骤）",
+    "ros2 launch lite_mcp_server motion_server.launch.py（默认 127.0.0.1:8765，与连接器一致）",
+    "arm(confirm) -> move_joints_linear -> hold"
+  ],
+  "first_failure_position": "无（本次链路首次下发即产生真实位移）",
+  "previously_hypothesized_cause_status": {
+    "电机未使能或运行层故障": "不再是当前阻断：干净重启 + 官方 enable 后 effort 立即非零、进入 TRACKING，未使用 /LiteLeftArm/set_enabled",
+    "接错控制器": "排除：tracking_controller/command 唯一写者为 lite_bridge，Move 为 motion_command 唯一发布者，接管首帧 |q_cmd-q_meas|=0.0000",
+    "旧目标残留回放": "排除：重启日志显示“清除运动目标，保持基准重新锚定实测”，命令从实测值起步"
+  },
+  "unresolved": {
+    "joint_states 之前失鲜（229/329 ms > 200 ms 阈值）的底层原因": "本次未复现，原因仍未定位；若再次失鲜进入 FAULT，按约定停止派发运动并记录故障窗口，不循环清障重试"
+  },
+  "safety_notes": [
+    "未修改任何官方代码与保护阈值（含 state_timeout_ms=200）",
+    "未执行 20 秒圆方测试：未确认其实际轨迹范围适合当前摆位且未获现场人员确认，改用 0.03 rad 最小幅度单关节入口",
+    "未使用 --disable-motors（避免失去主动力矩造成下沉）",
+    "safe_stop 的 mine_pids 模式会误伤相机栈（129987/135979/179032/200918），因此采用定向 SIGINT 而非整栈停止"
+  ]
+}

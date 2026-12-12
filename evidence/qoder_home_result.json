@@ -1,0 +1,69 @@
+{
+  "record": "缓缓复位结果 + 夹爪『不动』误判的纠正",
+  "wall_window": [1797073142, 1797073194],
+  "verdict": "HOME_PASS_both_arms_at_demo_grip_gates_now_pass",
+  "action": "回准备位（demo 高位 current -> demo），逐臂单段关节插值，speed_scale=0.1",
+  "motion": {
+    "left": {
+      "plan_duration_s": 6.326,
+      "initial_max_err_rad": 0.3163,
+      "initial_worst_joint": "left_wrist_roll",
+      "final_max_err_rad": 0.0297,
+      "final_worst_joint": "left_shoulder_roll",
+      "note": "首轮 0.0178 rad 判收敛，5 s 后复测涨到 0.0297（见 creep）"
+    },
+    "right": {
+      "plan_duration_s": 5.229,
+      "initial_max_err_rad": 0.2461,
+      "initial_worst_joint": "right_elbow_pitch",
+      "final_max_err_rad": 0.0310,
+      "final_worst_joint": "right_elbow_pitch",
+      "note": "唯一略超 0.03 收段门的关节；力矩 2.21 N·m，为重力负载项"
+    }
+  },
+  "final_checks": {
+    "tip_z_m": {"left": 0.5459, "right": 0.5877},
+    "tip_range_required": "0.50-0.60",
+    "move_state": "RUNNING",
+    "authorized": true,
+    "active_source": "lite_move_controller",
+    "saturated_joints": [],
+    "should_hold": false,
+    "counters": {
+      "commands": 4,
+      "rejects": 0,
+      "expired": 0,
+      "plan_attempts": 0,
+      "plan_failures": 0,
+      "tick_errors": 0,
+      "frames_published": 66992,
+      "frames_rejected": 0,
+      "target_timeouts": 0,
+      "limit_clamped": 0
+    },
+    "ended": "armed=true，未调用 hold/disarm/stop"
+  },
+  "gripper_misjudgment_corrected": {
+    "previous_claim": "夹爪被受理但停在 0.0235 m 不动",
+    "actual": "已全开 opening_m 0.04699 / 0.04700，gap_m 0.09397 / 0.09400，phase=done",
+    "root_of_misread": [
+      "MCP 的 grippers.aborted 写着『no-follow：8 拍滞后 6.3 mm > 4.0 mm』，把一次其实已到达的运动标成中止；硬件层到位，判据层放弃跟随",
+      "motor_monitor.py 第 394 行 scale=1000.0（纯 m->mm，无折半），所以它当时显示 23.5 mm 确实是闭合时刻的旧值，不是单位问题；后来使能 Move 后才真正下发"
+    ],
+    "gates": "G1 数值门（opening_m>=0.045、gap_m>=0.090）现已满足，复位不再被夹爪阻断",
+    "remaining": "no-follow 门（4 mm）对夹爪这类慢执行器偏紧，会把成功误报为中止"
+  },
+  "observed_creep": {
+    "symptom": "到位后左肩滚转 5 s 内从 -0.0178 涨到 -0.0297 rad；左右肘力矩 1.91 / 2.22 N·m 持续不为零",
+    "classification": "Kp=20 的 MIT 保持存在重力稳态下垂，且随时间缓慢增长，不是规划或下发失败",
+    "consequence": "0.03 rad 收段门在静置一段时间后会重新被越过，属预期稳态误差而非新故障",
+    "right_elbow_position_froze": "两次采样 position 完全相同（1.7838463947095127）而 vel/eff 变化，判断为编码器静止量化重复，不是反馈失鲜（age_s 0.004）"
+  },
+  "arbiter_note": "runtime.mode_slot 由 policy 变为 teleop（transitions=2），downstream 仍是 lite_move_controller 且 authorized=true，未发生抢权",
+  "still_masked_not_fixed": "Move 进程 ~15 s 周期的 330-380 ms 回调停摆仍未定位，仅被 state_timeout_ms / bridge_status_timeout_ms=600 遮住（.work/lmc_state600.yaml，仓库原文件未改）",
+  "next_options": [
+    "把两个阈值改回官方 200 ms 并重启 Move，让停摆重新可见以便定位",
+    "放宽夹爪 no-follow 门或对夹爪单独判据，避免成功被误报为 aborted",
+    "如需消除稳态下垂，提高肘/肩 Kp 或接入重力前馈（属官方参数变更，需现场确认）"
+  ]
+}

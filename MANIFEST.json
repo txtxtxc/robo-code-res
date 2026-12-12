@@ -1,0 +1,1040 @@
+{
+ "built_at": "2026-12-12",
+ "files": [
+  {
+   "path": "config/lmc_state600.yaml",
+   "bytes": 2068,
+   "sha256": "1d8a680b44b9bda4",
+   "origin": "~/lite-community/.work/lmc_state600.yaml",
+   "scrubbed": 0
+  },
+  {
+   "path": "ctl/DEPLOY_NOTES.md",
+   "bytes": 15400,
+   "sha256": "fd0ac4d91dfd8da7",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/qoder_agent/DEPLOY_NOTES.md",
+   "scrubbed": 0
+  },
+  {
+   "path": "ctl/LA_HANDOFF_REPLY.md",
+   "bytes": 10531,
+   "sha256": "e28a4b55c17376ee",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/qoder_agent/LA_HANDOFF_REPLY.md",
+   "scrubbed": 0
+  },
+  {
+   "path": "ctl/PROGRESS.md",
+   "bytes": 8882,
+   "sha256": "0ce79428ffbda5f1",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/PROGRESS.md",
+   "scrubbed": 0
+  },
+  {
+   "path": "ctl/QODER-AGENT.md",
+   "bytes": 8819,
+   "sha256": "c604ddab9165944b",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/qoder_agent/QODER-AGENT.md",
+   "scrubbed": 0
+  },
+  {
+   "path": "ctl/VERSIONS.md",
+   "bytes": 3891,
+   "sha256": "2c7d000033af8c1b",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/VERSIONS.md",
+   "scrubbed": 0
+  },
+  {
+   "path": "evidence/qoder_cs20_result.json",
+   "bytes": 4796,
+   "sha256": "fbdfcc913bed3ac0",
+   "origin": "~/lite-community/.work/qoder_cs20_result.json",
+   "scrubbed": 0
+  },
+  {
+   "path": "evidence/qoder_fault_window2.json",
+   "bytes": 4657,
+   "sha256": "a5c6bfcbe436f709",
+   "origin": "~/lite-community/.work/qoder_fault_window2.json",
+   "scrubbed": 0
+  },
+  {
+   "path": "evidence/qoder_home_result.json",
+   "bytes": 3649,
+   "sha256": "6595aab350900d19",
+   "origin": "~/lite-community/.work/qoder_home_result.json",
+   "scrubbed": 0
+  },
+  {
+   "path": "evidence/qoder_info.json",
+   "bytes": 242,
+   "sha256": "40adb38ef7c8b59c",
+   "origin": "~/lite-community/.work/qoder_info.json",
+   "scrubbed": 0
+  },
+  {
+   "path": "evidence/qoder_motor_enable_diagnosis.json",
+   "bytes": 2485,
+   "sha256": "4233c71145fb7259",
+   "origin": "~/lite-community/.work/qoder_motor_enable_diagnosis.json",
+   "scrubbed": 0
+  },
+  {
+   "path": "evidence/qoder_pre_restart_baseline.json",
+   "bytes": 888,
+   "sha256": "98ff633fb615836b",
+   "origin": "~/lite-community/.work/qoder_pre_restart_baseline.json",
+   "scrubbed": 0
+  },
+  {
+   "path": "evidence/qoder_q_after.json",
+   "bytes": 1024,
+   "sha256": "67af45f5f8fd9b10",
+   "origin": "~/lite-community/.work/qoder_q_after.json",
+   "scrubbed": 0
+  },
+  {
+   "path": "evidence/qoder_q_before.json",
+   "bytes": 1019,
+   "sha256": "c7f019fb12bc486d",
+   "origin": "~/lite-community/.work/qoder_q_before.json",
+   "scrubbed": 0
+  },
+  {
+   "path": "evidence/qoder_q_raised.json",
+   "bytes": 1017,
+   "sha256": "4cc0b2584ea4f9fe",
+   "origin": "~/lite-community/.work/qoder_q_raised.json",
+   "scrubbed": 0
+  },
+  {
+   "path": "evidence/qoder_raise45_fault.json",
+   "bytes": 3679,
+   "sha256": "1dda0f54483d623b",
+   "origin": "~/lite-community/.work/qoder_raise45_fault.json",
+   "scrubbed": 0
+  },
+  {
+   "path": "evidence/qoder_repower_fault.json",
+   "bytes": 3156,
+   "sha256": "ba879c278f231358",
+   "origin": "~/lite-community/.work/qoder_repower_fault.json",
+   "scrubbed": 0
+  },
+  {
+   "path": "evidence/qoder_stall_hunt2.json",
+   "bytes": 4933,
+   "sha256": "32c943e87f4b401a",
+   "origin": "~/lite-community/.work/qoder_stall_hunt2.json",
+   "scrubbed": 0
+  },
+  {
+   "path": "evidence/qoder_trial_pass.json",
+   "bytes": 3545,
+   "sha256": "9500cc1e9d5e59e1",
+   "origin": "~/lite-community/.work/qoder_trial_pass.json",
+   "scrubbed": 0
+  },
+  {
+   "path": "evidence/tree_hack.json",
+   "bytes": 0,
+   "sha256": "e3b0c44298fc1c14",
+   "origin": "~/lite-community/.work/tree_hack.json",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/ACTION_PACKS.md",
+   "bytes": 5763,
+   "sha256": "e12af43aa6239418",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/ACTION_PACKS.md",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/ASSEMBLY_SHEET.md",
+   "bytes": 3443,
+   "sha256": "f2f515dfadb09065",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/ASSEMBLY_SHEET.md",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/AUDIT.md",
+   "bytes": 5268,
+   "sha256": "7cad4a4747e9bd7a",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/AUDIT.md",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/DEMO_SCRIPT.md",
+   "bytes": 4315,
+   "sha256": "80cfc979badf377b",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/DEMO_SCRIPT.md",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/DEPTH_CONTRACT.md",
+   "bytes": 4912,
+   "sha256": "dc83ff37deb81621",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/DEPTH_CONTRACT.md",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/EMERGENCY_CARD.md",
+   "bytes": 2286,
+   "sha256": "99fe7b0e5f933d5b",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/EMERGENCY_CARD.md",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/FIELD_TODAY.md",
+   "bytes": 3496,
+   "sha256": "b4419eeaa0793f24",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/FIELD_TODAY.md",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/HANDOFF.md",
+   "bytes": 12672,
+   "sha256": "59e2a6341ee8e6ba",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/HANDOFF.md",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/ISSUES.md",
+   "bytes": 2984,
+   "sha256": "5f0727767e87ca7c",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/ISSUES.md",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/PROBE_CHECKLIST.md",
+   "bytes": 5173,
+   "sha256": "edd4c01a3952c943",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/PROBE_CHECKLIST.md",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/README.md",
+   "bytes": 22361,
+   "sha256": "05ef229ad575c9a4",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/README.md",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/RUNBOOK.md",
+   "bytes": 8528,
+   "sha256": "c166c361b1bde1e6",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/RUNBOOK.md",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/SKILL_CATALOG.md",
+   "bytes": 5712,
+   "sha256": "d5a26e831d6e5bf7",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/SKILL_CATALOG.md",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/TELEOP_STUDIO.md",
+   "bytes": 7702,
+   "sha256": "da54e8b3d3a9270b",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/TELEOP_STUDIO.md",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/TXC_HANDOFF.md",
+   "bytes": 5930,
+   "sha256": "a36aa3dc635ea3f6",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/TXC_HANDOFF.md",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/__init__.py",
+   "bytes": 403,
+   "sha256": "a4e77dd8df352143",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/__init__.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/adapter.py",
+   "bytes": 11045,
+   "sha256": "bc1daaca805f0091",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/adapter.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/artifact_parser.py",
+   "bytes": 14373,
+   "sha256": "c31c7140c1895eb3",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/artifact_parser.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/calibration_io.py",
+   "bytes": 6592,
+   "sha256": "f71afe8b911d4a79",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/calibration_io.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/clock.py",
+   "bytes": 2804,
+   "sha256": "9397e2f9a8db182d",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/clock.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/coordinated_motion.py",
+   "bytes": 32220,
+   "sha256": "d3b1e034d7e7bdbe",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/coordinated_motion.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/coordinates.py",
+   "bytes": 10416,
+   "sha256": "ec0b3d7657164fc5",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/coordinates.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/demo.py",
+   "bytes": 12884,
+   "sha256": "2233336269afcb13",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/demo.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/drivers/__init__.py",
+   "bytes": 1421,
+   "sha256": "9927d7715e6d687a",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/drivers/__init__.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/drivers/base.py",
+   "bytes": 5787,
+   "sha256": "e6268f62baf50f12",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/drivers/base.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/drivers/mcp.py",
+   "bytes": 10426,
+   "sha256": "99b2f78c95f5d2de",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/drivers/mcp.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/drivers/mock.py",
+   "bytes": 25179,
+   "sha256": "1a64d57ec5668d70",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/drivers/mock.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/drivers/organizer.py",
+   "bytes": 2451,
+   "sha256": "d627bab7c72873be",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/drivers/organizer.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/errors.py",
+   "bytes": 4104,
+   "sha256": "756d003491e97fdc",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/errors.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/examples/config.mcp.json",
+   "bytes": 2134,
+   "sha256": "934fbdf1a90b501f",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/examples/config.mcp.json",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/examples/config.mock.json",
+   "bytes": 2849,
+   "sha256": "74b03693bb866263",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/examples/config.mock.json",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/examples/integration/README.md",
+   "bytes": 2795,
+   "sha256": "07e485cf16b1bd30",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/examples/integration/README.md",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/examples/integration/cmd_cap_bottle_1_1.json",
+   "bytes": 814,
+   "sha256": "6f82e6d33fd1ade3",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/examples/integration/cmd_cap_bottle_1_1.json",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/examples/integration/cmd_red_green_1_0.json",
+   "bytes": 498,
+   "sha256": "909a00a151ca6292",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/examples/integration/cmd_red_green_1_0.json",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/examples/integration/cmd_red_green_1_1.json",
+   "bytes": 1247,
+   "sha256": "a39e288244c8666c",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/examples/integration/cmd_red_green_1_1.json",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/examples/integration/scene_red_green_1_1.json",
+   "bytes": 2390,
+   "sha256": "ea04aae9bd55e46c",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/examples/integration/scene_red_green_1_1.json",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/examples/packs/cap_place.json",
+   "bytes": 1691,
+   "sha256": "1102b4f575d6c0a8",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/examples/packs/cap_place.json",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/examples/packs/pick_cup_left.json",
+   "bytes": 1504,
+   "sha256": "6b65c478cedd0262",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/examples/packs/pick_cup_left.json",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/examples/packs/place_cup_left.json",
+   "bytes": 1559,
+   "sha256": "5070c340530fd6b8",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/examples/packs/place_cup_left.json",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/examples/packs/teach_example.json",
+   "bytes": 759,
+   "sha256": "9b8f691e8fe8d8c8",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/examples/packs/teach_example.json",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/examples/skills/cap_bottle.mock.json",
+   "bytes": 3970,
+   "sha256": "10e3b550d7f8edfa",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/examples/skills/cap_bottle.mock.json",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/examples/skills/transfer_one.isolated.mock.json",
+   "bytes": 3024,
+   "sha256": "2a02b7fc387ca3e9",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/examples/skills/transfer_one.isolated.mock.json",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/examples/skills/transfer_one.mock.json",
+   "bytes": 3203,
+   "sha256": "972cfe282fa419a9",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/examples/skills/transfer_one.mock.json",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/executor.py",
+   "bytes": 38561,
+   "sha256": "cb54cb33ee3efed5",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/executor.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/experiments/grasp_compare.md",
+   "bytes": 5325,
+   "sha256": "1559f9f96691c975",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/experiments/grasp_compare.md",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/experiments/grasp_record_cards.md",
+   "bytes": 2470,
+   "sha256": "37302eae55cfe4c0",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/experiments/grasp_record_cards.md",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/experiments/grasp_report_example.md",
+   "bytes": 1740,
+   "sha256": "164a3a868291bb0e",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/experiments/grasp_report_example.md",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/grasp_compare.py",
+   "bytes": 18793,
+   "sha256": "ba4da81f00bb1dd2",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/grasp_compare.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/health.py",
+   "bytes": 7560,
+   "sha256": "0dcddd1b75863a19",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/health.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/journal.py",
+   "bytes": 10064,
+   "sha256": "4ae91ed6143cdb94",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/journal.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/mcp_smoke.py",
+   "bytes": 7398,
+   "sha256": "5464015964c42d3c",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/mcp_smoke.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/probe.py",
+   "bytes": 16359,
+   "sha256": "08735691d4c82ecc",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/probe.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/requirements.txt",
+   "bytes": 798,
+   "sha256": "4ae2fb0e24827afb",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/requirements.txt",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/resources.py",
+   "bytes": 3219,
+   "sha256": "9e602dad8dd4202c",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/resources.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/selfcheck.py",
+   "bytes": 13935,
+   "sha256": "df310dc3ef329ffd",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/selfcheck.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/skills.py",
+   "bytes": 14282,
+   "sha256": "1946c1b3f63ae52d",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/skills.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "execution/teach_in.py",
+   "bytes": 7472,
+   "sha256": "af05378b183f3f79",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res/zhike/execution/teach_in.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "infrastructure/__init__.py",
+   "bytes": 79,
+   "sha256": "6227741ed56d4908",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/zhike/infrastructure/__init__.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "infrastructure/mcp_gateway.py",
+   "bytes": 10364,
+   "sha256": "4739c5ff71829cbf",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/zhike/infrastructure/mcp_gateway.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "infrastructure/robot_link.py",
+   "bytes": 9208,
+   "sha256": "5e464969b44623e1",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/zhike/infrastructure/robot_link.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "qoder_agent/tools/gateway_smoke.py",
+   "bytes": 21419,
+   "sha256": "60f169d6638d0ea2",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/qoder_agent/tools/gateway_smoke.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "qoder_agent/tools/lite_mcp_check.py",
+   "bytes": 5190,
+   "sha256": "e7bfafc98ffc1eab",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/qoder_agent/tools/lite_mcp_check.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "runtime/hot_test/hot_run.py",
+   "bytes": 5750,
+   "sha256": "63026b3afc1f5486",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/runtime/hot_test/hot_run.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "runtime/motion/can_stats.sh",
+   "bytes": 673,
+   "sha256": "88d8dc8e7ec83d29",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/runtime/motion/can_stats.sh",
+   "scrubbed": 0
+  },
+  {
+   "path": "runtime/motion/diag_probe.py",
+   "bytes": 5892,
+   "sha256": "5f0ad2a0f54a144f",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/runtime/motion/diag_probe.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "runtime/motion/min_move.py",
+   "bytes": 12022,
+   "sha256": "95bdb9713f2251d5",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/runtime/motion/min_move.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "runtime/ubuntu_edition_env.sh",
+   "bytes": 362,
+   "sha256": "e464aaae7ea6aa33",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/runtime/ubuntu_edition/env.sh",
+   "scrubbed": 0
+  },
+  {
+   "path": "scripts/qoder_cam.py",
+   "bytes": 5968,
+   "sha256": "2e8e3176c95f0932",
+   "origin": "~/lite-community/.work/qoder_cam.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "scripts/qoder_fk.py",
+   "bytes": 985,
+   "sha256": "382ab2b24997576c",
+   "origin": "~/lite-community/.work/qoder_fk.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "scripts/qoder_grip_probe.py",
+   "bytes": 2172,
+   "sha256": "c9f68849ebcac10b",
+   "origin": "~/lite-community/.work/qoder_grip_probe.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "scripts/qoder_ik_load.py",
+   "bytes": 3496,
+   "sha256": "5a9035c2102fb0c3",
+   "origin": "~/lite-community/.work/qoder_ik_load.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "scripts/qoder_move_tick_watch.py",
+   "bytes": 6189,
+   "sha256": "45e0d44a317bab4a",
+   "origin": "~/lite-community/.work/qoder_move_tick_watch.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "scripts/qoder_probe.py",
+   "bytes": 2301,
+   "sha256": "51cc194662e9b451",
+   "origin": "~/lite-community/.work/qoder_probe.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "scripts/qoder_qsnap.py",
+   "bytes": 1084,
+   "sha256": "8a8667c5af3af58b",
+   "origin": "~/lite-community/.work/qoder_qsnap.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "scripts/qoder_raise45.py",
+   "bytes": 6464,
+   "sha256": "2a5f5682acd9318e",
+   "origin": "~/lite-community/.work/qoder_raise45.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "scripts/qoder_sched_probe.py",
+   "bytes": 6966,
+   "sha256": "0224c3faca9384d7",
+   "origin": "~/lite-community/.work/qoder_sched_probe.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "scripts/qoder_stamp_log.py",
+   "bytes": 3128,
+   "sha256": "3e8a1007bab42d39",
+   "origin": "~/lite-community/.work/qoder_stamp_log.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "scripts/show_circle.sh",
+   "bytes": 2889,
+   "sha256": "5752596bc007753d",
+   "origin": "~/lite-community/.work/show_circle.sh",
+   "scrubbed": 0
+  },
+  {
+   "path": "scripts/verify_env.sh",
+   "bytes": 1910,
+   "sha256": "7787afec8baef53c",
+   "origin": "~/lite-community/.work/verify_env.sh",
+   "scrubbed": 0
+  },
+  {
+   "path": "scripts/wrist_cam_guard.sh",
+   "bytes": 1688,
+   "sha256": "3c513ab86b6b2173",
+   "origin": "~/lite-community/.work/wrist_cam_guard.sh",
+   "scrubbed": 0
+  },
+  {
+   "path": "skills/prime-lite-bringup-check/SKILL.md",
+   "bytes": 7340,
+   "sha256": "ac386a57aea3af51",
+   "origin": "~/.qoder-cn/skills/prime-lite-bringup-check/SKILL.md",
+   "scrubbed": 0
+  },
+  {
+   "path": "skills/prime-lite-home/SKILL.md",
+   "bytes": 5521,
+   "sha256": "a78e096c0ca03f90",
+   "origin": "~/.qoder-cn/skills/prime-lite-home/SKILL.md",
+   "scrubbed": 0
+  },
+  {
+   "path": "skills/prime-lite-nod/SKILL.md",
+   "bytes": 5904,
+   "sha256": "4e3bae9064eedac7",
+   "origin": "~/.qoder-cn/skills/prime-lite-nod/SKILL.md",
+   "scrubbed": 0
+  },
+  {
+   "path": "skills/prime-lite-park-stow/SKILL.md",
+   "bytes": 6980,
+   "sha256": "d3d05cbdcaf5b588",
+   "origin": "~/.qoder-cn/skills/prime-lite-park-stow/SKILL.md",
+   "scrubbed": 0
+  },
+  {
+   "path": "skills/prime-lite-pick-bottle/SKILL.md",
+   "bytes": 12594,
+   "sha256": "7cb63ec7e10d8837",
+   "origin": "~/.qoder-cn/skills/prime-lite-pick-bottle/SKILL.md",
+   "scrubbed": 0
+  },
+  {
+   "path": "skills/prime-lite-pick-bottle/scripts/grasp_pose.py",
+   "bytes": 6592,
+   "sha256": "e8c85ef98a156e9a",
+   "origin": "~/.qoder-cn/skills/prime-lite-pick-bottle/scripts/grasp_pose.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "skills/prime-lite-place-bottle/SKILL.md",
+   "bytes": 7688,
+   "sha256": "980245b129c9b207",
+   "origin": "~/.qoder-cn/skills/prime-lite-place-bottle/SKILL.md",
+   "scrubbed": 0
+  },
+  {
+   "path": "skills/prime-lite-place-bottle/scripts/place_pose.py",
+   "bytes": 3673,
+   "sha256": "7666f8b7c1c436e7",
+   "origin": "~/.qoder-cn/skills/prime-lite-place-bottle/scripts/place_pose.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "skills/prime-lite-wave/SKILL.md",
+   "bytes": 6864,
+   "sha256": "2d7dac158fb5e5fa",
+   "origin": "~/.qoder-cn/skills/prime-lite-wave/SKILL.md",
+   "scrubbed": 0
+  },
+  {
+   "path": "tests/execution/helpers.py",
+   "bytes": 3964,
+   "sha256": "e747a2ae3bcd1a23",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/tests/execution/helpers.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "tests/execution/test_artifact.py",
+   "bytes": 7382,
+   "sha256": "2df2274629a4b8d1",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/tests/execution/test_artifact.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "tests/execution/test_audit_fixes.py",
+   "bytes": 6742,
+   "sha256": "a409f7270c27894c",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/tests/execution/test_audit_fixes.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "tests/execution/test_batch_dual.py",
+   "bytes": 4986,
+   "sha256": "a1e9c5ea44578c79",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/tests/execution/test_batch_dual.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "tests/execution/test_cap_bottle.py",
+   "bytes": 4802,
+   "sha256": "9e0e5e217d0b6d92",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/tests/execution/test_cap_bottle.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "tests/execution/test_capabilities.py",
+   "bytes": 3248,
+   "sha256": "72aa1ccc113e14ba",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/tests/execution/test_capabilities.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "tests/execution/test_config.py",
+   "bytes": 4020,
+   "sha256": "3c147dfc10cb849c",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/tests/execution/test_config.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "tests/execution/test_coordinates.py",
+   "bytes": 7945,
+   "sha256": "b3a564ba4714c42e",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/tests/execution/test_coordinates.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "tests/execution/test_fixtures.py",
+   "bytes": 4958,
+   "sha256": "2100a15d416289a9",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/tests/execution/test_fixtures.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "tests/execution/test_gaps.py",
+   "bytes": 8587,
+   "sha256": "b690fdba1697d763",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/tests/execution/test_gaps.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "tests/execution/test_grasp_compare.py",
+   "bytes": 10348,
+   "sha256": "a423ae268477cfcd",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/tests/execution/test_grasp_compare.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "tests/execution/test_health.py",
+   "bytes": 10131,
+   "sha256": "b503297477805dab",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/tests/execution/test_health.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "tests/execution/test_idempotency.py",
+   "bytes": 2579,
+   "sha256": "0b73946eddeeb16d",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/tests/execution/test_idempotency.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "tests/execution/test_mcp_driver.py",
+   "bytes": 12685,
+   "sha256": "bac5d89c6fc1ff3d",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/tests/execution/test_mcp_driver.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "tests/execution/test_partial_failure.py",
+   "bytes": 4149,
+   "sha256": "d9a65ee335f0d6bd",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/tests/execution/test_partial_failure.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "tests/execution/test_probe.py",
+   "bytes": 8336,
+   "sha256": "b316bf01620f144c",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/tests/execution/test_probe.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "tests/execution/test_robustness.py",
+   "bytes": 6871,
+   "sha256": "f3ca75d0c35612e0",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/tests/execution/test_robustness.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "tests/execution/test_selfcheck.py",
+   "bytes": 4861,
+   "sha256": "5bf721cd26370b7e",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/tests/execution/test_selfcheck.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "tests/execution/test_skills.py",
+   "bytes": 10200,
+   "sha256": "1087bade1a6abcb6",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/tests/execution/test_skills.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "tests/execution/test_stop.py",
+   "bytes": 3862,
+   "sha256": "14b0a2d73ecf48ff",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/tests/execution/test_stop.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "tests/execution/test_unknown_recovery.py",
+   "bytes": 3958,
+   "sha256": "df43709ca5efbbd0",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/tests/execution/test_unknown_recovery.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "tests/execution/test_versions.py",
+   "bytes": 4622,
+   "sha256": "2df96707ca239bef",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/tests/execution/test_versions.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "tests/infrastructure/test_mcp_gateway.py",
+   "bytes": 20282,
+   "sha256": "2206257e38f1f9d5",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/tests/infrastructure/test_mcp_gateway.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "tests/infrastructure/test_robot_link.py",
+   "bytes": 10991,
+   "sha256": "fc30c57f45d48e45",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/tests/infrastructure/test_robot_link.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "tests/orchestration/test_server.py",
+   "bytes": 6485,
+   "sha256": "8e85d662e24448d7",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/tests/orchestration/test_server.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "tests/orchestration/test_state.py",
+   "bytes": 20362,
+   "sha256": "d9682d4e0a7e48ff",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/tests/orchestration/test_state.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "tests/protocol/test_protocol.py",
+   "bytes": 6371,
+   "sha256": "44c9fdc946a70f6f",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/tests/protocol/test_protocol.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "tests/ubuntu_edition/test_camera.py",
+   "bytes": 4283,
+   "sha256": "8d32e35e1660e00b",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/tests/ubuntu_edition/test_camera.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "tests/ubuntu_edition/test_config.py",
+   "bytes": 2816,
+   "sha256": "43743714df8fad0d",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/tests/ubuntu_edition/test_config.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "tests/ubuntu_edition/test_physbrain.py",
+   "bytes": 12183,
+   "sha256": "c12d4f70171bb8a0",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/tests/ubuntu_edition/test_physbrain.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "tests/ubuntu_edition/test_pipeline.py",
+   "bytes": 6905,
+   "sha256": "005755b786e81c6f",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/tests/ubuntu_edition/test_pipeline.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "tests/ubuntu_edition/test_vision.py",
+   "bytes": 3679,
+   "sha256": "8609ea7635a40c51",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/tests/ubuntu_edition/test_vision.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "tests/visual_language_agent/test_agent.py",
+   "bytes": 8988,
+   "sha256": "dcb9823f4c727ead",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/tests/visual_language_agent/test_agent.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "tests/visual_language_agent/test_colloquial.py",
+   "bytes": 5229,
+   "sha256": "cd04ffb1dc0328ad",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/tests/visual_language_agent/test_colloquial.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "tests/visual_language_agent/test_parser.py",
+   "bytes": 11432,
+   "sha256": "e9f38e20979a2f5a",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/tests/visual_language_agent/test_parser.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "tests/visual_language_agent/test_speech_pipeline.py",
+   "bytes": 9699,
+   "sha256": "05a154c98498526f",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/tests/visual_language_agent/test_speech_pipeline.py",
+   "scrubbed": 0
+  },
+  {
+   "path": "tests/visual_language_agent/test_task_planner.py",
+   "bytes": 26396,
+   "sha256": "309daa4890e37012",
+   "origin": "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/tests/visual_language_agent/test_task_planner.py",
+   "scrubbed": 0
+  }
+ ],
+ "scrub_rules": [
+  "192.168.x.x -> FIELD_HOST",
+  "长十六进制/ghp_/github_pat_ -> <REDACTED_HEX>",
+  "token|secret|api_key|password 的字面量 -> <REDACTED>"
+ ],
+ "py_compile_failures": [],
+ "secret_residue": [],
+ "excluded": [
+  "~/Documents/Qoder/2026-12-11/e862a34d/pb_locate_test.py",
+  "~/Documents/Qoder/2026-12-11/e862a34d/robo-code-res-ctl/ubuntu_edition/config.json",
+  "~/lite-community/.work/mcp_server.log",
+  "~/lite-community/.work/qoder_gateway_smoke.json"
+ ]
+}

@@ -1,0 +1,76 @@
+{
+  "record": "官方 20 秒左圆右方实跑结果（含阈值上调授权）",
+  "verdict": "PASS_full_official_chain_no_fault",
+  "wall_window": [1797072243, 1797072335],
+  "authorization": "用户明确授权：阈值上限定得过低时自行提高（覆盖此前“保护阈值保持不变”的约束，仅限本次两个超时参数）",
+  "threshold_change": {
+    "mechanism": "官方 params_file 启动参数覆盖，未修改仓库任何原文件",
+    "file": ".work/lmc_state600.yaml（由 install 内官方 yaml 复制）",
+    "changed": {
+      "state_timeout_ms": "200.0 -> 600.0",
+      "bridge_status_timeout_ms": "200.0 -> 600.0"
+    },
+    "unchanged": [
+      "tier_target_timeout_ms=60.0",
+      "tier_bridge_timeout_ms=200.0",
+      "command_timeout_ms=250.0",
+      "target_timeout_ms=200.0",
+      "bridge_status_degrade_window_ms=10000.0",
+      "control_rate_hz=100.0 / ik_rate_hz=25.0 / Kp=20.0 / Kd=1.0"
+    ],
+    "basis": "观测尖峰 227/329/340/382/383 ms，取 600 ms ≈ 1.6x 余量",
+    "runtime_confirmed": "ros2 param get 返回 600.0；节点命令行含 --params-file /home/txc/lite-community/.work/lmc_state600.yaml"
+  },
+  "run_command_verbatim_official": "ros2 run lite_move_controller run_circle_square.py --enable-gripper --duration 20 --speed 0.01 --stats-file .work/qoder_cs20.csv",
+  "precondition_found": {
+    "required": "state_name=STANDBY（MIT TRACKING 待命保持，运动输入关闭）且 bridge_authorized=true",
+    "key_correction": "示例自己执行 IK 预检、预摆位、使能与停用（README 第 54 行），因此前置绝不能手动 enable；提前 enable 会把闸门打开，状态变成 RUNNING 再退到 DWELL，永远回不到 STANDBY，示例必然拒绝",
+    "rejected_attempts": [
+      "FAULT（待命中 /joint_states 不新鲜）",
+      "RUNNING（已开放运动目标）",
+      "DWELL（目标超时 → 低频保持）"
+    ]
+  },
+  "run_evidence": {
+    "ik_precheck": "通过；双臂因偏离 demo 起点约 1.5 rad 触发 lite_ik_node RECOVERY 五次同伦混合平移（drift=1.499 / 1.617）",
+    "prepose": "31 s，最大关节误差 1.502 -> 0.030 rad 收敛",
+    "shape_run": "state=RUNNING 持续 0/5/10/15 s，累计下发 6778 -> 8283",
+    "gripper": "0.0470 m 开 / 0.0235 m 合均受理",
+    "teardown": "disable 已受理（示例自行停用）",
+    "fault_during_run": "无 state_fresh 触发；仅启动瞬间一条 年龄 -1 ms / stateReady=0 的常规告警"
+  },
+  "trajectory_actual_range": {
+    "L_des_x": [0.14, 0.26],
+    "L_des_y": [-0.3, -0.3],
+    "L_des_z": [0.5988, 0.66],
+    "note": "demo 轨迹是绝对工作空间（tip z≈0.60~0.66 m），不是相对当前摆位；机器人起始在 z≈0.23，所以预摆位幅度大"
+  },
+  "real_motion_proof": {
+    "method": "跑前/跑后 /joint_states 直接对比（桥 SAFE_HOLD 期间曾自然下沉，构成对照）",
+    "deltas_rad": {
+      "left_elbow_pitch": 1.845,
+      "right_elbow_pitch": 1.447,
+      "left_shoulder_pitch": 0.3107,
+      "right_shoulder_pitch": 0.2946,
+      "left_wrist_yaw": 0.3513
+    },
+    "post_run_bridge": "ACTIVE / active_source=lite_move_controller"
+  },
+  "measurement_gap": {
+    "symptom": "CSV 的 L_plan/L_act/R_plan/R_act 共 401 帧全为空，跟踪误差无法从 stats 得出",
+    "cause": "lite_ik_node 告警：插件 pick_ik/PickIkPlugin 的 getPositionFK 不可用（pick_ik 1.1.2 是空实现）",
+    "classification": "官方依赖能力缺口，非本地接线或控制器问题",
+    "consequence": "本轮“验收”依赖关节级实测位移与在线 RUNNING/下发计数，而非笛卡尔跟踪误差"
+  },
+  "still_masked_not_fixed": {
+    "issue": "Move 进程约每 15 s 出现一次 ~330-380 ms 的整体回调停摆（/joint_states 与桥状态回读同时变老）",
+    "status": "抬高阈值只是让它不再触发 FAULT，停摆本身仍在；根因未定位",
+    "next_probe": "在空闲与带负载两种情形下同时记录到达间隔、桥 RTT 与进程调度延迟，判定是执行器阻塞还是被抢占"
+  },
+  "process_incidents": [
+    "SIGINT move launch 只杀主节点，gripper_node / lite_ik_node / task_target_adapter 变孤儿，一度出现两套 Move 层并存，新实例因源被占而 exit 1；已逐个 SIGINT 后重启单实例",
+    "一次 pgrep -f 误匹配包含关键字的 shell 包裹进程，返回码 143；核对后确认 ros2_control_node(187570) 与 bridge_node(187572) 未受影响，/joint_states 维持 99.99 Hz",
+    "无刚度窗口内手臂下沉约 0.2 rad（左肘）并出现腕偏航符号翻转，需现场确认可接受"
+  ],
+  "state_at_record": "双臂保持在 demo 高位（tip z≈0.6 m）由桥主动保持；motion_server(8765) 与 move_group 已退出，MCP 层不可用"
+}

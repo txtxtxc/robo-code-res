@@ -1,0 +1,58 @@
+{
+  "trial_wall": 1797065527.0842905,
+  "trial_result": "failed_no_real_motion",
+  "joint": "left_wrist_yaw",
+  "requested_delta_rad": 0.03,
+  "raw_target_delta_rad": 0.0,
+  "raw_max_other_delta_rad": 0.0003835069006731945,
+  "hold_ok": true,
+  "retry_count": 0,
+  "upstream_facts": {
+    "move_state": "RUNNING",
+    "move_authorized": true,
+    "bridge_state": "ACTIVE",
+    "bridge_active_source": "lite_move_controller",
+    "move_frames_rejected": 0,
+    "move_target_timeouts": 0,
+    "bridge_rejected_delta": 0,
+    "tracking_controller_state": "active",
+    "tracking_command_matches_move_position": true,
+    "tracking_command_target_left_wrist_yaw_rad": -0.16904008144939817,
+    "tracking_command_stiffness_left_wrist_yaw": 20.0,
+    "tracking_command_damping_left_wrist_yaw": 1.0,
+    "joint_state_effort_left_wrist_yaw": 0.0
+  },
+  "motor_readback_facts": {
+    "can_id": 15,
+    "run_mode": 0,
+    "limit_torque_nm": 5.5,
+    "limit_cur_a": 11.0,
+    "mech_pos_rad": -0.241429,
+    "can_feedback_id": "0x02000ffd",
+    "can_status_byte": "0x00",
+    "can_run_state_inferred_from_protocol": 0,
+    "can_fault_bits": "0x00",
+    "can_torque_raw": "0x7fff",
+    "all_left_arm_motors_status_byte": "0x00",
+    "enable_on_activate_active_urdf": true
+  },
+  "interpretation": {
+    "conclusion": "上游目标已到达控制器，但左臂电机反馈处于复位/未使能运行态且力矩为零，因此没有真实运动。",
+    "uncertain": "何时以及由哪次故障或操作导致电机退出运行态，现有日志没有直接证据；不把该历史原因写成事实。",
+    "excluded_by_evidence": [
+      "MCP ok 但 Move 未接管",
+      "桥仲裁未授权",
+      "tracking_controller 未激活",
+      "关节目标数组顺序不匹配",
+      "目标电机关节限幅被写成零"
+    ]
+  },
+  "single_variable_proposal": {
+    "variable": "仅左臂电机 enabled=false -> true",
+    "precondition": "重新捕获当前实测位作为保持目标，确认所有左臂目标残差为零，现场看护与断电急停就绪。",
+    "action": "仅调用官方 /LiteLeftArm/set_enabled(data=true)，不发送新运动目标。",
+    "acceptance": "CAN 左臂运行态由 0 进入运行态、fault_bits=0、反馈力矩不再恒零且实际关节无异常位移。",
+    "rollback": "异常时按现场急停；需要软件失能时用同一官方服务 data=false，注意这会失去主动力矩，并非机械急停。",
+    "not_executed": true
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "event": "抬臂 45 度尝试触发 FAULT，根因是 shoulder_pitch 软限位恰为 +45 度绝对值（我的目标设定越界）",
+  "wall_window": [1797075885, 1797075919],
+  "verdict": "MY_TARGET_ERROR_not_a_robot_fault",
+  "fault_detail": {
+    "state": 8,
+    "state_name": "FAULT",
+    "state_detail": "实测关节越界，禁止接管/继续运动：right_shoulder_pitch=0.800415，范围 [-3.141592, 0.785398]；请核对姿态和标定",
+    "limit_clamped": 2,
+    "frames_rejected": 0,
+    "bridge_arbitration_state": "IDLE",
+    "bridge_authorized": false
+  },
+  "hard_fact": "right_shoulder_pitch 的软限位上界 = 0.785398 rad = 恰好 45 deg（绝对值，不是余量）。URDF 限位 [-180 deg, +45 deg]",
+  "attempt_math": {
+    "start_right_shoulder_pitch": 0.2758,
+    "requested_delta_deg": 45.0,
+    "would_reach": 1.0612,
+    "allowed_max": 0.7854,
+    "headroom_from_start_deg": 29.2
+  },
+  "following_quality_before_fault": {
+    "note": "电机使能恢复后，关节模式跟随极好，误差在 0.015 rad 内",
+    "samples": [
+      {"t": 1.51, "want_d": 0.1235, "L_d": 0.1269, "R_d": 0.1235},
+      {"t": 3.01, "want_d": 0.3946, "L_d": 0.3797, "R_d": 0.3885},
+      {"t": 3.52, "want_d": 0.4929, "L_d": 0.4786, "R_d": 0.4832}
+    ],
+    "aborted_at": "t=3.52 s，脚本检测到 FAULT 立即停发（未重发、未循环清障）"
+  },
+  "root_cause_of_accepted_but_not_moving": {
+    "finding": "断电丢失的是电机侧使能，不是链路。清障+使能后 /LiteXArm/set_enabled 才真正给刚度",
+    "evidence_first_attempt": [
+      "Move 报 state=RUNNING、auth=true、连发 2202 帧，但 left/right shoulder_pitch 实测差恒为 0.0004/0.0000 rad",
+      "16 关节 effort 全 0（断电前 STANDBY 时 12/16 非零）",
+      "Move 日志：'臂 left 关节模式：目标已切换（Δmax=0.585 rad，段长 0.7 s）' 紧跟 '[WARN] 保持基准偏离实测 0.200 rad > 0.150 rad → 按步长限幅重锚实测' —— 不跟就重锚实测，所以既不动也不报错",
+      "调用 /LiteLeftArm/set_enabled true 后左臂 effort 立刻变 1.02/0.40 N·m，右臂仍为 0；再使能右臂同样非零"
+    ],
+    "trap": "桥/Move 层的 authorized + TRACKING + 100 Hz 全绿，完全不能证明电机已使能。断电复位后必须逐个 /Lite{Left,Right}Arm/set_enabled，否则任何运动指令都是空转，且 Move 的重锚逻辑会把这种空转掩盖掉"
+  },
+  "state_after_fault": {
+    "pose": "双臂去力矩回落：left_shoulder_pitch 0.26->0.133，right 0.276->0.138，elbow 基本回 HANG",
+    "eff": "全 16 关节 ~0.005-0.013 -> 已零力，安全",
+    "note": "再次运动前需要：clear_fault -> Move enable -> 双臂 set_enabled"
+  },
+  "channel_facts_confirmed": {
+    "joint_target": "move_msgs/msg/MoveTargetArray，TARGET_JOINTS + joint_positions[7]，顺序必须等于 /lite_move_controller 的 joints_left/joints_right；这是官方 run_circle_square 预摆位用的同一通道",
+    "gripper_field": "Deprecated，位姿与关节目标中都被忽略，所以不会误夹",
+    "task_target": "tf2_msgs/msg/TFMessage -> task_target_adapter -> _internal/task_target -> lite_ik_node(IK) -> joint_target；joint_target 的唯一常规发布者就是 lite_ik_node",
+    "params": "max_joint_step_rad 0.05 / joint_speed_rad_s 1.2 / control_rate 100 Hz / ik_rate 25 Hz / auto_enable False"
+  },
+  "no_retry": "按用户规则未循环清障。要再动需一次确认：clear_fault + Move enable + 双臂 set_enabled",
+  "safety": "未修改仓库原文件；脚本起点取实测、终点越限由 Move 自己的限位守卫拦下并重锚，未强行推到限位外"
+}

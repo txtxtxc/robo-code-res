@@ -1,0 +1,23 @@
+{
+  "age_s": 0.0038008740011719055,
+  "stamp_s": 1797071067.5058517,
+  "joints": {
+    "left_shoulder_pitch": 0.1026240497020231,
+    "left_shoulder_roll": -1.5408934415118498,
+    "left_shoulder_yaw": 0.02090112608668944,
+    "left_elbow_pitch": -0.09948408695276137,
+    "left_wrist_yaw": -0.07670138013464249,
+    "left_wrist_roll": 0.028187757199481796,
+    "left_wrist_pitch": 0.06577143346545698,
+    "right_shoulder_pitch": 0.15765728994862988,
+    "right_shoulder_roll": 1.5362913587037699,
+    "right_shoulder_yaw": 0.24429389572883825,
+    "right_elbow_pitch": 0.18155456369682937,
+    "right_wrist_yaw": -0.21821542648305908,
+    "right_wrist_roll": 0.15551204822298692,
+    "right_wrist_pitch": -0.289547710008276,
+    "left_gripper": 0.002948021429542505,
+    "right_gripper": 0.023440212852731533
+  },
+  "note": "safe_stop 前基线；运动链干净重启的比对基准"
+}
