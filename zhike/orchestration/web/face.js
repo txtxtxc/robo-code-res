@@ -9,13 +9,99 @@
   var headEl = document.getElementById("headline");
   var listEl = document.getElementById("items");
   var noteEl = document.getElementById("note");
+  var posterEl = document.getElementById("poster");
 
   var STOCK = { ok: "●", low: "◐", empty: "○", unknown: "·" };
+  var MODES = ["face", "text", "image"];
+  var ACCENTS = ["plain", "mint", "amber", "ice"];
+  var imageVersion = null;
+
+  /* #stage 内容区只有 732px，250px 字号下 (*^ω^*) 这类宽表情会被裁掉两侧。
+     WebKitGTK 把溢出文本的 Range / scrollWidth 都截到容器宽度，量不到真实字宽，
+     所以按码位估宽（中日韩与符号区按全宽 1em，其余 0.6em）回退字号。 */
+  var FACE_MAX_W = 680;
+  var HEAD_MAX_W = 760;
+  var HEAD_MAX_H = 800;
+
+  function faceWeight(ch) {
+    var cp = ch.codePointAt(0);
+    var wide = (cp >= 0x1100 && cp <= 0x115f) ||
+               (cp >= 0x2190 && cp <= 0x2bff) ||
+               (cp >= 0x2e80 && cp <= 0xd7ff) ||
+               (cp >= 0xf900 && cp <= 0xfaff) ||
+               (cp >= 0xfe30 && cp <= 0xfe6f) ||
+               (cp >= 0xff00 && cp <= 0xff60) ||
+               (cp >= 0xffe0 && cp <= 0xffe6);
+    return wide ? 1 : 0.6;
+  }
+
+  function emWidth(text) {
+    var em = 0;
+    for (var i = 0; i < text.length; i += 1) {
+      em += faceWeight(text[i]);
+    }
+    return em;
+  }
+
+  /* 屏面外壳：模式 / 电源 / 亮度 / 配色。这四条与状态机正交，
+     亮度只作用在 #stage 上，底色始终是黑的，不会被滤成灰。 */
+  function applyShell(s) {
+    var mode = MODES.indexOf(s.display_mode) >= 0 ? s.display_mode : "face";
+    var accent = ACCENTS.indexOf(s.accent) >= 0 ? s.accent : "plain";
+    document.body.className = "mode-" + mode +
+      (accent === "plain" ? "" : " accent-" + accent);
+    stage.className = "state-" + (s.state || "idle") +
+      (s.power === false ? " power-off" : "");
+    var b = Math.max(10, Math.min(100, Number(s.brightness) || 88));
+    stage.style.filter = b >= 100 ? "" : "brightness(" + (b / 100).toFixed(2) + ")";
+  }
+
+  /* 图片字节不进快照，只给版本号；按版本换 src，避免每帧重新拉图闪一下。 */
+  function applyImage(s) {
+    if (s.has_image && s.image_version !== imageVersion) {
+      posterEl.src = "/api/image?v=" + s.image_version;
+      imageVersion = s.image_version;
+    } else if (!s.has_image && imageVersion !== null) {
+      posterEl.removeAttribute("src");
+      imageVersion = null;
+    }
+    posterEl.hidden = !s.has_image;
+  }
+
+  /* .face / .headline 上有 font-size 过渡，过渡中 getComputedStyle 读到的是
+     中间值，会让基准字号判断失真，所以量算期间先关掉过渡。 */
+  function fitFace() {
+    faceEl.style.transition = "none";
+    faceEl.style.removeProperty("font-size");
+    var px = parseFloat(getComputedStyle(faceEl).fontSize) || 250;
+    var w = emWidth(faceEl.textContent || "") * px;
+    if (w > FACE_MAX_W) {
+      faceEl.style.fontSize = Math.floor(px * FACE_MAX_W / w) + "px";
+    }
+    requestAnimationFrame(function () {
+      faceEl.style.removeProperty("transition");
+    });
+  }
+
+  /* 大字模式：行数 × 行高加上表情和副标不能高过 800，超了就压字号。 */
+  function fitHeadline() {
+    headEl.style.removeProperty("font-size");
+    if (document.body.className.indexOf("mode-text") < 0) return;
+    var text = headEl.textContent || "";
+    if (!text) return;
+    var px = parseFloat(getComputedStyle(headEl).fontSize) || 96;
+    var lines = Math.max(1, Math.ceil(emWidth(text) * px / HEAD_MAX_W));
+    if (lines * px * 1.2 + 260 > HEAD_MAX_H) {
+      headEl.style.fontSize =
+        Math.max(28, Math.floor((HEAD_MAX_H - 260) / (lines * 1.2))) + "px";
+    }
+  }
 
   function render(s) {
     if (!s || typeof s !== "object") return;
 
-    stage.className = "state-" + (s.state || "idle");
+    applyShell(s);
+    applyImage(s);
     faceEl.textContent = s.expression || "-_-";
     headEl.textContent = s.headline || "";
     noteEl.textContent = s.note || (s.state === "error" ? s.reason || "" : "");
@@ -49,6 +135,8 @@
 
     if (items.length) stage.classList.add("has-items");
     if (items.length >= 5) stage.classList.add("count-" + Math.min(items.length, 8));
+    fitFace();
+    fitHeadline();
   }
 
   // ---------------------------------------------------------------- 事件流
@@ -90,6 +178,13 @@
     "5": function () { return ["miss", { item_id: "water" }]; },
     "6": function () { return ["order_updated", { items: DEMO_FIXED, order_version: 3 }]; },
     "7": function () { return ["done", {}]; },
+    "q": function () { return ["set_text", { headline: "欢迎光临 · 知客", note: "有事您开口" }]; },
+    "w": function () { return ["auto_text", {}]; },
+    "e": function () { return ["set_display", { display_mode: "image" }]; },
+    "r": function () { return ["set_display", { display_mode: "face" }]; },
+    "p": function () { return ["set_display", { power: false }]; },
+    "b": function () { return ["set_display", { brightness: 30 }]; },
+    "n": function () { return ["set_display", { brightness: 88 }]; },
     "0": function () { return ["reset", {}]; },
     "Escape": function () { return ["reset", {}]; }
   };

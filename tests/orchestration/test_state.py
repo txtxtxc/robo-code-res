@@ -13,8 +13,13 @@ sys.path.insert(0, ".")
 
 from zhike.orchestration.server import FaceServer  # noqa: E402
 from zhike.orchestration.state import (  # noqa: E402
+    DEFAULT_ACCENT,
+    DEFAULT_BRIGHTNESS,
     EXPRESSIONS,
+    IMAGE_TYPES,
     MAX_EXPRESSION_LEN,
+    MAX_HEADLINE_LEN,
+    MAX_IMAGE_BYTES,
     FaceState,
     OrderLine,
 )
@@ -196,7 +201,12 @@ class TestStateMachine(unittest.TestCase):
         self.st.apply({"type": "order_updated", "items": [{"item_id": "water", "quantity": 1}]})
         self._flow("confirmed")
         self.st.apply({"type": "miss", "item_id": "water"})
-        self.assertIn("瓶装水", self.st.snapshot()["headline"])
+        snap = self.st.snapshot()
+        # 用户约定：漏拿 / 错拿先承认自己可能没听清，具体漏了哪件写在副标上
+        self.assertEqual("可能我没有听清楚，能再说一遍吗", snap["headline"])
+        self.assertIn("瓶装水", snap["note"])
+        self.assertEqual("O_o", snap["expression"])
+        self.assertEqual("miss", snap["scene"])
 
     def test_done_clears_the_order(self):
         self._flow("visitor_detected")
@@ -421,6 +431,188 @@ class TestExpressionDecoupling(unittest.TestCase):
         ok, err = self.st.replace({"state": "idle", "expression_mode": "vibe"})
         self.assertFalse(ok)
         self.assertIn("expression_mode", err)
+
+
+class TestTextChannel(unittest.TestCase):
+    """文字与表情同构：接管期间状态机只留草稿，交还时草稿落屏。"""
+
+    def setUp(self):
+        self.st = FaceState()
+
+    def _to_confirm(self):
+        self.st.apply({"type": "visitor_detected"})
+        self.st.apply({"type": "order_updated", "order_version": 1,
+                       "items": [{"item_id": "water", "quantity": 2}]})
+
+    def test_set_text_takes_over(self):
+        self.st.apply({"type": "set_text", "headline": "欢迎光临", "note": "有事您开口"})
+        self.assertEqual("manual", self.st.text_mode)
+        self.assertEqual("欢迎光临", self.st.snapshot()["headline"])
+
+    def test_text_alias_matches_http_shape(self):
+        self.st.apply({"type": "set_text", "text": "限时体验"})
+        self.assertEqual("限时体验", self.st.snapshot()["headline"])
+
+    def test_transitions_do_not_overwrite_manual_text(self):
+        self.st.apply({"type": "set_text", "headline": "限时体验"})
+        self._to_confirm()
+        self.assertEqual("限时体验", self.st.snapshot()["headline"])
+
+    def test_auto_text_restores_the_draft(self):
+        self.st.apply({"type": "set_text", "headline": "限时体验"})
+        self._to_confirm()
+        self.st.apply({"type": "auto_text"})
+        snap = self.st.snapshot()
+        self.assertEqual("policy", snap["text_mode"])
+        self.assertIn("瓶装水×2", snap["headline"])
+
+    def test_draft_is_visible_even_while_taken_over(self):
+        self.st.apply({"type": "set_text", "headline": "限时体验"})
+        self._to_confirm()
+        self.assertIn("瓶装水", self.st.snapshot()["headline_auto"])
+
+    def test_empty_text_rejected(self):
+        before = self.st.snapshot()["headline"]
+        res = self.st.apply({"type": "set_text"})
+        self.assertFalse(res["ok"])
+        self.assertEqual("policy", self.st.text_mode)
+        self.assertEqual(before, self.st.snapshot()["headline"])
+
+    def test_long_text_clamped(self):
+        self.st.apply({"type": "set_text", "headline": "字" * 200})
+        self.assertEqual(MAX_HEADLINE_LEN, len(self.st.snapshot()["headline"]))
+
+    def test_reset_releases_text(self):
+        self.st.apply({"type": "set_text", "headline": "限时体验"})
+        self.st.apply({"type": "reset"})
+        snap = self.st.snapshot()
+        self.assertEqual("policy", snap["text_mode"])
+        self.assertEqual("", snap["headline"])
+
+    def test_done_keeps_operator_text(self):
+        self.st.apply({"type": "set_text", "headline": "感谢光临"})
+        self.st.apply({"type": "done"})
+        self.assertEqual("感谢光临", self.st.snapshot()["headline"])
+
+
+class TestDisplayChannel(unittest.TestCase):
+    """屏面通道不碰状态机：改亮度不会推进任何一屏内容。"""
+
+    def setUp(self):
+        self.st = FaceState()
+
+    def test_defaults(self):
+        snap = self.st.snapshot()
+        self.assertEqual("face", snap["display_mode"])
+        self.assertTrue(snap["power"])
+        self.assertEqual(DEFAULT_BRIGHTNESS, snap["brightness"])
+        self.assertEqual(DEFAULT_ACCENT, snap["accent"])
+
+    def test_set_display_leaves_state_alone(self):
+        self.st.apply({"type": "visitor_detected"})
+        res = self.st.apply({"type": "set_display", "brightness": 40, "accent": "mint"})
+        self.assertTrue(res["ok"])
+        self.assertEqual("guest", self.st.state)
+        snap = self.st.snapshot()
+        self.assertEqual((40, "mint"), (snap["brightness"], snap["accent"]))
+
+    def test_brightness_out_of_range_rejected(self):
+        for value in (0, 5, 101, 999):
+            self.assertFalse(self.st.apply({"type": "set_display", "brightness": value})["ok"],
+                            value)
+        self.assertEqual(DEFAULT_BRIGHTNESS, self.st.snapshot()["brightness"])
+
+    def test_brightness_accepts_numeric_string(self):
+        self.assertTrue(self.st.apply({"type": "set_display", "brightness": "55"})["ok"])
+        self.assertEqual(55, self.st.snapshot()["brightness"])
+
+    def test_unknown_accent_rejected(self):
+        res = self.st.apply({"type": "set_display", "accent": "neon"})
+        self.assertFalse(res["ok"])
+        self.assertIn("accent", res["reason"])
+
+    def test_power_off_and_back(self):
+        self.st.apply({"type": "set_display", "power": False})
+        self.assertFalse(self.st.snapshot()["power"])
+        self.st.apply({"type": "set_display", "power": True})
+        self.assertTrue(self.st.snapshot()["power"])
+
+    def test_image_mode_needs_an_image(self):
+        res = self.st.apply({"type": "set_display", "display_mode": "image"})
+        self.assertFalse(res["ok"])
+        self.assertEqual("face", self.st.snapshot()["display_mode"])
+
+    def test_empty_set_display_rejected(self):
+        self.assertFalse(self.st.apply({"type": "set_display"})["ok"])
+
+    def test_state_change_releases_the_screen(self):
+        self.st.set_image(b"\x89PNG", "image/png")
+        self.st.apply({"type": "set_display", "display_mode": "image"})
+        self.assertEqual("image", self.st.snapshot()["display_mode"])
+        self.st.apply({"type": "visitor_detected"})
+        self.assertEqual("face", self.st.snapshot()["display_mode"])
+
+    def test_replace_carries_display_fields(self):
+        ok, err = self.st.replace({"state": "idle", "brightness": 20, "accent": "ice"})
+        self.assertTrue(ok, err)
+        self.assertEqual((20, "ice"),
+                         (self.st.snapshot()["brightness"], self.st.snapshot()["accent"]))
+
+    def test_replace_rejects_bad_display_field(self):
+        ok, err = self.st.replace({"state": "idle", "brightness": 200})
+        self.assertFalse(ok)
+        self.assertIn("brightness", err)
+        self.assertEqual(DEFAULT_BRIGHTNESS, self.st.snapshot()["brightness"])
+
+
+class TestImageChannel(unittest.TestCase):
+    def setUp(self):
+        self.st = FaceState()
+
+    def test_snapshot_holds_a_version_not_the_bytes(self):
+        self.st.set_image(b"\x89PNG\r\n\x1a\n" + b"\x00" * 32, "image/png")
+        snap = self.st.snapshot()
+        self.assertTrue(snap["has_image"])
+        self.assertEqual(1, snap["image_version"])
+        self.assertEqual("image/png", snap["image_mime"])
+        self.assertNotIn("image", snap)
+        self.assertEqual(32 + 8, len(self.st.get_image()[0]))
+
+    def test_version_bumps_so_the_page_refetches(self):
+        self.st.set_image(b"a", "image/png")
+        first = self.st.snapshot()["image_version"]
+        self.st.set_image(b"b", "image/png")
+        self.assertEqual(first + 1, self.st.snapshot()["image_version"])
+
+    def test_type_whitelist(self):
+        for mime in IMAGE_TYPES:
+            self.assertTrue(self.st.set_image(b"payload", mime)[0], mime)
+        for mime in ("application/x-msdownload", "text/html", "", None):
+            ok, err = self.st.set_image(b"payload", mime)
+            self.assertFalse(ok, mime)
+            self.assertIn("不支持", err)
+
+    def test_oversize_rejected(self):
+        ok, err = self.st.set_image(b"x" * (MAX_IMAGE_BYTES + 1), "image/png")
+        self.assertFalse(ok)
+        self.assertIn("MB", err)
+        self.assertFalse(self.st.snapshot()["has_image"])
+
+    def test_empty_bytes_rejected(self):
+        self.assertFalse(self.st.set_image(b"", "image/png")[0])
+        self.assertFalse(self.st.set_image("not bytes", "image/png")[0])
+
+    def test_clear_falls_back_to_face_mode(self):
+        self.st.set_image(b"a", "image/png")
+        self.st.apply({"type": "set_display", "display_mode": "image"})
+        ok, err = self.st.clear_image()
+        self.assertTrue(ok, err)
+        self.assertEqual("face", self.st.snapshot()["display_mode"])
+        self.assertFalse(self.st.clear_image()[0])
+
+    def test_mime_parameters_stripped(self):
+        self.assertTrue(self.st.set_image(b"a", "image/jpeg;charset=binary")[0])
+        self.assertEqual("image/jpeg", self.st.snapshot()["image_mime"])
 
 
 class TestExpressionEventsOverHttp(unittest.TestCase):

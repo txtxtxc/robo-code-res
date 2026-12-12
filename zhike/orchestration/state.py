@@ -24,6 +24,10 @@ import json
 import threading
 import time
 
+from .scenes import SCENES
+
+STATE_ORDER_SCENES = tuple(SCENES)
+
 EXPRESSIONS = {
     "idle": "-_-",
     "guest": "(*^ω^*)",
@@ -50,6 +54,31 @@ STATE_ORDER = ("idle", "guest", "confirm", "executing", "error")
 EXPRESSION_MODES = ("policy", "manual")
 MAX_EXPRESSION_LEN = 16
 
+# 文字与表情同构：policy 由状态推导，manual 由总控台 / agent 直写。
+TEXT_MODES = ("policy", "manual")
+MAX_HEADLINE_LEN = 64
+MAX_NOTE_LEN = 96
+
+# 屏面通道：face = 表情 + 文字 + 清单，text = 大字，image = 整屏图。
+DISPLAY_MODES = ("face", "text", "image")
+DISPLAY_FIELDS = ("display_mode", "power", "brightness", "accent")
+BRIGHTNESS_MIN = 10
+BRIGHTNESS_MAX = 100
+# 配色只给文字与表情着色，底色始终是黑的。
+ACCENTS = ("plain", "mint", "amber", "ice")
+DEFAULT_ACCENT = "plain"
+DEFAULT_BRIGHTNESS = 88
+
+# 图像走独立通道：字节不进快照，避免每帧 SSE 都拖着几 MB。
+MAX_IMAGE_BYTES = 4 * 1024 * 1024
+IMAGE_TYPES = {
+    "image/png": ".png",
+    "image/jpeg": ".jpg",
+    "image/webp": ".webp",
+    "image/gif": ".gif",
+    "image/svg+xml": ".svg",
+}
+
 EVENT_TYPES = (
     "visitor_detected",
     "order_updated",
@@ -58,8 +87,12 @@ EVENT_TYPES = (
     "miss",
     "done",
     "reset",
+    "scene",
     "set_expression",
     "auto_expression",
+    "set_text",
+    "auto_text",
+    "set_display",
 )
 
 
@@ -135,6 +168,15 @@ def _clean_expression(value):
     return text[:MAX_EXPRESSION_LEN]
 
 
+def _clip(value, limit):
+    """文字按屏宽截断。非字符串也接（`text: 123` 上屏成 "123" 是可接受的）。"""
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        value = str(value)
+    return value.strip()[:limit]
+
+
 class FaceState:
     """可变状态机 + 订阅者广播。
 
@@ -145,6 +187,9 @@ class FaceState:
       于是保持「idle -_- / guest (*^ω^*) / executing (≧∇≦) / error O_o」的旧行为。
     - `manual`：表情只随 `set_expression` 变化，状态怎么流转都不碰它。
       agent 接管后走这条。
+
+    文字（`text_mode`）与屏面（`display_mode` / `power` / `brightness` / `accent`）
+    同样是独立轴，总控台可以只接管其中一条，见 `_say` 与 `_on_set_display`。
 
     用法（进程内，符合联动说明 §10 阶段 A「同一 Python 进程传普通字典」）::
 
@@ -164,7 +209,8 @@ class FaceState:
     """
 
     def __init__(self, now_ms=None, session_id="s_demo", labels=None,
-                 policy=None, expression=None, expression_mode="policy"):
+                 policy=None, expression=None, expression_mode="policy",
+                 text_mode="policy"):
         self._lock = threading.RLock()
         self._subs = []
         self._clock = now_ms if callable(now_ms) else (lambda: now_ms or int(time.time() * 1000))
@@ -179,11 +225,18 @@ class FaceState:
             raise ValueError("expression_mode 只能是 %s" % "/".join(EXPRESSION_MODES))
         self.state = "idle"
         self.expression_mode = expression_mode
+        if text_mode not in TEXT_MODES:
+            raise ValueError("text_mode 只能是 %s" % "/".join(TEXT_MODES))
+        self.text_mode = text_mode
         self._expression = _clean_expression(expression) if expression else EXPRESSIONS["idle"]
+        self._policy_text = ("", "")
         self.session_id = session_id
         self.turn_id = None
         self.order_version = 0
         self.confirmation_id = None
+        # 确认窗口一次只开一个：复述上屏才开，答过一次（肯定或否定）就关
+        self.confirm_open = False
+        self.scene = None
         self.lines = []
         self.headline = ""
         self.note = ""
@@ -193,6 +246,15 @@ class FaceState:
         self.last_event = None
         self.last_reject = None
         self.updated_ms = self._clock()
+
+        # 屏面通道（与状态机正交，由总控台直接控制）
+        self.display_mode = "face"
+        self.power = True
+        self.brightness = DEFAULT_BRIGHTNESS
+        self.accent = DEFAULT_ACCENT
+        self.image = None
+        self.image_mime = None
+        self.image_version = 0
 
     # ------------------------------------------------------------------ 订阅
 
@@ -228,6 +290,10 @@ class FaceState:
             face = _clean_expression(self._policy(self.state))
             if face:
                 return face
+        # 情境比状态细：同样是 error，漏拿与相机故障想摆的脸不一样
+        scene = SCENES.get(self.scene or "")
+        if scene and scene["face"]:
+            return scene["face"]
         return EXPRESSIONS.get(self.state, "-_-")
 
     def expression(self):
@@ -235,6 +301,56 @@ class FaceState:
         if self.expression_mode == "manual":
             return self._expression
         return self._derived_expression()
+
+    # ------------------------------------------------------------ 文字通道
+    #
+    # 与表情同构：policy 时由状态流转写屏，manual 时只留草稿不上屏，
+    # 交还给 policy 的那一刻草稿才落屏，两条通道互不干扰。
+
+    def _say(self, headline, note=""):
+        """记下这一屏该说的话。文字被接管时只留草稿。"""
+        self._policy_text = (_clip(headline, MAX_HEADLINE_LEN),
+                             _clip(note, MAX_NOTE_LEN))
+        if self.text_mode == "policy":
+            self.headline, self.note = self._policy_text
+
+    def _apply_text(self):
+        if self.text_mode == "policy":
+            self.headline, self.note = self._policy_text
+
+    # ------------------------------------------------------------ 屏面通道
+
+    def _display_from(self, payload, has_image=None):
+        """挑出并校验 payload 里显式给出的屏面字段，返回 (changes, error)。
+
+        `has_image` 让调用方能预先声明「图马上就有了」，用于上传与切模式同批到达。
+        """
+        if has_image is None:
+            has_image = self.image is not None
+        changes = {}
+        mode = payload.get("display_mode")
+        if mode is not None:
+            if mode not in DISPLAY_MODES:
+                return None, "display_mode 只能是 %s" % "/".join(DISPLAY_MODES)
+            if mode == "image" and not has_image:
+                return None, "屏上还没有图片，先 POST /api/image"
+            changes["display_mode"] = mode
+        if payload.get("power") is not None:
+            changes["power"] = bool(payload["power"])
+        if payload.get("brightness") is not None:
+            try:
+                value = int(payload["brightness"])
+            except (TypeError, ValueError):
+                return None, "brightness 必须是整数"
+            if not BRIGHTNESS_MIN <= value <= BRIGHTNESS_MAX:
+                return None, "brightness 需在 %d~%d 之间" % (BRIGHTNESS_MIN, BRIGHTNESS_MAX)
+            changes["brightness"] = value
+        accent = payload.get("accent")
+        if accent is not None:
+            if accent not in ACCENTS:
+                return None, "accent 只能是 %s" % "/".join(ACCENTS)
+            changes["accent"] = accent
+        return changes, None
 
     def snapshot(self):
         with self._lock:
@@ -252,7 +368,19 @@ class FaceState:
                 "turn_id": self.turn_id,
                 "order_version": self.order_version,
                 "confirmation_id": self.confirmation_id,
+                "confirm_open": self.confirm_open,
+                "scene": self.scene,
                 "pointing_executed": self.pointing_executed,
+                "display_mode": self.display_mode,
+                "power": self.power,
+                "brightness": self.brightness,
+                "accent": self.accent,
+                "text_mode": self.text_mode,
+                "headline_auto": self._policy_text[0],
+                "note_auto": self._policy_text[1],
+                "has_image": self.image is not None,
+                "image_version": self.image_version,
+                "image_mime": self.image_mime,
                 "last_event": self.last_event,
                 "last_reject": self.last_reject,
                 "ts_ms": self.updated_ms,
@@ -281,6 +409,9 @@ class FaceState:
 
             before = self.state
             reject = getattr(self, "_on_" + etype)(event)
+            if reject is None and self.state != before:
+                # 状态一变就是新的一屏交互，海报 / 大字模式让位给表情与清单
+                self.display_mode = "face"
             if reject:
                 self.last_reject = {
                     "reason": reject,
@@ -314,15 +445,43 @@ class FaceState:
         # 显式给了表情又没声明归属，就当作 agent 接管
         if face and "expression_mode" not in payload:
             mode = "manual"
+        text_mode = payload.get("text_mode", self.text_mode)
+        if text_mode not in TEXT_MODES:
+            return False, "text_mode 只能是 %s" % "/".join(TEXT_MODES)
+        headline = payload.get("headline")
+        if headline is None:
+            headline = payload.get("text")
+        note = payload.get("note")
+        # 同理：写了非空文字又没声明归属，就当作接管。`headline: ""` 是「清空」，
+        # 不该把文字通道抢过来——否则一次调试覆盖就把状态机的台词全冻住了。
+        if (headline or note) and "text_mode" not in payload:
+            text_mode = "manual"
+        changes, error = self._display_from(payload, has_image=self.image is not None)
+        if error:
+            return False, error
+        scene = payload.get("scene")
+        if scene is not None and scene not in SCENES:
+            return False, "未知情境 %r，可用：%s" % (scene, "/".join(STATE_ORDER_SCENES))
         with self._lock:
             self.state = state
+            # 显式覆盖就是重新铺一屏：没点名的情境与确认窗口不该从上一轮渗漏过来
+            self.scene = scene
+            self.confirm_open = bool(payload.get(
+                "confirm_open", state == "confirm" and bool(payload.get("items"))))
             self.expression_mode = mode
+            self.text_mode = text_mode
             if face:
                 self._expression = face
             else:
                 self._expression = self._derived_expression()
-            self.headline = payload.get("headline") or payload.get("text") or ""
-            self.note = payload.get("note") or ""
+            for key, value in changes.items():
+                setattr(self, key, value)
+            if headline is not None or note is not None:
+                self._policy_text = (
+                    _clip(headline if headline is not None else self.headline,
+                          MAX_HEADLINE_LEN),
+                    _clip(note if note is not None else self.note, MAX_NOTE_LEN))
+            self._apply_text()
             self.reason = payload.get("reason")
             self.lines = [OrderLine.from_any(r) for r in (payload.get("items") or [])]
             for key in ("session_id", "turn_id", "confirmation_id"):
@@ -376,63 +535,106 @@ class FaceState:
     def _on_visitor_detected(self, event):
         self.state = "guest"
         self.reason = None
-        self.headline = event.get("text") or "您好，需要什么请讲"
-        self.note = event.get("note") or ""
+        self.scene = "guest"
+        self._say(event.get("text") or SCENES["guest"]["headline"], event.get("note") or "")
 
     def _on_order_updated(self, event):
         lines = [OrderLine.from_any(r) for r in (event.get("items") or [])]
         if not lines:
             # 没有清单就没有可确认的东西，回落到询问状态
             self.state = "guest"
-            self.headline = event.get("text") or "没听清，请再说一次"
+            self.scene = "unclear"
+            self.confirm_open = False
+            self._say(event.get("text") or SCENES["unclear"]["headline"],
+                      event.get("note") or "")
             self.lines = []
             return
         self._bump_version(event)
         self.lines = lines
         self.state = "confirm"
+        self.scene = "confirm"
         self.reason = None
         self.confirmation_id = event.get("confirmation_id") or ("c_v%d" % self.order_version)
-        self.headline = event.get("text") or _default_recite(lines)
-        self.note = event.get("note") or _stock_note(lines)
+        # 窗口只开这一个：答过一次就关，改口重下清单会换一个新编号
+        self.confirm_open = True
+        self._say(event.get("text") or _default_recite(lines),
+                  event.get("note") or _stock_note(lines))
 
     def _on_confirmed(self, event):
-        if self.state != "confirm":
-            # §11「无确认窗口时点头或说好」→ 不确认订单
+        if not self.confirm_open:
+            # §11「无确认窗口时点头或说好」→ 不确认订单；答过一次的也不重算
             return "当前没有待确认的清单"
+        self.confirm_open = False
         self.state = "executing"
-        self.headline = event.get("text") or "好的，马上为您取"
-        self.note = event.get("note") or ""
+        self.scene = "executing"
+        self._say(event.get("text") or SCENES["executing"]["headline"], event.get("note") or "")
         self.reason = None
 
     def _on_mismatch(self, event):
         self.state = "error"
+        self.scene = "wrong"
         self.reason = event.get("reason") or "理解可能有偏差"
-        self.headline = event.get("text") or "抱歉，我理解错了吗？"
-        self.note = "请补充或改正，我再确认一次"
+        # 用户说拿错了：先承认自己可能没听清，再请对方重说
+        self._say(event.get("text") or SCENES["wrong"]["headline"],
+                  event.get("note") or "请补充或改正，我再确认一次")
+        self.confirm_open = False
 
     def _on_miss(self, event):
         self.state = "error"
+        self.scene = "miss"
         missed = event.get("item_id")
         label = self._labels.get(missed, missed) if missed else None
         self.reason = event.get("reason") or ("漏拿 %s" % label if label else "有物品漏拿")
-        self.headline = event.get("text") or ("您还有%s没拿" % label if label else "还有物品没拿")
-        self.note = "请确认后我继续"
+        self._say(event.get("text") or SCENES["miss"]["headline"],
+                  event.get("note") or ("您还有%s没拿" % label if label else "还有物品没拿"))
+        self.confirm_open = False
 
     def _on_done(self, event):
         self.state = "idle"
+        self.scene = "done" if event.get("text") else "idle"
         self.lines = []
         self.reason = None
         self.confirmation_id = None
+        self.confirm_open = False
         self.order_version = 0
-        self.headline = event.get("text") or ""
-        self.note = ""
+        self._say(event.get("text") or "", "")
 
     def _on_reset(self, event):
         self._on_done(event)
-        self.headline = ""
-        # 一轮会话结束，表情归属交还给 policy，避免上一轮 agent 的写法渗漏
+        self.scene = "idle"
+        # 一轮会话结束，表情与文字的归属都交还给 policy，避免上一轮的写法渗漏
         self.expression_mode = "policy"
         self._expression = self._derived_expression()
+        self.text_mode = "policy"
+        self._say("", "")
+
+    def _on_scene(self, event):
+        """按情境名整屏切换：状态 + 表情 + 文字一次给全。
+
+        接管轴仍然优先：表情被 agent 接管时只改状态与文字草稿，
+        文字被接管时只更新草稿，屏上那行不动。
+        """
+        name = event.get("scene") or event.get("name")
+        entry = SCENES.get(name) if isinstance(name, str) else None
+        if entry is None:
+            return "未知情境 %r，可用：%s" % (name, "/".join(STATE_ORDER_SCENES))
+        state = event.get("state") or entry["state"]
+        if state not in EXPRESSIONS:
+            return "未知状态 %r" % (state,)
+        self.scene = name
+        self.state = state
+        if state == "error":
+            self.reason = event.get("reason") or entry.get("why")
+        elif state != "confirm":
+            self.reason = None
+        if state != "confirm":
+            self.confirm_open = False
+        headline = event.get("headline")
+        if headline is None:
+            headline = event.get("text")
+        note = event.get("note")
+        self._say(headline if headline is not None else entry["headline"],
+                  note if note is not None else entry["note"])
 
     def _on_set_expression(self, event):
         """agent 接管表情。之后状态怎么流转都不再改动它。"""
@@ -446,6 +648,74 @@ class FaceState:
         """把表情交还给 policy 推导。"""
         self.expression_mode = "policy"
         self._expression = self._derived_expression()
+
+    def _on_set_text(self, event):
+        """接管文字。`text` 是 headline 的别名，跟 HTTP 侧保持一致。"""
+        headline = event.get("headline")
+        if headline is None:
+            headline = event.get("text")
+        note = event.get("note")
+        if headline is None and note is None:
+            return "set_text 需要 headline / note"
+        self.text_mode = "manual"
+        self.headline = _clip(headline, MAX_HEADLINE_LEN)
+        self.note = _clip(note, MAX_NOTE_LEN)
+
+    def _on_auto_text(self, event):
+        """把文字交还给状态推导，接管期间的草稿被屏上内容取代。"""
+        self.text_mode = "policy"
+        self._apply_text()
+
+    def _on_set_display(self, event):
+        """屏面通道：整屏模式、电源、亮度、配色。不进状态机，也不影响事件次序。"""
+        changes, error = self._display_from(event)
+        if error:
+            return error
+        if not changes:
+            return "set_display 需要 %s 之一" % "/".join(DISPLAY_FIELDS)
+        for key, value in changes.items():
+            setattr(self, key, value)
+        if changes.get("power") is False:
+            # 关屏时把整屏图让出来，避免恢复供电后先闪一张旧海报
+            self.display_mode = "face"
+
+    # ------------------------------------------------------------ 图像通道
+
+    def set_image(self, data, mime):
+        """收下整屏图字节。字节只留一份，且从不进快照 / SSE。"""
+        if not isinstance(data, (bytes, bytearray)):
+            return False, "图片必须是二进制字节"
+        if not data:
+            return False, "图片为空"
+        if len(data) > MAX_IMAGE_BYTES:
+            return False, "图片超过 %dMB" % (MAX_IMAGE_BYTES // (1024 * 1024))
+        base = (mime or "").split(";")[0].strip().lower()
+        if base not in IMAGE_TYPES:
+            return False, "不支持的图片类型 %s，可用：%s" % (
+                base or "未知", "/".join(sorted(IMAGE_TYPES)))
+        with self._lock:
+            self.image = bytes(data)
+            self.image_mime = base
+            self.image_version += 1
+        self._broadcast()
+        return True, None
+
+    def clear_image(self):
+        with self._lock:
+            if self.image is None:
+                return False, "屏上本来就没有图片"
+            self.image = None
+            self.image_mime = None
+            self.image_version += 1
+            if self.display_mode == "image":
+                self.display_mode = "face"
+        self._broadcast()
+        return True, None
+
+    def get_image(self):
+        """(bytes, mime) —— 供 GET /api/image 用；无图返回 (None, None)。"""
+        with self._lock:
+            return self.image, self.image_mime
 
 
 def _default_recite(lines):

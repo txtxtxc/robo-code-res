@@ -1,5 +1,5 @@
 /* 知客前台屏 · 800×800
-   规则：除表情与文字外，其余一律纯黑。不用色块、边框、图标、渐变。 */
+   规则：底色恒为纯黑。允许有颜色的只有表情、文字与总控台推上来的整屏图。 */
 
 :root {
   --ink: #ffffff;
@@ -7,6 +7,11 @@
   --face-big: 250px;
   --face-small: 148px;
 }
+
+/* 配色只给文字与表情着色，底色仍是黑的（用户约定：除表情与文字外必须全黑） */
+body.accent-mint  { --ink: #7dfcc9; --ink-dim: #3f8a6d; }
+body.accent-amber { --ink: #ffc46b; --ink-dim: #8a6a34; }
+body.accent-ice   { --ink: #8ecbff; --ink-dim: #3f6a8a; }
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
 
@@ -33,7 +38,38 @@ body {
   gap: 30px;
   padding: 28px 34px;
   text-align: center;
+  transition: filter .2s linear;
 }
+
+/* 关屏：整块内容撤下，只剩纯黑。不用 opacity 过渡，避免半透明残影 */
+#stage.power-off { display: none; }
+
+.poster {
+  display: block;
+  width: 800px;
+  height: 800px;
+  /* contain 而不是 cover：来图比例不定，宁可留黑边也不能裁掉内容 */
+  object-fit: contain;
+}
+
+body.mode-face .poster,
+body.mode-text .poster,
+body.mode-image #face,
+body.mode-image #headline,
+body.mode-image #items,
+body.mode-image #note { display: none; }
+
+/* 大字模式：把文字撑满屏面，表情缩到一角 */
+body.mode-text {
+  --face-big: 108px;
+  --face-small: 84px;
+}
+
+body.mode-text #stage { gap: 34px; }
+body.mode-text #face { order: -1; }
+body.mode-text .headline { font-size: 96px; line-height: 1.2; max-width: 760px; }
+body.mode-text #items { display: none; }
+body.mode-text .note { font-size: 34px; max-width: 740px; }
 
 .face {
   font-size: var(--face-big);

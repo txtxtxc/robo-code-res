@@ -178,6 +178,19 @@
       "outcome": "passed",
       "evidence": "tests/qianduan_demo1/test_voice_panel.py",
       "note": "Voice-only web console demo: snapshot contract, listening gate, local ASR simulation, real visual_language_agent or demo rules, understanding states, external transcript/understanding ingest, one-click demo, reset, logs; headless Edge interaction check passed. No real microphone/ASR, camera, display, PhysBrain or motion."
+    },
+    {
+      "id": "RUN-SCREEN-AUTO-181",
+      "stage": "DEV-026",
+      "date": "2026-12-12",
+      "executed_at": "2026-12-12T15:37:00+08:00",
+      "time_note": "Machine clock read at 15:39:20 after the suites and the physical-screen captures; exact start not recorded.",
+      "source_kind": "local_test_execution",
+      "orchestration_tests": 181,
+      "total_tests": 181,
+      "outcome": "passed",
+      "evidence": "tests/orchestration (test_state.py, test_server.py, test_links.py)",
+      "note": "Front-screen FSM plus auto-switching link layer: scene table (20 situations), one-use confirmation window, miss/wrong -> confused face with the agreed re-ask line, voice/vision translation with turn dedupe, camera-file readers for vision-test-data/results-final/report.csv and single-image JSON, menu_locator subprocess failure path, new HTTP routes with a vision-file directory allowlist. Offline, stdlib only, no robot motion."
     }
   ],
   "measurements": [
@@ -486,6 +499,17 @@
       "observed": "clarifying，不反转否定条件",
       "outcome": "passed",
       "evidence": "tests/visual_language_agent",
+      "microphone_test": false
+    },
+    {
+      "id": "CASE-SCREEN-VISION-STATES",
+      "stage": "DEV-026",
+      "source_kind": "unit_state_machine_replay",
+      "input": "waiting_vision + vision unique(雪碧) -> 对 -> 漏拿 -> ambiguous -> error",
+      "expected": "confirm 一次开窗并答后即关；漏拿切 O_o 且说约定话术；ambiguous/error 不猜物品",
+      "observed": "与期望一致；同一快照重复 POST 记 duplicate 不再上屏",
+      "outcome": "passed",
+      "evidence": "tests/orchestration/test_links.py + HDMI-1-0 800x800 抓帧 /tmp/hot_*.png",
       "microphone_test": false
     }
   ],

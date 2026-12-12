@@ -7,6 +7,12 @@
     python3 -m zhike.orchestration.ctl event mismatch --json '{"reason":"把纪念品认成了宣传资料"}'
     python3 -m zhike.orchestration.ctl expression "(＾ω＾)"   # agent 接管表情
     python3 -m zhike.orchestration.ctl expression            # 交还给 policy 推导
+    python3 -m zhike.orchestration.ctl scene waiting_vision  # 按情境整屏切
+    python3 -m zhike.orchestration.ctl voice '{"state":"ready","tasks":[...]}'  # 喂语音理解
+    python3 -m zhike.orchestration.ctl vision '{"status":"unique","target_name":"雪碧","target_id":2}'
+    python3 -m zhike.orchestration.ctl vision --file results-final/report.csv --limit 1
+    python3 -m zhike.orchestration.ctl link                  # 联动层现场（pending / 最近判定）
+    python3 -m zhike.orchestration.ctl auto          # 自动切换全流程：声音 + 图像返还 + 一次确认
     python3 -m zhike.orchestration.ctl demo          # 跑一遍含纠错分支的完整流程
 
 语言 / 视觉 / 执行模块也可以不走命令行，直接 requests 式地 POST
@@ -88,6 +94,64 @@ def cmd_order(args):
     return _show(*_request(args.url, "POST", "/api/event", payload))
 
 
+def _payload_arg(args):
+    """位置参数可以是一句裸文本，也可以是 JSON 对象；`-` 表示从 stdin 读。"""
+    raw = args.payload
+    if raw == "-":
+        raw = sys.stdin.read()
+    if not raw or not raw.strip():
+        print("要喂一份理解结果（JSON 对象）或一句转写文本", file=sys.stderr)
+        return 2, None
+    text = raw.strip()
+    if text.startswith("{"):
+        try:
+            data = json.loads(text)
+        except ValueError as exc:
+            print("JSON 解析失败：%s" % exc, file=sys.stderr)
+            return 2, None
+        if not isinstance(data, dict):
+            print("必须是 JSON 对象", file=sys.stderr)
+            return 2, None
+        return 0, data
+    return 0, {"normalized_text": text}
+
+
+def cmd_voice(args):
+    code, data = _payload_arg(args)
+    if code:
+        return code
+    return _show(*_request(args.url, "POST", "/api/voice", data))
+
+
+def cmd_vision(args):
+    if args.file:
+        body = {"path": args.file}
+        if args.limit:
+            body["limit"] = args.limit
+        if args.turn:
+            body["turn_id"] = args.turn
+        return _show(*_request(args.url, "POST", "/api/vision/file", body))
+    code, data = _payload_arg(args)
+    if code:
+        return code
+    return _show(*_request(args.url, "POST", "/api/vision", data))
+
+
+def cmd_link(args):
+    status, body = _request(args.url, "GET", "/api/link")
+    if status >= 400:
+        return _show(status, body)
+    print(json.dumps(body, ensure_ascii=False, indent=2))
+    return 0
+
+
+def cmd_scene(args):
+    payload = {"type": "scene", "scene": args.name}
+    if args.text:
+        payload["headline"] = args.text
+    return _show(*_request(args.url, "POST", "/api/event", payload))
+
+
 def cmd_watch(args):
     print("订阅 %s/api/events，Ctrl-C 退出。" % args.url.rstrip("/"), flush=True)
     try:
@@ -141,6 +205,57 @@ def cmd_demo(args):
     return 0
 
 
+# 自动切换：只喂「听到的」和「看到的」，屏由联动层自己决定摆什么。
+# 一轮完整对话 + 一次确认 + 一次漏拿纠错 + 一次视觉歧义，够演给评委看。
+AUTO_FLOW = (
+    ("/api/voice", {"state": "parsing", "normalized_text": "你好，麻烦给我拿两瓶饮料"},
+     "有人说话"),
+    ("/api/voice", {"state": "waiting_vision", "normalized_text": "拿两瓶饮料",
+                    "turn_id": "t_demo", "order_version": 1,
+                    "changes": [{"operation": "set_quantity", "quantity": 2,
+                                 "reference": {"kind": "category", "name": "饮料"}}]},
+     "等视觉指认"),
+    ("/api/vision", {"status": "unique", "target_id": 2, "target_name": "雪碧",
+                     "turn_id": "t_demo", "tip_px": [713, 402],
+                     "reason": "指尖落在「雪碧」卡框内"}, "看清了指哪款"),
+    ("/api/voice", {"state": "ready", "turn_id": "t_demo", "order_version": 1,
+                    "tasks": [{"item_id": "water", "display_name": "雪碧", "quantity": 2}]},
+     "复述清单"),
+    ("/api/voice", {"state": "ready", "normalized_text": "对", "turn_id": "t_demo"},
+     "一次确认"),
+    ("/api/voice", {"state": "ready", "normalized_text": "好像漏拿了一瓶",
+                    "turn_id": "t_demo2"}, "用户说漏拿"),
+    ("/api/vision", {"status": "ambiguous", "candidates": [1, 2], "turn_id": "t_demo2",
+                     "reason": "两张降幅太接近"}, "视觉也拿不准"),
+    ("/api/voice", {"state": "ready", "turn_id": "t_demo3", "order_version": 2,
+                    "tasks": [{"item_id": "water", "display_name": "雪碧", "quantity": 2},
+                              {"item_id": "paper", "display_name": "宣传册", "quantity": 1}]},
+     "补全后重新复述"),
+    ("/api/voice", {"state": "ready", "normalized_text": "没错", "turn_id": "t_demo3"},
+     "再次确认"),
+    ("/api/voice", {"state": "failed", "normalized_text": "", "error": "ASR 超时",
+                    "turn_id": "t_demo4"}, "识别挂了"),
+    ("/api/event", {"type": "done", "text": ""}, "交付完成回静屏"),
+)
+
+
+def cmd_auto(args):
+    _request(args.url, "POST", "/api/event", {"type": "reset"})
+    for path, payload, label in AUTO_FLOW:
+        body = dict(payload)
+        status, resp = _request(args.url, "POST", path, body)
+        s = resp.get("state", {})
+        res = resp.get("result", {})
+        tag = res.get("skipped") or ("ok" if status < 400 else "拒")
+        print("%-14s %-16s %s  %-9s %-8s %s" % (
+            path.replace("/api/", ""), tag, s.get("state"), s.get("scene"),
+            s.get("expression"), s.get("headline") or label), flush=True)
+        if status >= 400:
+            print("  被拒绝：%s" % (res.get("reason") or resp.get("error")), file=sys.stderr)
+        time.sleep(args.speed)
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="知客前台屏控制")
     ap.add_argument("--url", default=DEFAULT_URL)
@@ -166,6 +281,29 @@ def main(argv=None):
     p = sub.add_parser("demo", help="跑完整演示流程")
     p.add_argument("--speed", type=float, default=1.0, help="每步停留时间倍率")
     p.set_defaults(func=cmd_demo)
+
+    p = sub.add_parser("voice", help="喂一份语音理解结果（JSON 或一句转写；- 读 stdin）")
+    p.add_argument("payload", help='{"state":"ready","tasks":[...]} 或 "拿两瓶水"')
+    p.set_defaults(func=cmd_voice)
+
+    p = sub.add_parser("vision", help="喂一条视觉返还，或从 report.csv / JSON 文件读")
+    p.add_argument("payload", nargs="?", default=None, help="判定 JSON；给了 --file 就不用写")
+    p.add_argument("--file", default=None, help="vision-test-data 下的 report.csv / *.json")
+    p.add_argument("--limit", type=int, default=None, help="只喂文件里最后 N 条")
+    p.add_argument("--turn", default=None, help="本轮 turn_id")
+    p.set_defaults(func=cmd_vision)
+
+    sub.add_parser("link", help="联动层现场：pending / 最近判定 / 最近翻译").set_defaults(
+        func=cmd_link)
+
+    p = sub.add_parser("scene", help="按情境名整屏切换")
+    p.add_argument("name")
+    p.add_argument("--text", default=None, help="覆盖这个情境的标题句")
+    p.set_defaults(func=cmd_scene)
+
+    p = sub.add_parser("auto", help="自动切换全流程：声音 + 图像返还 + 一次确认 + 纠错")
+    p.add_argument("--speed", type=float, default=3.0, help="每步停留秒数")
+    p.set_defaults(func=cmd_auto)
 
     args = ap.parse_args(argv)
     return args.func(args)

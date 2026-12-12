@@ -149,14 +149,39 @@ POST /api/event        {"type": "auto_expression"}
 | 方法 | 路径 | 用途 |
 |---|---|---|
 | `POST` | `/api/event` | 推一个事件字典，见下表 |
+| `POST` | `/api/voice` | 喂语音理解结果 -> 自动切换（见 §4.6） |
+| `POST` | `/api/vision` | 喂一条视觉返还 -> 自动切换（见 §4.6） |
+| `POST` | `/api/vision/file` | 读视觉落下的 `report.csv` / 单张 JSON，限 `vision-test-data/` 目录内 |
 | `POST` | `/api/expression` | agent 接管 / 交还表情 |
+| `POST` | `/api/text` | agent 接管 / 交还屏上文字（与表情同构） |
+| `POST` | `/api/display` | 屏面通道：`display_mode` / `power` / `brightness` / `accent` |
+| `POST` | `/api/image` | 整屏图；请求体就是图片二进制，`Content-Type` 标类型 |
+| `POST` | `/api/image/clear` | 撤下整屏图，回表情页 |
 | `POST` | `/api/state` | 直接覆盖显示（绕过状态机，调试用） |
 | `GET` | `/api/state` | 当前快照 |
+| `GET` | `/api/link` | 联动层现场：`pending` / 最近判定 / 最近翻译结果 |
+| `GET` | `/api/image` | 当前整屏图字节（快照里只有版本号，不含字节） |
 | `GET` | `/api/events` | SSE 长连接，状态变化即推送快照 |
 
 事件类型：`visitor_detected` `order_updated` `confirmed` `mismatch` `miss` `done` `reset`
-`set_expression` `auto_expression`。
+`scene` `set_expression` `auto_expression` `set_text` `auto_text` `set_display`。
 非法转移返回 **409** 且**不改变画面**，`result.reason` 给出原因。
+
+### 4.1.1 情境表（比五态更细的自动匹配）
+
+`scenes.py` 把「现场正在发生什么」翻成「屏上摆什么表情 + 说什么话」，
+调度层只报情境名，不再逐处硬写文案：
+
+```python
+{"type": "scene", "scene": "waiting_vision"}          # 状态 + 表情 + 文字一次给全
+{"type": "scene", "scene": "pointed", "headline": "您指的是「雪碧」"}   # 文案可覆盖
+```
+
+情境共 20 个（`python3 -m zhike.orchestration.ctl scene <名字>`），
+含 `idle / sleep / guest / listening / waiting_vision / pointed / confirm / executing`、
+`unclear / miss / wrong / clarify / ambiguous_point / no_point / camera_fault /
+stock_empty / cancelled / ignored / asr_failed / done`。
+接管轴优先：表情或文字被 agent 接管时，情境只改未被接管的那一轴。
 
 ### 4.2 语言模块（ctl）—— 把 Intent 收敛成清单
 
@@ -207,35 +232,86 @@ st.apply({"type": "visitor_detected"})
 snap = st.snapshot()          # 直接拿字典，不需要 HTTP
 ```
 
+### 4.6 自动切换（`links.py`）—— 语音 + 图像返还直接喂给屏
+
+不用自己拼事件：把语音模块的 understanding（或它 `/api/voice/state` 的整个快照）
+和视觉模块的判定字典原样 POST 过来，屏自己决定摆什么。
+
+```bash
+python3 -m zhike.orchestration.ctl voice '{"state":"waiting_vision","normalized_text":"拿两瓶饮料","changes":[{"quantity":2,"reference":{"name":"饮料"}}],"turn_id":"t1"}'
+python3 -m zhike.orchestration.ctl vision '{"status":"unique","target_id":2,"target_name":"雪碧","turn_id":"t1"}'
+python3 -m zhike.orchestration.ctl vision --file results-final/report.csv --limit 1   # 摄像头/批量文件
+python3 -m zhike.orchestration.ctl auto          # 全流程：语音 + 图像返还 + 一次确认 + 纠错
+python3 -m zhike.orchestration.ctl link          # 看联动层现场
+```
+
+```python
+from zhike.orchestration import FaceState, AutoLink
+
+lk = AutoLink(FaceState())
+lk.feed_voice(live_voice_snapshot)          # 支持 latest / understanding / 一句转写
+lk.feed_vision({"status": "unique", "target_name": "雪碧", "target_id": 2})
+lk.feed_vision_file("vision-test-data/results-final/report.csv", limit=1)
+lk.feed_camera("frame.jpg", calib="blank.jpg")   # 子进程调 menu_locator，不 import numpy
+```
+
+翻译规则（写死在代码里的三条）：
+
+1. **视觉只回答「指的是哪一张」**：`unknown` 不猜、`error` 不当成「这里没东西」，
+   分别走 `no_point` / `camera_fault` 情境；`ambiguous` 把候选项写进 `note`。
+   数量与订单归语音侧，只有语音卡在 `waiting_vision` 等不到回音时，
+   调度层才用「语音说的数量 + 视觉指的品名」先把清单铺出来。
+2. **确认阶段只有一次**：复述上屏才开窗口，答过一次（肯定 / 否定 / 漏拿）即关；
+   窗口没开时「好的」不算授权。交货后（`executing` / `error`）只收「漏拿 / 错拿」。
+3. **漏拿 / 错拿**：切 `O_o` 困惑表情 + 「可能我没有听清楚，能再说一遍吗」，
+   清单留在屏上等用户补全，补全后重新复述再确认。
+
+同一份快照轮询多次只上屏一次（去重键含 `request_id/turn_id + state + order_version + 文本`）；
+语音给品类、视觉给料位，`source_id` 由本层合并（两边只有这里同时拿得到），
+品类对不上不补，指认与屏上清单冲突时退回追问而不是改需求。
+
 ---
 
 ## 5. 已跑通的离线能力
 
 ```bash
 python3 -m unittest discover -s tests/orchestration -t tests/orchestration
-# Ran 74 tests ... OK（本机实测，约 1.0 s，纯标准库）
+# Ran 181 tests ... OK（本机实测，约 2.3 s，纯标准库）
 ```
 
 覆盖：五态流转与文字、清单解析与复述文案、库存标注、过期 `order_version`
 被丢弃、无确认窗口时 `confirmed` 被拒、SSE 推送、静态资源、非法 JSON、
-目录穿越被拒、`replace` 校验；以及表情解耦 ——
-manual 模式下状态流转不改表情、`auto_expression` 交还推导权、
-空 / 非字符串表情被 409 拒绝、自定义 policy 生效、`reset` 收回归属。
+目录穿越被拒、`replace` 校验；表情与文字两轴接管（manual 模式下状态流转不改
+被接管的轴、`auto_*` 交还推导权、空 / 非字符串被 409 拒绝、自定义 policy 生效、
+`reset` 收回归属）；屏面通道（整屏模式 / 电源 / 亮度 / 配色 / 图片白名单与体积上限）；
+以及自动切换联动层 —— 语音与视觉的各种壳与缺字段、四态视觉映射、
+一次确认窗口、漏拿 / 错拿话术、去重、料位合并、品类冲突、
+`report.csv` 真实数据读取、`menu_locator` 子进程失败支路、HTTP 新路由与文件白名单。
 
-界面渲染已在本机 `HDMI-1-0` 实测抓帧确认：`guest / confirm / executing / error`
-四态文字与表情均正确显示，背景纯黑。
+界面渲染已在本机 `HDMI-1-0` 800×800 实测抓帧确认：`guest / confirm / executing / error`
+四态文字与表情均正确显示，背景纯黑。自动切换亦已按真实输入路径热测试：
+`127.0.0.1:8791` 语音服务的 `latest` 快照原样 POST、`vision-test-data/results-final/report.csv`
+逐条喂入，物理屏抓帧确认 `confirm → executing → miss(O_o + 约定话术) → pointed →
+ambiguous_point → confirm → clarify → asr_failed → idle` 每一步的实际画面。
 
 ---
 
 ## 6. 尚未验证 / 边界
 
-1. **没有接真实语音与视觉**：`demo` 与键盘事件用的都是内置 mock 数据。
-2. **没有接机器人运动**：本模块只发画面，不调 `zhike/execution`。
-3. **`pointing_executed` 只入快照不上屏**：怎么标注等调度定稿。
-4. **屏幕物理尺寸按 800×800 写死**：换屏需重看字号（`face.css` 顶部变量）。
-5. **未做多客户端并发压测**：SSE 订阅队列上限 64，慢客户端会被丢弃更新而非阻塞服务。
-6. **`zhike/protocol.py` 尚未落地**：本模块字段沿用联动说明 §4.2 的命名，
+1. **语音 / 视觉是「按真实数据形状接好并热测试过」，不是常驻自动跑**：
+   翻译层吃的是语音服务 `latest` 快照与视觉 `report.csv` / 判定字典的真实形状，
+   但还没人轮询它们把结果推过来 —— 现场要么由调度进程定时 `POST /api/voice`，
+   要么由语音 / 视觉模块主动推。真实麦克风链路、ml 在线回执仍未联测。
+2. **`feed_camera` 依赖对侧环境**：`menu_locator` 需要 numpy / Pillow / mediapipe，
+   本模块只起子进程，缺依赖时明确回 `camera_fault` 情境，不会伪装成「没东西」。
+3. **没有接机器人运动**：本模块只发画面，不调 `zhike/execution`。
+4. **`pointing_executed` 只入快照不上屏**：怎么标注等调度定稿。
+5. **屏幕物理尺寸按 800×800 写死**：换屏需重看字号（`face.css` 顶部变量）。
+6. **未做多客户端并发压测**：SSE 订阅队列上限 64，慢客户端会被丢弃更新而非阻塞服务。
+7. **`zhike/protocol.py` 尚未落地**：本模块字段沿用联动说明 §4.2 的命名，
    等版块四协议文件定稿后统一收口，不在这里自建同名协议。
-7. **表情策略本身还没人写**：本模块只提供归属开关与通道。
-   `policy` 表是初始约定值，真正的表情决策留给 agent 侧实现；
+8. **表情策略本身还没人写**：本模块只提供归属开关与通道。
+   `policy` 表与情境表是初始约定值，真正的表情决策留给 agent 侧实现；
    键盘 `1`~`7` 演示走的是 policy 模式，不代表最终表情逻辑。
+9. **口头反馈靠关键词表**（`scenes.py` 的肯定 / 否定 / 漏拿 / 错拿）：
+   现场噪音、方言或换说法会判成「没答上来」，此时按理解状态重新复述，不会误授权。

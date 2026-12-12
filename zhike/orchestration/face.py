@@ -111,6 +111,8 @@ def main(argv=None):
     ap.add_argument("--size", default=None, help="按分辨率选屏，如 800x800")
     ap.add_argument("--serve-only", action="store_true", help="不起窗口，只开服务")
     ap.add_argument("--list", action="store_true", help="列出屏幕后退出")
+    ap.add_argument("--allow-origin", action="append", default=[], metavar="ORIGIN",
+                    help="额外允许跨域调用本服务的来源，可重复；回环与 file:// 默认已放行")
     args = ap.parse_args(argv)
 
     try:
@@ -131,7 +133,7 @@ def main(argv=None):
 
     from .server import FaceServer
 
-    srv = FaceServer(host=args.host, port=args.port)
+    srv = FaceServer(host=args.host, port=args.port, allow_origins=args.allow_origin)
     srv.start()
     print("控制接口已启动：%s" % srv.url, flush=True)
     print("推事件：python3 -m zhike.orchestration.ctl event visitor_detected", flush=True)

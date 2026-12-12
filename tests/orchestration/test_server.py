@@ -11,7 +11,10 @@ import urllib.request
 
 sys.path.insert(0, ".")
 
-from zhike.orchestration.server import FaceServer  # noqa: E402
+from zhike.orchestration.server import FaceServer, origin_allowed  # noqa: E402
+
+# 最小合法 PNG 头 + 一段假数据；服务端只看 Content-Type，不解码像素
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 24
 
 
 class TestFaceServer(unittest.TestCase):
@@ -26,23 +29,45 @@ class TestFaceServer(unittest.TestCase):
         cls.srv.stop()
 
     def setUp(self):
-        self.srv.machine.replace({"state": "idle", "headline": "", "items": [],
-                                  "order_version": 0})
+        machine = self.srv.machine
+        if machine.snapshot()["has_image"]:
+            machine.clear_image()
+        machine.replace({"state": "idle", "headline": "", "items": [],
+                         "order_version": 0, "text_mode": "policy",
+                         "display_mode": "face", "power": True,
+                         "brightness": 88, "accent": "plain"})
 
     def _get(self, path):
         with urllib.request.urlopen(self.base + path, timeout=5) as r:
             return r.status, r.read().decode("utf-8")
 
-    def _post(self, path, payload, raw=False):
+    def _post(self, path, payload, raw=False, ctype="application/json"):
         body = payload if raw else json.dumps(payload, ensure_ascii=False)
-        req = urllib.request.Request(self.base + path, data=body.encode("utf-8"),
-                                     method="POST")
-        req.add_header("Content-Type", "application/json")
+        if isinstance(body, str):
+            body = body.encode("utf-8")
+        req = urllib.request.Request(self.base + path, data=body, method="POST")
+        req.add_header("Content-Type", ctype)
         try:
             with urllib.request.urlopen(req, timeout=5) as r:
                 return r.status, json.loads(r.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
             return exc.code, json.loads(exc.read().decode("utf-8"))
+
+    def _post_bytes(self, path, data, ctype):
+        req = urllib.request.Request(self.base + path, data=data, method="POST")
+        req.add_header("Content-Type", ctype)
+        try:
+            with urllib.request.urlopen(req, timeout=5) as r:
+                return r.status, json.loads(r.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            return exc.code, json.loads(exc.read().decode("utf-8"))
+
+    def _get_raw(self, path):
+        try:
+            with urllib.request.urlopen(self.base + path, timeout=5) as r:
+                return r.status, r.headers.get("Content-Type"), r.read()
+        except urllib.error.HTTPError as exc:
+            return exc.code, None, b""
 
     # ------------------------------------------------------------ 静态
 
@@ -159,6 +184,166 @@ class TestFaceServer(unittest.TestCase):
         _, a = self._get("/api/state")
         _, b = self._get("/api/state")
         self.assertEqual(json.loads(a), json.loads(b))
+
+    # ------------------------------------------------------ 屏面 / 图像通道
+
+    def test_text_endpoint_takes_over_and_releases(self):
+        status, body = self._post("/api/text", {"headline": "欢迎光临"})
+        self.assertEqual(200, status)
+        self.assertEqual("manual", body["state"]["text_mode"])
+        self._post("/api/event", {"type": "visitor_detected"})
+        _, body = self._post("/api/event", {
+            "type": "order_updated", "order_version": 1,
+            "items": [{"item_id": "water", "quantity": 2}]})
+        self.assertEqual("欢迎光临", body["state"]["headline"])
+        _, body = self._post("/api/text", {"auto": True})
+        self.assertEqual("policy", body["state"]["text_mode"])
+        self.assertIn("瓶装水×2", body["state"]["headline"])
+
+    def test_display_endpoint(self):
+        status, body = self._post("/api/display", {"brightness": 25, "accent": "ice"})
+        self.assertEqual(200, status)
+        self.assertEqual((25, "ice"), (body["state"]["brightness"], body["state"]["accent"]))
+        status, body = self._post("/api/display", {"brightness": 0})
+        self.assertEqual(409, status)
+        self.assertIn("brightness", body["result"]["reason"])
+
+    def test_display_power_survives_state_events(self):
+        self._post("/api/display", {"power": False, "brightness": 12})
+        self._post("/api/event", {"type": "visitor_detected"})
+        _, body = self._post("/api/state", {"state": "idle"})
+        self.assertFalse(body["state"]["power"])
+        self.assertEqual(12, body["state"]["brightness"])
+
+    def test_image_mode_needs_an_image(self):
+        status, body = self._post("/api/display", {"display_mode": "image"})
+        self.assertEqual(409, status)
+        self.assertIn("图片", body["result"]["reason"])
+
+    def test_image_round_trip(self):
+        self.assertEqual(404, self._get_raw("/api/image")[0])
+        status, body = self._post("/api/image", PNG, raw=True, ctype="image/png")
+        self.assertEqual(200, status, body)
+        self.assertTrue(body["state"]["has_image"])
+        status, ctype, data = self._get_raw("/api/image")
+        self.assertEqual(200, status)
+        self.assertEqual("image/png", ctype)
+        self.assertEqual(PNG, data)
+
+    def test_image_type_whitelist(self):
+        status, body = self._post("/api/image", PNG, raw=True,
+                                  ctype="image/png;charset=binary")
+        self.assertEqual(200, status, body)      # 参数要剥掉再比白名单
+        self.assertEqual("image/png", body["state"]["image_mime"])
+        status, body = self._post("/api/image", b"MZ\x90\x00", raw=True,
+                                  ctype="application/x-msdownload")
+        self.assertEqual(400, status)
+        self.assertIn("不支持", body["error"])
+
+    def test_image_clear_endpoint(self):
+        self._post("/api/image", PNG, raw=True, ctype="image/png")
+        self._post("/api/display", {"display_mode": "image"})
+        status, body = self._post("/api/image/clear", {})
+        self.assertEqual(200, status)
+        self.assertFalse(body["state"]["has_image"])
+        self.assertEqual("face", body["state"]["display_mode"])
+        self.assertEqual(409, self._post("/api/image/clear", {})[0])
+
+    def test_snapshot_carries_version_not_bytes(self):
+        before = json.loads(self._get("/api/state")[1])["image_version"]
+        self._post("/api/image", PNG, raw=True, ctype="image/png")
+        snap = json.loads(self._get("/api/state")[1])
+        self.assertNotIn("image", snap)
+        self.assertTrue(snap["has_image"])
+        self.assertEqual(before + 1, snap["image_version"])
+
+
+class TestCors(unittest.TestCase):
+    """总控网站跨域：回环与 file:// 放行，外部来源拿不到 CORS 头。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.srv = FaceServer(port=0, allow_origins=["http://100.65.8.62:8780"])
+        cls.srv.start()
+        cls.base = cls.srv.url.rstrip("/")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.stop()
+
+    def _request(self, path, origin, method="GET"):
+        req = urllib.request.Request(self.base + path, method=method)
+        req.add_header("Origin", origin)
+        try:
+            with urllib.request.urlopen(req, timeout=5) as r:
+                return r.status, dict(r.headers), r
+        except urllib.error.HTTPError as exc:
+            return exc.code, dict(exc.headers), exc
+
+    def test_loopback_origin_allowed(self):
+        status, headers, _ = self._request("/api/state", "http://127.0.0.1:8780")
+        self.assertEqual(200, status)
+        self.assertEqual("http://127.0.0.1:8780",
+                         headers.get("Access-Control-Allow-Origin"))
+
+    def test_file_origin_allowed(self):
+        # 直接双击 index.html 打开时浏览器发的就是 Origin: null
+        status, headers, _ = self._request("/api/state", "null")
+        self.assertEqual(200, status)
+        self.assertEqual("null", headers.get("Access-Control-Allow-Origin"))
+
+    def test_foreign_origin_gets_no_cors_header(self):
+        status, headers, _ = self._request("/api/state", "https://evil.example")
+        self.assertEqual(200, status)  # 同源用法不受影响，只是浏览器会拦下跨域读取
+        self.assertIsNone(headers.get("Access-Control-Allow-Origin"))
+
+    def test_explicit_allow_origin(self):
+        status, headers, _ = self._request("/api/event", "http://100.65.8.62:8780",
+                                           method="OPTIONS")
+        self.assertEqual(204, status)
+        self.assertEqual("http://100.65.8.62:8780",
+                         headers.get("Access-Control-Allow-Origin"))
+
+    def test_preflight_allows_json_post(self):
+        status, headers, _ = self._request("/api/event", "http://localhost:8780",
+                                           method="OPTIONS")
+        self.assertEqual(204, status)
+        self.assertIn("POST", headers.get("Access-Control-Allow-Methods"))
+        self.assertIn("Content-Type", headers.get("Access-Control-Allow-Headers"))
+
+    def test_preflight_rejects_foreign_origin(self):
+        status, headers, _ = self._request("/api/event", "https://evil.example",
+                                           method="OPTIONS")
+        self.assertEqual(403, status)
+        self.assertIsNone(headers.get("Access-Control-Allow-Origin"))
+
+    def test_sse_handshake_carries_cors_header(self):
+        status, headers, resp = self._request("/api/events", "http://127.0.0.1:8780")
+        try:
+            self.assertEqual(200, status)
+            self.assertEqual("http://127.0.0.1:8780",
+                             headers.get("Access-Control-Allow-Origin"))
+        finally:
+            resp.close()
+
+
+class TestOriginAllowed(unittest.TestCase):
+    def test_accepted(self):
+        for origin in ("null", "file://", "http://127.0.0.1:8770",
+                       "http://localhost:3000", "http://[::1]:8780"):
+            self.assertTrue(origin_allowed(origin), origin)
+
+    def test_rejected(self):
+        for origin in ("", None, "https://evil.example",
+                       "http://127.0.0.1.evil.example", "http://10.0.0.5:8780",
+                       "evil.example"):
+            self.assertFalse(origin_allowed(origin), origin)
+
+    def test_extra_origin_needs_exact_match(self):
+        self.assertTrue(origin_allowed("http://100.65.8.62:8780",
+                                       ["http://100.65.8.62:8780/"]))
+        self.assertFalse(origin_allowed("http://100.65.8.62:9999",
+                                        ["http://100.65.8.62:8780"]))
 
 
 if __name__ == "__main__":
