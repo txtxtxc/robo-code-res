@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
+import json
 import os
-import re
 import sys
 import unittest
 
@@ -17,7 +17,8 @@ from zhike.infrastructure.mcp_gateway import (  # noqa: E402
 
 
 DEFAULT_TOOLS = ("capabilities", "get_status", "get_joint_state", "arm",
-               "move_joints_linear", "pb_locate")
+                 "move_joints_linear", "pb_locate", "get_camera_image",
+                 "get_ee_state", "get_gripper_state", "get_depth_image")
 
 
 class Block:
@@ -71,19 +72,60 @@ class ConstructionTest(unittest.TestCase):
             os.environ.pop("LITE_MCP_URL", None)
         self.assertEqual(built.url, "http://127.0.0.1:8765/mcp")
 
-    def test_no_token_or_url_written_to_repo(self):
-        """真凭据只在运行时比对：测试文件自身不许出现 token 片段或现场地址。"""
+    def test_no_credential_literals_in_gateway(self):
+        """真凭据只在运行时比对——测试文件自己也不能写出 token 片段。"""
         with open(os.path.join(REPO, "zhike", "infrastructure", "mcp_gateway.py"),
                   encoding="utf-8") as handle:
             source = handle.read()
         self.assertNotRegex(source, r"192\.168\.\d+\.\d+")
-        # 只许 f"Bearer {self._token}"：带数字的长字面量就是真 token
-        self.assertEqual([value for value in re.findall(r"Bearer\s+([A-Za-z0-9._-]{8,})", source)
-                          if any(ch.isdigit() for ch in value)], [])
-        for secret in [os.environ.get(name, "").strip()
-                       for name in ("LITE_MCP_TOKEN", "PHYSBRAIN_MCP_TOKEN")]:
-            if len(secret) >= 4:
-                self.assertNotIn(secret, source)
+        self.assertEqual(bearer_literals(source), [])   # 只许 f"Bearer {self._token}"
+        for secret in live_secrets():
+            self.assertNotIn(secret, source)
+
+
+def live_secrets():
+    """本机环境变量里的真凭据；CI 上为空，此时字面量正则仍然生效。"""
+    values = [os.environ.get(name, "").strip()
+              for name in ("LITE_MCP_TOKEN", "PHYSBRAIN_MCP_TOKEN")]
+    return [value for value in values if len(value) >= 4]
+
+
+def bearer_literals(text):
+    """挑出 `Bearer <字面量>`。占位符 `${...}` 与散文里的 “Bearer token” 不算。"""
+    import re
+    return [value for value in re.findall(r"Bearer\s+([A-Za-z0-9._-]{8,})", text)
+            if any(char.isdigit() for char in value)]
+
+
+class SecretHygieneTest(unittest.TestCase):
+    """本分支新增/改动的每个文件都不许带现场地址或凭据片段。"""
+
+    FILES = ("zhike/infrastructure/mcp_gateway.py", "zhike/protocol.py",
+             "zhike/orchestration/mock_run.py", "qoder_agent/tools/gateway_smoke.py",
+             "qoder_agent/tools/lite_mcp_check.py", "qoder_agent/README.md",
+             "qoder_agent/DEPLOY_NOTES.md", "qoder_agent/QODER-AGENT.md",
+             "ubuntu_edition/physbrain.py", "tests/infrastructure/test_mcp_gateway.py")
+
+    def test_no_live_secret_or_venue_address(self):
+        import re
+        secrets = live_secrets()
+        for rel in self.FILES:
+            path = os.path.join(REPO, rel)
+            if not os.path.isfile(path):
+                continue
+            with open(path, encoding="utf-8") as handle:
+                text = handle.read()
+            self.assertNotRegex(text, r"192\.168\.\d+\.\d+", rel)
+            self.assertEqual(bearer_literals(text), [], rel)
+            for secret in secrets:
+                self.assertNotIn(secret, text, f"{rel} 含真凭据片段")
+
+    def test_bearer_helper_ignores_placeholders(self):
+        # 假 token 拼接而成：本文件也在 FILES 扫描范围内，不能出现字面量
+        forged = "Bearer " + "lite-Ab12" + "Cd34"
+        self.assertEqual(bearer_literals('Authorization: Bearer ${LITE_MCP_TOKEN}'), [])
+        self.assertEqual(bearer_literals("Bearer token 已替换"), [])
+        self.assertEqual(bearer_literals(forged), ["lite-Ab12Cd34"])
 
 
 class CallToolTest(unittest.TestCase):
@@ -138,6 +180,125 @@ class CallToolTest(unittest.TestCase):
         self.assertFalse(payload["ok"])
         self.assertEqual(payload["error"]["kind"], "connection")
         self.assertIn("ConnectionResetError", payload["error"]["message"])
+
+    def test_exception_group_is_unwrapped(self):
+        inner = ConnectionRefusedError("[Errno 111] Connection refused")
+        group = ExceptionGroup("unhandled errors in a TaskGroup", [inner])
+        built, _ = gateway(transport=FakeTransport(call_error=group))
+        message = built.call_tool("get_status", {})["error"]["message"]
+        self.assertIn("ConnectionRefusedError", message)
+        self.assertIn("Errno 111", message)
+        self.assertNotIn("ExceptionGroup", message)
+
+    def test_bare_content_list_from_camera_tool(self):
+        """真机 get_camera_image 返回裸 content 列表，不是 CallToolResult。"""
+        blocks = [Block(text='{"ok": true, "age_s": 0.1, "bytes": 4096}'),
+                  Block(data="aGVhZA==", mime="image/jpeg")]
+        built, _ = gateway(transport=FakeTransport(result=blocks))
+        payload = built.call_tool("get_camera_image", {"camera": "head"})
+        self.assertTrue(payload["ok"], payload["error"])
+        self.assertEqual(payload["data"]["age_s"], 0.1)
+        self.assertEqual(payload["images"],
+                         [{"data": "aGVhZA==", "mime_type": "image/jpeg"}])
+
+    def test_joint_state_map_is_bridged_to_positions(self):
+        """真机 joints 是名字表；la 的 probe 读 positions 列表（probe.py:161）。"""
+        joints = {f"j{i}": {"position": i * 0.1, "velocity": None, "effort": None}
+                  for i in range(16)}
+        result = type("R", (), {"content": [Block(
+            text=json.dumps({"ok": True, "age_s": 0.03, "joints": joints}))]})()
+        built, _ = gateway(transport=FakeTransport(result=result))
+        data = built.call_tool("get_joint_state", {})["data"]
+        self.assertEqual(len(data["positions"]), 16)
+        self.assertEqual(data["joint_dim"], 16)
+        self.assertEqual(data["names"], list(joints))
+        self.assertAlmostEqual(data["positions"][3], 0.3)
+        self.assertIn("joints", data)
+
+    def test_positions_not_overwritten_when_server_provides_them(self):
+        result = type("R", (), {"content": [Block(
+            text='{"ok": true, "positions": [1, 2], "joints": {"a": {"position": 9}}}')]})()
+        built, _ = gateway(transport=FakeTransport(result=result))
+        self.assertEqual(built.call_tool("get_joint_state", {})["data"]["positions"], [1, 2])
+
+
+class ListToolsTest(unittest.TestCase):
+    def test_list_failure_unwraps_group(self):
+        transport = FakeTransport(list_error=ExceptionGroup(
+            "TaskGroup", [TimeoutError("connect timed out")]))
+        built = McpGateway(transport=transport)
+        self.assertEqual(built.list_tools(), [])
+        self.assertIn("TimeoutError", built.last_error)
+        self.assertIn("connect timed out", built.last_error)
+
+
+class SmokeGuardTest(unittest.TestCase):
+    """烟测脚本本身：只读守卫必须拦住任何运动工具。"""
+
+    def setUp(self):
+        sys.path.insert(0, os.path.join(REPO, "qoder_agent", "tools"))
+        import gateway_smoke
+        self.smoke = gateway_smoke
+
+    def test_guard_blocks_motion_tools(self):
+        calls = []
+
+        class Inner:
+            def call_tool(self, name, arguments=None, timeout_s=None):
+                calls.append(name)
+                return {"ok": True, "data": {}, "images": [], "raw_content": [],
+                        "error": None}
+
+        guard = self.smoke.ReadOnlyGuard(Inner())
+        for tool in self.smoke.MOTION_TOOLS:
+            payload = guard.call_tool(tool, {"confirm": True})
+            self.assertFalse(payload["ok"], tool)
+            self.assertEqual(payload["error"]["kind"], "smoke_guard")
+        self.assertEqual(calls, [])
+        self.assertEqual(len(guard.blocked), len(self.smoke.MOTION_TOOLS))
+        self.assertEqual(guard.blocked[0]["arguments"], {"confirm": True})
+
+    def test_guard_passes_read_only_tools(self):
+        class Inner:
+            def call_tool(self, name, arguments=None, timeout_s=None):
+                return {"ok": True, "data": {}, "images": [], "raw_content": [],
+                        "error": None}
+
+        guard = self.smoke.ReadOnlyGuard(Inner())
+        payload = guard.call_tool("get_status", {})
+        self.assertTrue(payload["ok"])
+        self.assertEqual(guard.blocked, [])
+        self.assertEqual([entry["tool"] for entry in guard.calls], ["get_status"])
+
+    def test_fake_run_is_clean_and_reports_reachable(self):
+        import contextlib
+        import io
+        import json  # noqa: F401  （断言里不用，只为确认脚本不依赖外部状态）
+
+        with contextlib.redirect_stdout(io.StringIO()) as buffer:
+            report = self.smoke.run(fake=True)
+        self.assertEqual(report["verdict"], "degraded")
+        self.assertEqual(report["blocking_steps"], [])
+        self.assertEqual(report["guard_blocked"], [])
+        self.assertTrue(report["reachable"])
+        self.assertTrue(report["adapter"]["ran"])
+        self.assertEqual(report["adapter"]["probe"]["summary"].get("block"), 0)
+        self.assertEqual(report["arm_gate"]["error_code"], "NOT_ARMED")
+        self.assertTrue(all(entry["tool"] in self.smoke.READ_ONLY_TOOLS
+                            for entry in report["guard_calls"]))
+        self.assertIn("结论：degraded", buffer.getvalue())
+
+    def test_dead_endpoint_reports_fail_not_traceback(self):
+        import contextlib
+        import io
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            report = self.smoke.run(url="http://127.0.0.1:1/mcp", token="", camera=False)
+        self.assertEqual(report["verdict"], "fail")
+        self.assertIn("tools/list", report["blocking_steps"])
+        self.assertEqual(report["guard_blocked"], [])
+        self.assertTrue(all(step["status"] != "ok" for step in report["steps"]
+                            if step["step"] != "tools/list"))
 
     def test_unknown_tool_blocked_before_call(self):
         built, transport = gateway(transport=FakeTransport(tools=("capabilities",)))

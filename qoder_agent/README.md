@@ -14,6 +14,7 @@ SDK 上跑通的**最小代码补丁**。
 | [QODER-AGENT.md](QODER-AGENT.md) | 给 agent 看的机器人作业书（角色、环境事实、18 个工具、标准工作流、安全铁律、拒绝原因对照、排错、禁止事项）。**已脱敏**：Bearer token 替换为 `${LITE_MCP_TOKEN}` |
 | [DEPLOY_NOTES.md](DEPLOY_NOTES.md) | 本机部署与联调记录：依赖版本、PortAudio 免 sudo 方案、ASR 模型与延迟实测、PhysBrain 实时链路验证、测试统计、真机测试清单 |
 | [tools/lite_mcp_check.py](tools/lite_mcp_check.py) | 只读连接自检脚本（不依赖 Qoder；不 arm、不发运动指令）。token 从 `--token` 或本机 token 文件读取，脚本内无明文凭据 |
+| [tools/gateway_smoke.py](tools/gateway_smoke.py) | **真机网关只读烟测**：走 `McpGateway` + `RobotAdapter.probe_readonly()`，带只读守卫（运动工具在本地被拦）。`--fake` 用假传输自检，不联网 |
 | `../ubuntu_edition/physbrain.py` | 代码补丁：适配 mcp SDK 2.x 的 `streamable_http_client`（详见下一节） |
 
 ## PhysBrain MCP 适配器补丁
@@ -44,11 +45,12 @@ streamable_http_client() got an unexpected keyword argument 'headers'
 | `zhike/infrastructure/mcp_gateway.py` | la 要求的三方法网关 `list_tools() / call_tool(name, arguments, timeout_s) / close()`，返回 `{ok, data, images, raw_content, error}`；网络/鉴权/解析错误一律结构化，不抛业务异常；地址与 token 只从参数或 `LITE_MCP_URL` / `LITE_MCP_TOKEN` 来 |
 | `zhike/orchestration/mock_run.py` | 离线闭环：protocol 造命令 → `RobotAdapter`(mode=mock) 提交 → 轮询到终态 → 健康快照 |
 | `tests/protocol/`（14 项） | 消息校验、la fixture 等价、资源命名、mock 闭环 |
-| `tests/infrastructure/`（14 项） | 网关返回形状、拒绝保留、图像保留、错误结构化、注入 la 的 `McpDriver` 后 `probe()` 通过 |
+| `tests/infrastructure/`（23 项） | 网关返回形状、拒绝保留、图像保留、错误结构化、真机形状桥接（裸列表/`joints`→`positions`/ExceptionGroup 剥层）、注入 la 的 `McpDriver` 后 `probe()` 通过、烟测脚本只读守卫 |
 
 ```bash
-python3 -m zhike.orchestration.mock_run            # 人读输出
+python3 -m zhike.orchestration.mock_run            # 人读输出（离线，不连机器人）
 python3 -m zhike.orchestration.mock_run --json     # 完整报告
+python3 qoder_agent/tools/gateway_smoke.py --fake  # 烟测脚本自检（离线，不连机器人）
 python3 -m unittest discover -s tests/protocol -t tests/protocol
 python3 -m unittest discover -s tests/infrastructure -t tests/infrastructure
 ```
@@ -58,6 +60,44 @@ mock 跑通只证明**接口对得上**：`submit=accepted → running → compl
 
 还差的：真机 `validated=true` 的技能 profile 与 `validated_skill_profiles`、`config/` 目录、
 像素→`world_root` 的转换（依赖深度与标定）、以及前端本身。
+
+## 第 3 步（b）：真机网关只读烟测
+
+栈起来后第一件事不是写前端，是确认 `LITE_MCP_URL` 那条路真的通：
+
+```bash
+python3 qoder_agent/tools/gateway_smoke.py            # url 默认 $LITE_MCP_URL → http://127.0.0.1:8765/mcp
+python3 qoder_agent/tools/gateway_smoke.py --json     # 完整报告（含 la probe 的每一项 gap）
+python3 qoder_agent/tools/gateway_smoke.py --fake     # 不连机器人，自检脚本本身
+```
+
+跑 8 步只读调用（`tools/list` + `capabilities` / `get_status` / `get_joint_state` /
+`get_ee_state` / `get_gripper_state` / `get_camera_image` / `get_depth_image`），再把网关
+注入 `RobotAdapter(mode=mcp)` 跑 la 的 `probe_readonly()`，最后证明
+`adapter.arm(confirm=False)` 在驱动层之前就返回 `NOT_ARMED`。
+
+- **守卫**：`ReadOnlyGuard` 只放行只读工具名，`arm/disarm/stop/hold/move_*/夹爪` 一律本地拒绝并记进
+  `guard_blocked`。报告里这个数**必须是 0**；不为 0 说明上层代码写错了，脚本直接退出码 2。
+- **判定**：`tools/list`、`capabilities`、`get_status`、`get_joint_state` 四步决定退出码
+  （0=通，1=不通）；末端/夹爪/相机/深度失败只标 `(参考)`，不否定网关。
+- **它证明了什么**：地址、token、SDK 兼容、返回形状、la 的探测在真机上成立到哪一步。
+  **没证明**：任何运动能力——没 arm、没动、没标定。
+
+### 烟测顺带修掉的三个真机形状问题
+
+写在网关里（txc 拥有），不在 la 的模块里改：
+
+1. `get_camera_image` 返回的是**裸 content 列表**（`mcp_server.py:331` 签名 `-> list`），
+   不是 `CallToolResult`。原 `_split_content` 只读 `.content`，真机取图会被判成"空返回"。
+2. `get_joint_state` 回 `joints={name:{position,...}}`，而 la 的 `probe.py:161` 读
+   `positions` 列表——不桥接的话真机一切正常也报 `block`。`_adapt_tool_payload()` 按服务端
+   的键序补 `names/positions/velocities/efforts/joint_dim`，原始 `joints` 保留。
+   ⚠️ 厂商文档说**只有 14 个臂关节在广播**，夹爪项可能缺席；真机第一次跑要盯
+   `joints=` 的数量，如果确实是 14，`positions 长度不等于 16` 这条 block 是真的维度问题，
+   得和 la 对齐是探测断言还是硬件配置。
+3. anyio/TaskGroup 会把真实原因包成 `ExceptionGroup`，报告只剩
+   `unhandled errors in a TaskGroup (1 sub-exception)`。`_describe()` 剥到最内层，
+   现在直接读到 `ConnectError: All connection attempts failed`。
 
 ## 快速开始
 

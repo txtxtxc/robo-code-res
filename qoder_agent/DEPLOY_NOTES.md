@@ -119,12 +119,16 @@ PhysBrain 走现场 MCP 端点，token 从 `PHYSBRAIN_MCP_TOKEN` 读取，`dry_r
 
 | 套件 | 数量 | 结果 |
 |---|---|---|
-| tests/execution | 204 | OK（10.6 s） |
+| tests/execution | 204 | OK（10.7 s） |
 | tests/language | 94 | OK |
 | tests/ubuntu_edition | 53 | OK |
 | tests/visual_language_agent | 109 | OK |
+| tests/protocol | 14 | OK |
+| tests/infrastructure | 23 | OK |
 
-合计 460 项，全部通过；language 的 2 项 PortAudio error 已随第 2 节方案消失。
+合计 497 项，全部通过；language 的 2 项 PortAudio error 已随第 2 节方案消失。
+`source runtime/ubuntu_edition/env.sh` 后再跑，否则 language 会因为找不到
+PortAudio 重新报 2 个 error。
 
 ## 7. 真机测试清单（未执行，留给现场）
 
@@ -137,3 +141,22 @@ PhysBrain 走现场 MCP 端点，token 从 `PHYSBRAIN_MCP_TOKEN` 读取，`dry_r
    `submit-goal` → 核对标注图与点位。
 4. 涉及机器人运动时，严格按 `qoder_agent/QODER-AGENT.md`：先 `capabilities`，
    小步、低速、有人看管、电源在手边；`stop()` 不是急停。
+
+## 8. 网关只读烟测（本机已验证，真机待栈起来）
+
+`qoder_agent/tools/gateway_smoke.py` 的两条本机结果，都是 2026-12-12 实测：
+
+- `--fake`（假传输走同一套解析/桥接）：8 步只读全绿，`la probe_readonly: ok=True
+  pass=9 degraded=2 block=0`，`arm(False) → NOT_ARMED`，守卫拦截 0 项，退出码 0。
+  两条 degraded 是 `planning`（假数据没给 ready）与 `depth`（无 D435i），符合预期。
+- 直连 `http://127.0.0.1:8765/mcp`（栈未启动）：8 步全部结构化
+  `connection: ConnectError: All connection attempts failed`，退出码 1，
+  **没有抛栈、没有重试风暴**；token 从 `file:mcp_token` 读到（38 B，不入仓）。
+
+真机栈起来后要看的三件事，按顺序：
+
+1. `tools/list` 是否 18 个工具齐全（缺 `get_depth_image` 属正常，缺 `arm` 说明
+   launch 参数不对）。
+2. `get_joint_state` 的 `joints=` 数量：**14 就是硬件侧只广播了臂关节**，
+   la 的探测会坚持 16 维并报 block——这条要如实回给 la，不要靠改断言蒙过去。
+3. `get_camera_image` 的 `age_s` 与 `images=1`：证明裸列表那条桥接在真机上成立。

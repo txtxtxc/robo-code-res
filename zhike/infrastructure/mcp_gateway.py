@@ -25,10 +25,28 @@ def _error(kind, message):
             "error": {"kind": kind, "message": str(message)}}
 
 
+def _describe(exc):
+    """anyio/TaskGroup 会把真实原因包成 ExceptionGroup。
+
+    不剥开的话现场只会看到 “unhandled errors in a TaskGroup (1 sub-exception)”，
+    看不出是端口没起、token 不对还是超时——剥到最内层再报。
+    """
+    depth = 0
+    while depth < 5 and getattr(exc, "exceptions", None):
+        exc = exc.exceptions[0]
+        depth += 1
+    return f"{type(exc).__name__}: {exc}"
+
+
 def _split_content(result):
-    """把 CallToolResult 拆成文本与图像块，图像原样保留给 artifact_parser / ml。"""
+    """把 CallToolResult 拆成文本与图像块，图像原样保留给 artifact_parser / ml。
+
+    `get_camera_image` 这类工具直接返回裸 content 列表（不是 CallToolResult），两种都要吃下。
+    """
+    blocks = (result if isinstance(result, (list, tuple))
+              else getattr(result, "content", None) or [])
     texts, images, raw = [], [], []
-    for item in getattr(result, "content", None) or []:
+    for item in blocks:
         entry = {}
         text = getattr(item, "text", None)
         if text is not None:
@@ -43,6 +61,29 @@ def _split_content(result):
             images.append({"data": str(data), "mime_type": str(mime)})
             raw.append({"type": "image", "mimeType": str(mime)})
     return texts, images, raw
+
+
+def _adapt_tool_payload(name, payload):
+    """真机字段 → la 读的字段；只补不删，原始 data 保持可见。
+
+    真机 `get_joint_state` 回 `joints={name:{position,...}}`，la 的 probe 读 `positions`
+    列表（probe.py:161）。缺这一层桥接，真机上一切正常也照样报 block。
+    """
+    data = payload.get("data")
+    if name == "get_joint_state" and isinstance(data, dict):
+        joints = data.get("joints")
+        if isinstance(joints, dict) and not data.get("positions"):
+            names = list(joints)
+
+            def column(key):
+                return [(joints[k] or {}).get(key) for k in names]
+
+            data["names"] = names
+            data["positions"] = column("position")
+            data["velocities"] = column("velocity")
+            data["efforts"] = column("effort")
+            data["joint_dim"] = len(names)
+    return payload
 
 
 class McpSdkTransport:
@@ -128,7 +169,7 @@ class McpGateway:
         try:
             tools = list(self._transport.list_tools_sync())
         except Exception as exc:  # noqa: BLE001
-            self.last_error = f"LIST_TOOLS_FAILED: {type(exc).__name__}: {exc}"
+            self.last_error = f"LIST_TOOLS_FAILED: {_describe(exc)}"
             return []
         self._tools = set(tools)
         return tools
@@ -147,9 +188,9 @@ class McpGateway:
         except McpGatewayError:
             raise
         except Exception as exc:  # noqa: BLE001 - 网络/鉴权/协议错误一律结构化
-            return _error("connection", f"{name}: {type(exc).__name__}: {exc}")
+            return _error("connection", f"{name}: {_describe(exc)}")
         if isinstance(result, dict) and set(result) >= {"ok", "data"}:
-            return self._shape(name, result)
+            return _adapt_tool_payload(name, self._shape(name, result))
         texts, images, raw = _split_content(result)
         text = "\n".join(texts).strip()
         if not text:
@@ -164,10 +205,11 @@ class McpGateway:
             return {"ok": False, "data": None, "images": images, "raw_content": raw,
                     "error": {"kind": "parse", "message": f"{name}: JSON 顶层不是对象"}}
         rejected = data.get("ok") is False
-        return {"ok": not rejected, "data": data, "images": images, "raw_content": raw,
-                "error": {"kind": "tool_rejected",
-                          "message": str(data.get("reason") or f"{name}: 工具拒绝")}
-                if rejected else None}
+        return _adapt_tool_payload(name, {
+            "ok": not rejected, "data": data, "images": images, "raw_content": raw,
+            "error": {"kind": "tool_rejected",
+                      "message": str(data.get("reason") or f"{name}: 工具拒绝")}
+            if rejected else None})
 
     def close(self):
         close = getattr(self._transport, "close", None)
