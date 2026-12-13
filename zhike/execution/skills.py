@@ -293,9 +293,7 @@ def build_execution_request(task: dict, profile: dict, capabilities: dict, confi
         stage = render_stage(template, ctx, config)
         stage["index"] = index
         stage["name"] = stage.get("name") or f"stage_{index}"
-        if stage.get("kind") == "joint":
-            # 提前做编译校验：关节名、双臂声明、speed_scale、轨迹时长都在提交前失败。
-            cm.compile_joint_stage(stage, limits)
+        cm.validate_stage_static(stage, limits)
         stages.append(stage)
     if not stages:
         raise ConfigError(f"profile {profile['profile_id']} 没有可执行阶段")

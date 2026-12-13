@@ -35,7 +35,8 @@ FEEDBACK_STATES = ("accepted", "running", "completed", "failed", "cancelled", "u
 class ExecutionExecutor:
     """单驱动线程 + 账本 + 能力门控。"""
 
-    def __init__(self, config: dict, driver, journal: Journal, clock):
+    def __init__(self, config: dict, driver, journal: Journal, clock, owner_lease=None):
+        self._owner_lease = owner_lease
         self._cfg = dict(config or {})
         self._driver = driver
         self._journal = journal
@@ -43,6 +44,7 @@ class ExecutionExecutor:
         self._protocol_version = str(self._cfg.get("protocol_version") or "1.1")
         self._mode = str(getattr(driver, "mode", self._cfg.get("mode") or "mock"))
         self._lock = threading.RLock()
+        self._submit_lock = threading.RLock()
         self._live: dict[str, dict] = {}
         self._queue: queue.Queue = queue.Queue()
         self._worker = None
@@ -196,6 +198,10 @@ class ExecutionExecutor:
 
     # ---- 提交入口 -------------------------------------------------------
     def submit(self, command: dict, now_ms: int) -> dict:
+        with self._submit_lock:
+            return self._submit(command, now_ms)
+
+    def _submit(self, command: dict, now_ms: int) -> dict:
         """受理或拒绝一条命令；受理后立即返回 accepted，动作在工作线程执行。"""
 
         command = dict(command) if isinstance(command, dict) else {}
@@ -205,13 +211,25 @@ class ExecutionExecutor:
             if self._closed:
                 return self._feedback(command_id, session_id, 1, "rejected", "EXECUTOR_CLOSED",
                                       "执行器已关闭，不再受理或提交动作")
+        checked_journal = False
+        existing = None
         try:
+            import json
+            command = json.loads(json.dumps(command, allow_nan=False))
+            existing = self._journal.get(command_id) if command_id else None
+            checked_journal = True
+            if existing:
+                from .journal import content_sha256
+                if content_sha256(command) != existing.get("content_sha256"):
+                    from .errors import CommandConflict
+                    return self._reject_existing(command_id, session_id, CommandConflict("COMMAND_CONFLICT: 同ID已绑定不同内容，原命令状态保持不变"))
+                return self._duplicate_feedback(command_id, session_id, existing)
             self._check_required(command)
             self._check_version(command)
             action = self._check_action(command)
             self._check_arming()
             tasks, programs, stages, policy_note = self._prepare(command, action)
-        except (ExecutionError, ValueError) as exc:
+        except (ExecutionError, ValueError, TypeError) as exc:
             # 配置/技能数据里的 ValueError 也必须变成结构化拒绝，不能把异常抛给调用方
             if isinstance(exc, ExecutionError):
                 code = getattr(exc, "code", INVALID_COMMAND)
@@ -221,7 +239,7 @@ class ExecutionExecutor:
                 detail = f"配置/技能数据非法：{exc}"
             feedback = self._feedback(command_id, session_id, 1, "rejected",
                                       code, detail)
-            if command_id:
+            if command_id and checked_journal and existing is None:
                 self._update_live(command_id, session_id=session_id, seq=1, state="rejected",
                                   detail=detail, error_code=code,
                                   task_results=[], stages=[], created_at_ms=now_ms)
@@ -260,9 +278,6 @@ class ExecutionExecutor:
         existing = self._journal.get(command_id) or {}
         seq = int(existing.get("seq") or 0) + 1
         feedback = self._feedback(command_id, session_id, seq, "rejected", code, str(exc))
-        self._update_live(command_id, session_id=session_id, seq=seq, state="rejected",
-                          detail=str(exc), error_code=code,
-                          task_results=list(existing.get("task_results") or []))
         return feedback
 
     def _duplicate_feedback(self, command_id: str, session_id: str, record: dict) -> dict:
@@ -275,10 +290,6 @@ class ExecutionExecutor:
                 f"重复命令（同 command_id 同内容）：返回已有记录，不产生第二次执行。原状态: "
                 f"{feedback.get('state')}"
             )
-            self._update_live(command_id, session_id=session_id,
-                              state=feedback["state"], detail=feedback["detail"],
-                              error_code=feedback.get("error_code"),
-                              task_results=list(feedback.get("task_results") or []))
             return feedback
         seq = int(record.get("seq") or 0) + 1
         state = record_state if record_state in FEEDBACK_STATES else "unknown"
@@ -286,9 +297,6 @@ class ExecutionExecutor:
         feedback = self._feedback(command_id, session_id, seq, state,
                                   record.get("error_code"), detail,
                                   list(record.get("task_results") or []))
-        self._update_live(command_id, session_id=session_id, seq=seq, state=state,
-                          detail=detail, error_code=record.get("error_code"),
-                          task_results=list(record.get("task_results") or []))
         return feedback
 
     # ---- 静态校验 -------------------------------------------------------
@@ -644,6 +652,9 @@ class ExecutionExecutor:
                 self._driver.close()
             except Exception:  # noqa: BLE001 - 关闭失败不应导致守护线程未处理异常
                 pass
+            finally:
+                if self._owner_lease is not None:
+                    self._owner_lease.release()
 
     def _stop_flag(self, command_id: str) -> bool:
         with self._lock:
@@ -813,6 +824,11 @@ class ExecutionExecutor:
         if live is None and record is None:
             return self._feedback(command_id, "", 0, "unknown", "COMMAND_UNKNOWN",
                                   "账本中没有该 command_id，拒绝伪造停止结果", [], now_ms)
+        previous_state = (live or record or {}).get("state")
+        if previous_state in ("completed", "failed", "rejected", "cancelled"):
+            return self._feedback(command_id, (live or record).get("session_id") or "",
+                                  int((live or record).get("seq") or 0), previous_state,
+                                  "STOP_NOT_ACTIVE", "此命令已终结，未向其他在途命令发送全局stop", [], now_ms)
         # 先撤销本地后续派发；即使机械停止 RPC 失败也不能主动发下一阶段。
         with self._lock:
             # stop 是设备级操作；同一驱动上已经排队的任务也不能趁 RPC 进行时启动。

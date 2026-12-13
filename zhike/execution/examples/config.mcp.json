@@ -10,6 +10,7 @@
   "protocol_version": "1.1",
   "gateway": null,
   "mcp_timeout_s": 10.0,
+  "control_owner_lock": null,
   "motion_submission_mode": "single_global_target",
   "dual_arm_mode": "coordinated_joint_target",
   "skills": {

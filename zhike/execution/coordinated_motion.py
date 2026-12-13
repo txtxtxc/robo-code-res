@@ -116,17 +116,19 @@ def _finite_number(value, label: str) -> float:
 
 
 def clamp_speed(scale: Any, limits: dict) -> tuple[float, str | None]:
-    """speed_scale 只能降不能升；越界夹到允许区间并给出去程说明。"""
+    """速度请求低于支持下限时拒绝，高于上限时只允许降速。"""
 
     try:
         value = _finite_number(scale, "speed_scale")
     except (TypeError, ValueError):
         raise InvalidCommand(f"speed_scale 必须是数字，收到 {scale!r}")
-    lo = float(limits.get("speed_scale_min", DEFAULT_LIMITS["speed_scale_min"]))
-    hi = float(limits.get("speed_scale_max", DEFAULT_LIMITS["speed_scale_max"]))
+    lo = _finite_number(limits.get("speed_scale_min", DEFAULT_LIMITS["speed_scale_min"]), "speed_scale_min")
+    hi = _finite_number(limits.get("speed_scale_max", DEFAULT_LIMITS["speed_scale_max"]), "speed_scale_max")
+    if not 0 < lo <= hi <= 1:
+        raise InvalidCommand("speed_scale配置区间非法")
     note = None
     if value < lo:
-        value, note = lo, f"speed_scale {scale} 低于允许下限 {lo}，已夹到下限"
+        raise InvalidCommand(f"speed_scale {scale} 低于支持下限 {lo}，拒绝自动提高速度")
     elif value > hi:
         value, note = hi, f"speed_scale {scale} 高于允许上限 {hi}，已夹到上限"
     return value, note
@@ -156,7 +158,7 @@ def compile_joint_stage(stage: dict, limits: dict | None = None) -> dict:
         if name not in JOINT_INDEX:
             raise InvalidCommand(f"关节名不在白名单内: {name!r}")
         try:
-            clean[name] = float(value)
+            clean[name] = _finite_number(value, "joint " + name)
         except (TypeError, ValueError):
             raise InvalidCommand(f"关节 {name} 的值必须是数字，收到 {value!r}")
         if not math.isfinite(clean[name]):
@@ -182,8 +184,8 @@ def compile_joint_stage(stage: dict, limits: dict | None = None) -> dict:
     duration = stage.get("duration_s")
     if duration is not None:
         duration = _finite_number(duration, "duration_s")
-        if duration < 0:
-            raise InvalidCommand("duration_s 不能为负")
+        if duration <= 0:
+            raise InvalidCommand("duration_s 必须为正数；自动计算时省略此字段")
         if duration > float(lim.get("trajectory_max_s", 30.0)):
             raise InvalidCommand(
                 f"duration_s {duration} 超过单条轨迹上限 {lim['trajectory_max_s']} s"
@@ -194,6 +196,8 @@ def compile_joint_stage(stage: dict, limits: dict | None = None) -> dict:
         arguments["duration_s"] = duration
     if stage.get("expires_s") is not None:
         arguments["expires_s"] = _finite_number(stage["expires_s"], "expires_s")
+        if arguments["expires_s"] <= 0:
+            raise InvalidCommand("expires_s 必须为正数")
 
     return {
         "tool": "move_joints_linear",
@@ -707,10 +711,54 @@ def poll_stage(transport, clock, stage: dict, started_ms: int, should_stop=None)
                     "progress": 0.0}
 
 
+def validate_stage_timing(stage):
+    for key in ("timeout_s", "poll_ms"):
+        if key in stage and _finite_number(stage[key], key) <= 0:
+            raise InvalidCommand(key + " 必须为有限正数")
+    if "poll_ms" in stage and int(_finite_number(stage["poll_ms"], "poll_ms")) < 1:
+        raise InvalidCommand("poll_ms不能小于1毫秒")
+    if "wait_ms" in stage and _finite_number(stage["wait_ms"], "wait_ms") < 0:
+        raise InvalidCommand("wait_ms 不能为负")
+
+
+def validate_stage_static(stage, limits=None):
+    """Validate the whole skill before submitting its first motor target."""
+    validate_stage_timing(stage)
+    kind = stage.get("kind")
+    if kind in JOINT_KINDS:
+        compile_joint_stage(stage, limits)
+    elif kind == "pose_global":
+        compile_pose_global_stage(stage, limits)
+    elif kind == "pose_linear":
+        arms = stage.get("arms") or []
+        if len(arms) != 1 or arms[0] not in ("left", "right"):
+            raise InvalidCommand("pose_linear必须指定单臂")
+        pose = stage.get("pose") or {}
+        for key in ("x", "y", "z"):
+            if key not in pose:
+                raise InvalidCommand("pose_linear缺少坐标: " + key)
+            _finite_number(pose[key], key)
+        if pose.get("orientation") is not None:
+            quaternion_angle_rad(pose["orientation"], [0, 0, 0, 1])
+        lim = dict(DEFAULT_LIMITS); lim.update(limits or {})
+        clamp_speed(stage.get("speed_scale", lim["speed_scale_max"]), lim)
+    elif kind in GRIPPER_KINDS:
+        if stage.get("arms") not in (["left"], ["right"]):
+            raise InvalidCommand("夹爪阶段必须指定单臂")
+        key = "opening_m" if kind == "gripper_set" else "min_opening_m"
+        if kind != "gripper_open":
+            value = _finite_number(stage.get(key, 0.0 if kind == "gripper_close" else None), key)
+            if not 0 <= value <= GRIPPER_TRAVEL_M:
+                raise InvalidCommand(key + "超出夹爪行程")
+    elif kind not in PASSIVE_KINDS:
+        raise InvalidCommand("未知阶段类型: " + str(kind))
+
+
 def execute_stage(transport, clock, stage: dict, limits: dict | None = None,
                   should_stop=None) -> dict:
     """提交并等待一个阶段；返回该阶段的最终状态。"""
 
+    validate_stage_timing(stage)
     kind = stage.get("kind")
     notes = list(stage.get("notes") or [])
     if kind in JOINT_KINDS + POSE_KINDS:
