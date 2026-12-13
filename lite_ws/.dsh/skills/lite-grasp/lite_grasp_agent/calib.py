@@ -30,6 +30,8 @@ class Board:
         self.kind = d.get("kind", "grid")
         self.pitch_m = float(d.get("pitch_mm", d.get("square_mm", 0.03))) / 1000.0
         self.square_m = float(d.get("square_mm", self.pitch_m * 1000)) / 1000.0
+        self.squares_x = int(d.get("squares_x", 0))
+        self.squares_y = int(d.get("squares_y", 0))
         self.ydown = bool(d.get("ydown", True))
         self.layout = {int(k): tuple(v) for k, v in d["layout"].items()}
         # 斜放 （diamond）板：角点不在 ±half 方形上，而是沿格矢方向、半径 corner_radius_mm
@@ -41,7 +43,21 @@ class Board:
     # marker 中心的板坐标
     def center_of(self, mid):
         c, r = self.layout[mid]
+        if self.kind == "charuco":
+            return np.array([(c + 0.5) * self.square_m,
+                             (r + 0.5) * self.square_m, 0.0])
         return np.array([c * self.pitch_m, r * self.pitch_m, 0.0])
+
+    def charuco_board(self):
+        if not hasattr(self, "_cv_board"):
+            dictionary = cv2.aruco.getPredefinedDictionary(self.dict_id)
+            if hasattr(cv2.aruco, "CharucoBoard_create"):
+                self._cv_board = cv2.aruco.CharucoBoard_create(
+                    self.squares_x, self.squares_y, self.square_m, self.marker_m, dictionary)
+            else:
+                self._cv_board = cv2.aruco.CharucoBoard(
+                    (self.squares_x, self.squares_y), self.square_m, self.marker_m, dictionary)
+        return self._cv_board
 
     def object_points(self, ids):
         """返回 (N*4, 3) 的角点板坐标 + (N,3) 的 marker 中心。
@@ -93,8 +109,49 @@ def detect(gray_or_bgr, board: Board, params=None):
 
 
 # --------------------------------------------------------------------- 位姿
-def solve_board_pose(board: Board, corners, ids, K, D):
+def observation(img, board: Board, corners=None, ids=None):
+    """返回一组物点/像素点。ChArUco 用插值后的棋盘角点，而不是 marker 外框。"""
+    if corners is None or ids is None:
+        corners, ids = detect(img, board)
+    if board.kind != "charuco":
+        obj, _, used = board.object_points(ids)
+        by_id = {int(i): c.reshape(4, 2) for c, i in zip(corners, ids)}
+        ipts = np.vstack([by_id[i] for i in used]).astype(np.float64) if used else np.zeros((0, 2))
+        return obj, ipts, used, corners, ids
+    if len(ids) < 3:
+        return np.zeros((0, 3)), np.zeros((0, 2)), [], corners, ids
+    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY) if img.ndim == 3 else img
+    got = cv2.aruco.interpolateCornersCharuco(corners, np.asarray(ids).reshape(-1, 1),
+                                             gray, board.charuco_board())
+    cc, ci = got[-2], got[-1]
+    if ci is None or len(ci) < 4:
+        return np.zeros((0, 3)), np.zeros((0, 2)), [], corners, ids
+    used = [int(v) for v in ci.reshape(-1)]
+    obj = board.charuco_board().chessboardCorners[ci.reshape(-1)].astype(np.float64)
+    return obj, cc.reshape(-1, 2).astype(np.float64), used, corners, ids
+
+
+def solve_board_pose(board: Board, corners, ids, K, D, img=None):
     """板在相机系里的位姿 (R, t) + 重投影 rms（像素）。"""
+    if board.kind == "charuco":
+        if img is None:
+            raise ValueError("ChArUco solve_board_pose requires img for corner interpolation")
+        obj, img_pts, used, _, marker_ids = observation(img, board, corners, ids)
+        if len(used) < 4:
+            return None
+        cc = img_pts.reshape(-1, 1, 2).astype(np.float32)
+        ci = np.asarray(used, dtype=np.int32).reshape(-1, 1)
+        ok, rvec, tvec = cv2.aruco.estimatePoseCharucoBoard(
+            cc, ci, board.charuco_board(), K, D, None, None)
+        if not ok:
+            return None
+        proj, _ = cv2.projectPoints(obj, rvec, tvec, K, D)
+        rms = float(np.sqrt(np.mean(np.sum(
+            (proj.reshape(-1, 2) - img_pts) ** 2, axis=1))))
+        R, _ = cv2.Rodrigues(rvec)
+        return {"R": R, "t": tvec.reshape(3), "rms_px": rms,
+                "n_markers": len(marker_ids), "ids": marker_ids,
+                "n_corners": len(used)}
     obj, _, used = board.object_points(ids)
     if len(used) < 3:
         return None

@@ -109,8 +109,8 @@ def run(args):
                 except Exception as exc:  # noqa: BLE001
                     per_pose.append({"pose": idx, "error": f"goto: {exc}"})
                     continue
-                time.sleep(0.4)
-                im = core.grab(dev)
+                time.sleep(15.0)
+                im = core.grab_arm(arm, dev)
                 if im is None:
                     per_pose.append({"pose": idx, "error": "取图失败"})
                     continue

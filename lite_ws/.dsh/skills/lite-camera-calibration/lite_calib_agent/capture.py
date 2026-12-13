@@ -58,7 +58,7 @@ def run(args):
                 core.log(f"  #{i:02d} {tag:10s} goto 失败 {exc}")
                 continue
             time.sleep(delta_settle)
-            im = core.grab(dev)
+            im = core.grab_arm(arm, dev)
             if im is None:
                 core.log(f"  #{i:02d} {tag:10s} 取图失败")
                 continue
@@ -66,9 +66,10 @@ def run(args):
             if len(ii) < 10:
                 core.log(f"  #{i:02d} {tag:10s} markers={len(ii):2d} 少，跳过")
                 continue
-            obj, _cents, used = brd.object_points(ii)
-            by = {int(k): c.reshape(4, 2) for c, k in zip(cc, ii)}
-            ipts = np.vstack([by[k] for k in used])
+            obj, ipts, used, _, _ = core.calib().observation(im, brd, cc, ii)
+            if len(used) < 6:
+                core.log(f"  #{i:02d} {tag:10s} 有效角点={len(used):2d} 少，跳过")
+                continue
             span = ipts.max(axis=0) - ipts.min(axis=0)
             cov = float(np.mean(span / np.array([im.shape[1], im.shape[0]])))
             if save_images:

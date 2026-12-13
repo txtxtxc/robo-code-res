@@ -121,6 +121,38 @@ def grab(dev, n=12, size=(W, H)):
     return img
 
 
+def grab_frame_service(arm, timeout_s=3.0):
+    """从正在运行的三路帧服务取原始 1280x720 JPEG，避免重复打开 V4L2 设备。"""
+    import rclpy
+    from lite_vision_interfaces.srv import CaptureFrame
+
+    rclpy.init()
+    node = rclpy.create_node(f"lite_calib_capture_{arm}")
+    try:
+        client = node.create_client(CaptureFrame, "/lite_vision/frame/capture")
+        if not client.wait_for_service(timeout_sec=5.0):
+            return None
+        req = CaptureFrame.Request()
+        req.camera = f"wrist_{arm}"
+        req.timeout_s = float(timeout_s)
+        req.save_file = False
+        future = client.call_async(req)
+        rclpy.spin_until_future_complete(node, future, timeout_sec=timeout_s + 5.0)
+        res = future.result()
+        if res is None or not res.ok:
+            return None
+        return cv2.imdecode(np.frombuffer(bytes(res.image), np.uint8), cv2.IMREAD_COLOR)
+    finally:
+        node.destroy_node()
+        rclpy.shutdown()
+
+
+def grab_arm(arm, dev=None):
+    if os.environ.get("LITE_CALIB_GRAB") == "frame_service":
+        return grab_frame_service(arm)
+    return grab(dev or dev_for(arm))
+
+
 def poses(arm):
     """单臂 16 个采集姿态：1 个 demo + 12 个单关节 ±+ 3 个双关节联动。
 
@@ -145,6 +177,11 @@ def poses(arm):
 # ---------------------------------------------------------------- 栈 / 姿态
 def stack_state():
     """运动服务在不在；在就顺便问一次机器人状态（只读）。"""
+    if os.environ.get("LITE_MOTION_PORT") == "mcp":
+        try:
+            return {"service": True, "robot": pipeline().state()}
+        except Exception as exc:  # noqa: BLE001
+            return {"service": False, "error": f"{type(exc).__name__}: {exc}"}
     import socket
     try:
         with socket.create_connection(("127.0.0.1", MOTION_SERVICE_PORT), timeout=0.3):
@@ -196,7 +233,7 @@ def head_board_pose(brd=None, save_jpg=None):
     if save_jpg:
         cv2.imwrite(str(save_jpg), him)
     hc, hi = calib().detect(him, brd)
-    hp = calib().solve_board_pose(brd, hc, hi, Kh, np.zeros(5))
+    hp = calib().solve_board_pose(brd, hc, hi, Kh, np.zeros(5), img=him)
     if hp is None:
         raise RuntimeError(f"头相机没解出板位姿（markers={len(hi)}）")
     R = Rwh @ hp["R"]
