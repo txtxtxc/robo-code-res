@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import ast
+import base64
 import json
 import pathlib
 import time
@@ -171,6 +172,34 @@ def test_physbrain_client_offline_never_raises():
     assert probe["reachable"] is False and probe["error"]
     loc = client.locate("cup", image_path="/tmp/never-exists.jpg")
     assert loc["ok"] is False and loc["reason"]
+
+
+def test_physbrain_client_remote_uses_base64(tmp_path, monkeypatch):
+    """image_path 在服务端解析：远端地址必须换成 base64，本机地址保持原样。"""
+    from vision_assist.physbrain_client import PhysbrainClient
+
+    img = tmp_path / "frame.jpg"
+    img.write_bytes(b"\xff\xd8fake-jpeg")
+    seen: dict = {}
+
+    def fake_call(self, tool, arguments, *, timeout=None):
+        seen.clear()
+        seen.update(arguments)
+        return {"payload": {"ok": True, "point_pixels": {"x": 1.0, "y": 2.0}},
+                "texts": [], "images": [], "is_error": False}
+
+    monkeypatch.setattr(PhysbrainClient, "_call", fake_call)
+    remote = PhysbrainClient(PhysbrainConfig(url="http://192.168.101.203:8823/mcp"))
+    assert remote.locate("bottle", image_path=str(img))["ok"] is True
+    assert "image_path" not in seen
+    assert base64.b64decode(seen["image_base64"]) == b"\xff\xd8fake-jpeg"
+
+    local = PhysbrainClient(PhysbrainConfig(url="http://127.0.0.1:8800/mcp"))
+    local.locate("bottle", image_path=str(img))
+    assert seen["image_path"] == str(img) and "image_base64" not in seen
+
+    remote_missing = remote.locate("bottle", image_path=str(tmp_path / "absent.jpg"))
+    assert remote_missing["ok"] is False and "cannot read" in remote_missing["reason"]
 
 
 # --------------------------------------------------------------------- 工具面守则

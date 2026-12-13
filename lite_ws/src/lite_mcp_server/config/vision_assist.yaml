@@ -6,9 +6,10 @@ server:
   tokens: []           # 也可用环境变量 VISION_ASSIST_MCP_TOKEN（逗号分隔可给多个）
 
 # 连 physbrain_mcp 的客户端参数（不是本服务监听参数）。
-# token 留空时回退环境变量 PHYSBRAIN_MCP_TOKEN——与 physbrain 部署只配一份。
+# 默认使用随组下发的官方远端；token 不写入仓库，启动前设置 PHYSBRAIN_MCP_TOKEN。
+# 若改用本机 physbrain_mcp，把 url 改回 http://127.0.0.1:8800/mcp。
 physbrain:
-  url: http://127.0.0.1:8800/mcp
+  url: http://192.168.101.203:8823/mcp
   token: ""
   timeout_s: 90         # pb_locate 在 2B 模型上通常 2-6 s，这里给排队留足
   probe_timeout_s: 8    # 探活：要等 physbrain 内部对 Ollama 的连接超时

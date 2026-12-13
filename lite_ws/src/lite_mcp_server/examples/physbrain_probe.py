@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import base64
 import json
+import os
 import pathlib
 import sys
 
@@ -121,8 +122,10 @@ async def run(args) -> int:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="physbrain_mcp 只读探针")
-    ap.add_argument("--url", default="http://127.0.0.1:8800/mcp")
-    ap.add_argument("--token", default=None)
+    ap.add_argument("--url", default=os.environ.get(
+        "PHYSBRAIN_MCP_URL", "http://127.0.0.1:8800/mcp"))
+    ap.add_argument("--token", default=os.environ.get("PHYSBRAIN_MCP_TOKEN"),
+                    help="默认读 PHYSBRAIN_MCP_TOKEN，避免把 token 留在 shell 历史里")
     ap.add_argument("--image", default=None, help="本地图片路径（base64 发送）")
     ap.add_argument("--target", default=None, help="要定位的对象，如 'the black mug'")
     ap.add_argument("--out", default=None, help="把返回的标注图存到这里")

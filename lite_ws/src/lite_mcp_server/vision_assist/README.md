@@ -21,6 +21,7 @@ agent ──MCP(HTTP, Bearer)──► vision_assist
 
 ```bash
 cd lite_ws/src/lite_mcp_server
+export PHYSBRAIN_MCP_TOKEN='<你组的 token>'   # 官方远端需要；不要写进 yaml
 python -m vision_assist -c config/vision_assist.yaml            # 默认 127.0.0.1:8810
 python -m vision_assist -c config/vision_assist.yaml --print-config
 # 或 console script：
@@ -44,6 +45,11 @@ vision-assist-mcp -c config/vision_assist.yaml
 
 连 physbrain 的地址与 token 在 `physbrain` 段；token 未配时回退环境变量
 `PHYSBRAIN_MCP_TOKEN`（与 physbrain 部署只配一份）。
+
+指向**另一台机器**的 physbrain（如 `http://192.168.x.x:8823/mcp`）也可以直接用：
+`pb_locate` 的 `image_path` 是在 physbrain 服务端解析的，客户端检测到非本机地址时
+会自己读文件改发 `image_base64`，不需要调用方关心。token 用环境变量
+`PHYSBRAIN_MCP_URL` / `PHYSBRAIN_MCP_TOKEN` 传入，不要写进仓库里的 yaml。
 
 ## 3. guard 预留接入（本服务不安装 guard）
 

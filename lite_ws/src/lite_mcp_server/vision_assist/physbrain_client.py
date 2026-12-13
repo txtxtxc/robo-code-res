@@ -15,9 +15,11 @@ import asyncio
 import base64
 import concurrent.futures
 import json
+import pathlib
 import time
 from contextlib import asynccontextmanager
 from typing import Any
+from urllib.parse import urlparse
 
 from .config import PhysbrainConfig
 
@@ -114,6 +116,7 @@ class PhysbrainClient:
         self.cfg = cfg
         self._probe: dict | None = None
         self._probe_ts = 0.0
+        self._same_host = urlparse(cfg.url).hostname in ("127.0.0.1", "localhost", "::1")
 
     def _headers(self) -> dict[str, str]:
         if self.cfg.token:
@@ -163,7 +166,18 @@ class PhysbrainClient:
     def locate(self, target: str, *, image_path: str = "",
                image_base64: str = "", timeout_s: float | None = None) -> dict:
         """调 pb_locate。返回 physbrain 的 JSON（ok/point_pixels/...），附加
-        ``_images``（标注图的 base64 列表，供直接内联转发）。"""
+        ``_images``（标注图的 base64 列表，供直接内联转发）。
+
+        image_path 由 physbrain 服务端自己打开，跨机部署时那头读不到我们的文件，
+        所以非本机地址一律在这里读文件改走 image_base64。"""
+        if image_path and not self._same_host:
+            try:
+                image_base64 = base64.b64encode(
+                    pathlib.Path(image_path).read_bytes()).decode("ascii")
+            except OSError as exc:
+                return {"ok": False, "target": target,
+                        "reason": f"cannot read local image {image_path}: {exc}"}
+            image_path = ""
         args: dict[str, Any] = {"target": target}
         if image_path:
             args["image_path"] = image_path

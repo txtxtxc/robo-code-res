@@ -25,6 +25,16 @@ python examples/physbrain_probe.py --url http://127.0.0.1:8800/mcp \
 
 看到 `point_pixels` 和一个标注好的点，就通了。
 
+如果《接入卡》给的是组织方的**远端端点**，不用启动本地 `physbrain_mcp`，直接：
+
+```bash
+export PHYSBRAIN_MCP_URL='http://<你的主机>:<你的端口>/mcp'
+export PHYSBRAIN_MCP_TOKEN='<你的 token>'
+python examples/physbrain_probe.py --image /tmp/scene.jpg --target "the red headphones"
+```
+
+探针始终从本地读图并用 `image_base64` 发送；远端不要传 `image_path`，它只认**服务端** `/tmp`。
+
 ---
 
 ## 1. 这个服务提供什么，不提供什么
