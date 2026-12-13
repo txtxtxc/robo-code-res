@@ -14,6 +14,7 @@ import math
 import os
 import threading
 import time
+import uuid
 from collections import OrderedDict
 
 DEFAULT_MCP_URL = "http://127.0.0.1:8765/mcp"
@@ -117,39 +118,16 @@ def _result_parts(result):
 
 
 def mcp_call(url: str, token: str, name: str, arguments: dict, timeout_s: float):
+    # Camera and motion share the same SDK1/SDK2 connection adapter. The raw
+    # response is parsed below; this function never submits a movement tool.
     try:
-        import anyio
-        from mcp import ClientSession
-        from mcp.client.streamable_http import (
-            create_mcp_http_client, streamable_http_client)
-    except Exception as exc:  # noqa: BLE001
-        raise CameraError(
-            "MCP_SDK_UNAVAILABLE: 需要安装 mcp（本机验证 2.3.0）；"
-            + f"{type(exc).__name__}: {exc}", "camera_mcp_unavailable", 503) from exc
-
-    async def run():
-        headers = {"Authorization": f"Bearer {token}"} if token else None
-        with anyio.fail_after(timeout_s):
-            if headers:
-                client = create_mcp_http_client(headers=headers)
-                async with client:
-                    async with streamable_http_client(url, http_client=client) as streams:
-                        async with ClientSession(streams[0], streams[1]) as session:
-                            await session.initialize()
-                            return await session.call_tool(name, dict(arguments))
-            async with streamable_http_client(url) as streams:
-                async with ClientSession(streams[0], streams[1]) as session:
-                    await session.initialize()
-                    return await session.call_tool(name, dict(arguments))
-
-    try:
-        return anyio.run(run)
+        from zhike.infrastructure.mcp_gateway import McpSdkTransport
+        return McpSdkTransport(url, token=token, timeout_s=timeout_s).call_tool_sync(
+            name, arguments, timeout_s=timeout_s)
     except TimeoutError as exc:
         raise CameraError(
             f"CAMERA_MCP_TIMEOUT: {name} 超过 {timeout_s:g}s", "camera_timeout", 504) from exc
-    except CameraError:
-        raise
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         raise CameraError(
             f"CAMERA_MCP_ERROR: {type(exc).__name__}: {exc}", "camera_mcp_unavailable", 503) from exc
 
@@ -208,6 +186,7 @@ class CameraBridge:
         arguments = {"camera": camera, "max_width": self.max_width,
                      "quality": self.quality}
         started = time.monotonic()
+        requested_at = self._clock()
         try:
             with self._mcp_lock:
                 result = self._call_tool("get_camera_image", arguments)
@@ -264,9 +243,16 @@ class CameraBridge:
                     f"JPEG 为 {width}x{height}", "camera_protocol", 502)
             digest = hashlib.sha256(raw).hexdigest()
             received_at = self._clock()
-            captured_at = received_at - int(round(float(age_s) * 1000))
+            # age_s was measured on the server before delivery. Include the
+            # complete round trip as uncertainty; receipt time is not exposure time.
+            transport_ms = max(0, received_at - requested_at)
+            conservative_age_s = float(age_s) + transport_ms / 1000
+            if conservative_age_s > self.max_age_s:
+                raise CameraError("CAMERA_STALE_FRAME: 帧年龄加传输延迟超过上限",
+                                  "camera_stale", 409)
+            captured_at = requested_at - int(round(float(age_s) * 1000))
             frame = {
-                "frame_id": f"mcp-{camera}@{digest[:12]}",
+                "frame_id": f"mcp-{camera}@{digest[:12]}-{uuid.uuid4().hex}",
                 "camera_id": camera,
                 "image_sha256": digest,
                 "width": width,
@@ -275,7 +261,10 @@ class CameraBridge:
                 "bytes": len(raw),
                 "captured_at_ms": captured_at,
                 "received_at_ms": received_at,
-                "age_s": round(float(age_s), 3),
+                "age_s": round(conservative_age_s, 3),
+                "server_age_s": float(age_s),
+                "capture_time_bounds_ms": [captured_at, received_at - int(round(float(age_s) * 1000))],
+                "capture_time_quality": "estimated_conservative",
                 "latency_ms": entry.get("latency_ms"),
                 "source_width": entry.get("source_width"),
                 "source_height": entry.get("source_height"),

@@ -441,6 +441,21 @@
       </section>
 
 
+      <section class="panel" aria-labelledby="taskChainTitle" style="padding:20px">
+        <h2 id="taskChainTitle">任务与运动 Agent</h2>
+        <p>识别当前图片 → 核对物料来源 → 确认清单 → 授权执行</p>
+        <div style="display:flex;gap:12px;flex-wrap:wrap;margin:12px 0">
+          <button type="button" id="taskPrepare">分析图片并生成任务</button>
+          <button type="button" id="taskConfirm">确认此清单</button>
+          <label><input type="checkbox" id="taskOperator">现场已清空运动范围，有人员看护</label>
+          <button type="button" id="taskArm">主运动服务授权</button>
+          <button type="button" id="taskDispatch">执行已确认任务</button>
+          <button type="button" id="taskStop">停止下发</button>
+        </div>
+        <p id="taskState" role="status">正在连接任务链路…</p>
+        <pre id="taskPreview" style="white-space:pre-wrap;max-height:320px;overflow:auto"></pre>
+      </section>
+
       <section class="panel log-panel" aria-labelledby="logTitle">
         <header class="log-head">
           <div class="log-title">
@@ -469,19 +484,20 @@
         <footer class="log-footer">
           <span class="log-live"><i></i>日志实时写入</span>
           <span>会话时长 <b id="uptime">00:00:00</b></span>
-          <span class="log-note">所有数据均来自本地演示环境</span>
+          <span class="log-note">请以各服务实时状态为准</span>
         </footer>
       </section>
     </main>
 
     <footer class="app-footer">
       <span>ATLAS CONTROL · BUILD 0.2.0</span>
-      <span>显示屏控制直连前台屏显服务 · 其余通道为演示环境</span>
+      <span>显示屏直连 · 任务与运动按后端配置接入</span>
     </footer>
   </div>
 
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
 
   <script src="app.js"></script>
+  <script src="task_panel.js"></script>
 </body>
 </html>

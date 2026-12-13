@@ -43,6 +43,17 @@ class HTTPTest(unittest.TestCase):
     def command(self, command_id="one"):
         return helpers.batch_command(command_id, [helpers.task("a", "S1", "D_LEFT", "left")])
 
+    def test_conflicting_resubmit_cannot_overwrite_existing_command(self):
+        command = self.command("conflict")
+        self.request("/commands", command)
+        original = self.adapter.journal.get("conflict")["content_sha256"]
+        command["tasks"][0]["drop_id"] = "D_OTHER"
+        status, result = self.request("/commands", command)
+        self.assertEqual(status, 409)
+        self.assertEqual(result["error_code"], "COMMAND_CONFLICT")
+        self.assertEqual(self.adapter.journal.get("conflict")["content_sha256"], original)
+        self.assertNotEqual(self.adapter.poll("conflict")["state"], "rejected")
+
     def test_http_submit_poll_complete_and_duplicate_do_not_repeat(self):
         status, feedback = self.request("/commands", self.command())
         self.assertEqual(status, 200)

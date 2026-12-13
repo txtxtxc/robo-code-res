@@ -69,6 +69,12 @@ class MotionService:
                     or type(entries[0].get("quantity", 1)) is not int
                     or entries[0].get("quantity", 1) != 1):
                 return 400, failure("SINGLE_ITEM_ONLY", "每次只接收一个任务、一份物料")
+            existing = self.adapter.journal.get(command.get("command_id", ""))
+            if existing:
+                from zhike.execution.journal import content_sha256
+                if content_sha256(command) != existing.get("content_sha256"):
+                    return 409, failure("COMMAND_CONFLICT", "该命令ID已绑定不同内容，原命令状态保持不变")
+                return 200, self.adapter.poll(command["command_id"])
             feedback = self.adapter.submit(command)
             return (422 if feedback.get("state") == "rejected" else 200), feedback
 

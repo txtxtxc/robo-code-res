@@ -62,7 +62,7 @@ class CameraBridgeTests(unittest.TestCase):
 
         self.assertEqual(len(frames), 1)
         frame = frames[0]
-        self.assertEqual(frame["frame_id"], f"mcp-head@{hashlib.sha256(raw).hexdigest()[:12]}")
+        self.assertTrue(frame["frame_id"].startswith(f"mcp-head@{hashlib.sha256(raw).hexdigest()[:12]}-"))
         self.assertEqual(frame["image_sha256"], hashlib.sha256(raw).hexdigest())
         self.assertEqual((frame["width"], frame["height"]), (160, 90))
         self.assertEqual(frame["bytes"], len(raw))
@@ -152,6 +152,31 @@ class CameraBridgeTests(unittest.TestCase):
 
     def test_jpeg_size_parses_sof(self):
         self.assertEqual(jpeg_size(fake_jpeg(320, 180)), (320, 180))
+
+    def test_equal_image_bytes_do_not_rewrite_a_pinned_observation(self):
+        now = [10_000]
+        bridge = CameraBridge(caller=FakeCaller(make_result()), clock=lambda: now[0])
+        first = bridge.capture()[0]
+        bridge.pin(first["frame_id"], True)
+        now[0] += 500
+        second = bridge.capture()[0]
+        self.assertNotEqual(first["frame_id"], second["frame_id"])
+        self.assertEqual(first["image_sha256"], second["image_sha256"])
+        self.assertEqual(bridge.get(first["frame_id"])["captured_at_ms"], first["captured_at_ms"])
+
+    def test_delivery_delay_is_included_in_freshness_and_time_uncertainty(self):
+        now = [10_000]
+        def delayed(*args):
+            now[0] += 3_000
+            return make_result(age_s=0.25)
+        bridge = CameraBridge(caller=delayed, clock=lambda: now[0])
+        frame = bridge.capture()[0]
+        self.assertEqual(frame["captured_at_ms"], 9_750)
+        self.assertEqual(frame["capture_time_bounds_ms"], [9_750, 12_750])
+        self.assertEqual(frame["age_s"], 3.25)
+        bridge.max_age_s = 2.0
+        with self.assertRaises(CameraError):
+            bridge.capture()
 
 
 if __name__ == "__main__":
