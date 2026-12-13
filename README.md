@@ -1,208 +1,276 @@
-# robo-code-res
+# Lite 机器人开发包
 
-> **知客具身前台机器人** —— 2026 黑客松比赛小组代码仓库
+目标环境为 Ubuntu 24.04 x86-64、ROS 2 Jazzy、系统 Python 3.12。归档中保留了原 ROS 包名、消息和服务。Move、IK、电机驱动和底层控制器使用预编译库。Move 使用随版本固定的双臂动力学辨识结果。
 
-[![Python Version](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
-[![Protocol Version](https://img.shields.io/badge/protocol-v1.0%20%28samples%20only%29-yellow.svg)]()
-[![Status](https://img.shields.io/badge/status-2026--12--10%20%E4%B8%89%E5%9D%97%E7%A6%BB%E7%BA%BF%E8%B7%91%E9%80%9A-orange.svg)]()
+## 安装
 
-本仓库用于存放“知客具身前台机器人”的全部源代码。项目按**四模块解耦**设计（语言 / 视觉 / 执行 / 调度），
-支持独立开发、离线测试与系统集成。按天的进展、证据与待办记录在 **[PROGRESS.md](PROGRESS.md)**。
+**系统源优先中科大**：不可达（DNS/网络/代理）时自动回退 **阿里云 → 清华 → 官方**，
+每个候选都跑一次 `apt-get update` 验证，采用第一个可用的；原源备份在
+`/etc/apt/sources.list.d/ubuntu.sources.bak`。`--preflight` 只读，只报告当前源与 DNS 状态。
+> 工作区请放在纯 ASCII 路径，中文目录会让 rosidl 构建失败；
 
----
-
-## 0. 一屏现状（2026-12-10 收工）
-
-四个版块**各自离线跑通**，公共协议与真机联调尚未完成。下表每一行的“已经做到”都有可复核的本地证据，
-不写预期；做不到的部分在 [PROGRESS.md](PROGRESS.md) 的“未验证 / 卡点”里逐条列着。
-
-| 版块 | 负责人 | 已经做到 | 本地证据 | 合并状态 |
-| :--- | :--- | :--- | :--- | :--- |
-| **语言**（`zhike/language/`） | ctl | 麦克风采集 + 中文 ASR（FunASR ONNX / Paraformer INT8 / WebRTC VAD）：自动分段、本地转写、逐段记录与耗时 | `ctl_language` 分支 45 个文件；85 项测试（该模块 README 仍写 59 项，待 ctl 更新） | **分支未合并**（个人仓库另有 2 秒静音分段与噪声过滤，未同步进团队仓库） |
-| **视觉**（`zhike/vision/`） | ml | 桌面三张饮料卡（可口可乐 / 雪碧 / 芬达）定位 + **食指指向判定**，输出 `unique / ambiguous / unknown / error` 四态 | 24 张样张 → 23 `unique` + 1 `unknown`（`vision-test-data/results-final/report.csv`）；24 张约 9 秒 | 已并入 `main`（PR #10） |
-| **执行**（`zhike/execution/`） | la | 动作适配、双臂执行、**动作包（Action Pack）= 技能打包**：白名单选包 → 编译成阶段化目标流；3 个 MVP 包骨架 | `la_execution` 分支 209 项测试全通过（约 13 s）；`ACTION_PACKS.md` | **分支未合并**（含 `examples/packs/`、装配表、应急卡、路演脚本） |
-| **调度**（`zhike/orchestration/`） | txc | 状态机、订单账本、UI、公共协议 `zhike/protocol.py` | — | **尚未建目录**（协议与集成均为待办） |
-
-> 一句话：**视觉已经能判“手指的是三个选项中的哪一个”，执行已经能把一段运动打成可执行的技能包，
-> 语言已经能做真实中文语音转写；三者还没串成闭环，也都没上过真机。**
-
----
-
-## 1. 团队分工与架构
-
-项目严格划分为四个独立版块，各自拥有专属的代码目录与测试目录：
-
-| 版块 | 负责领域 | 核心职责 | 代码目录 | 负责人 |
-| :--- | :--- | :--- | :--- | :--- |
-| **版块一** | 语言交互 | ASR/TTS 适配、意图解析、数量修改、资料问答 | `zhike/language/` | ctl |
-| **版块二** | 视觉感知 | 相机接入、卡片定位、指向解析、放置评估 | `zhike/vision/` | ml |
-| **版块三** | 机器人执行 | 动作适配、双臂执行、技能打包、状态反馈 | `zhike/execution/` | la |
-| **版块四** | 调度与集成 | 状态机调度、订单账本、UI 界面、公共协议维护 | `zhike/orchestration/` | txc |
-
-跨模块通信的目标形态是统一走版块四维护的 `zhike/protocol.py`；**该文件目前还没有落地**
-（见第 5 节“缺项”），因此现阶段各模块之间只按文档约定的字典结构对接，并在本地用 Mock 数据验证。
-
----
-
-## 2. 目录结构（`main` 分支真实内容）
-
-```text
-robo-code-res/
-├─ README.md                    # 本文件：架构、分工、现状
-├─ PROGRESS.md                  # 研发进展日志（按天：做了什么 / 证据 / 待办）
-├─ .gitignore                   # 屏蔽 venv、缓存、图片、pdf、模型、本地依赖目录
-├─ discuss/                     # 跨模块协作文档
-│  ├─ vision-handoff-human.md   # 给语音组 / 调度组的视觉交接说明
-│  └─ vision-handoff-agent.json
-├─ zhike/
-│  ├─ vision/                   # 版块二（ml）唯一修改范围
-│  │  ├─ menu_locator.py        # 卡片定位 + 校准 + 指尖 + 判定 + 批量（单文件 CLI）
-│  │  ├─ SETUP.md               # 安装 / 自检 / 跑判定，含已踩过的坑
-│  │  └─ __init__.py
-│  └─ execution/                # 版块三（la）唯一修改范围
-│     ├─ README.md HANDOFF.md AUDIT.md SKILL_CATALOG.md
-│     ├─ RUNBOOK.md TXC_HANDOFF.md ISSUES.md DEPTH_CONTRACT.md PROBE_CHECKLIST.md
-│     ├─ adapter.py executor.py coordinated_motion.py skills.py resources.py
-│     ├─ journal.py health.py coordinates.py artifact_parser.py probe.py selfcheck.py
-│     ├─ drivers/               # base / mock / mcp / organizer
-│     ├─ examples/              # 配置、模拟技能 profile、联调 fixture
-│     └─ experiments/           # 抓取策略对比（记录默认不入库）
-├─ tests/
-│  └─ execution/                # 版块三测试（204 项，纯标准库）
-├─ vision-test-data/
-│  └─ results-final/report.csv  # 24 张样张的判定明细（图片被 .gitignore 屏蔽，需向视觉组索取）
-├─ 视觉方案探讨记录_01_事实核对与待确认.md
-└─ 语言与视觉模块联动说明.md
-```
-
-**只在分支上、`main` 里看不到的内容**：
-
-| 分支 | 相对 `main` 新增 |
-| :--- | :--- |
-| `ctl_language` | `zhike/language/`（asr / speech / parser / knowledge / 录音 Demo 与 .cmd）、`tests/language/`、STEP_01 / STEP_02 等文档 |
-| `la_execution` | `ACTION_PACKS.md`、`examples/packs/`（3 个骨架包）、`ASSEMBLY_SHEET.md`、`EMERGENCY_CARD.md`、`DEMO_SCRIPT.md`、`tests/execution/test_packs.py` |
-
----
-
-## 3. 快速开始
 
 ```bash
-git clone https://github.com/txtxtxc/robo-code-res.git
-cd robo-code-res
-python --version          # 需要 3.10+（各模块语法按 3.10 兼容编写）
+cd <工作区>
+./tools/install_deps.sh --preflight     # 只读预检：先看缺什么、要下多大，不改系统
+./tools/install_deps.sh --install-ros   # 确认后再装；缺 ROS 2 Jazzy 时先装 ROS，缺 rosdep 数据库时也会初始化
+./tools/check_deps.sh
+./tools/build.sh
+./tools/check_build.sh
+./tools/select_domain.sh     # 只需一次：选本组 DDS 域号，并写入 ~/.bashrc（新终端自动生效）
+source tools/env.sh          # 当前终端立即生效（新终端不用再敲）
 ```
 
-### 3.1 执行版块（零第三方依赖，克隆即可跑）
+
+### DDS 域号（10 个组）
+
+多组共用同一网络时不能都用默认域 0，否则会互相看到对方的话题、标定时混入另一台机器人的
+关节角。约定是**一个组一个域**：
+
+| 组 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 域 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 |
+
+`./tools/select_domain.sh` 只需跑一次，结果写进 `tools/domain.env`（后面所有终端自动读）。
+同组所有人用同一个域号；本组另有约定时也可以直接输入任意 0~101 的域号。
+
+
+
+
+## 在模拟硬件上运行左圆右方
+
+以下三个命令分别在三个已 `source tools/env.sh` 的终端执行。第一条显式选择模拟硬件和双臂 16 轴（含夹爪）模式。
 
 ```bash
-# 全部单元测试（204 个，约 13 s；换成 la_execution 分支为 209 个）
-python -m unittest discover -s tests/execution -t tests/execution
-
-# mock 自检演示：双臂并行 / 资源冲突 / 拧盖 / 1.0 兼容 / 停止 / 产物 / 健康
-python -m zhike.execution.demo --mode mock --scenario dual
-
-# 一键巡检（离线 mock）：能力 + 只读探测 + health + 样例任务 + 账本
-python -m zhike.execution.selfcheck
+ros2 launch lite_bringup lite_bringup.launch.py use_fake_hardware:=true start_rviz:=true mode:=arms_grippers controller:=modes control_mode:=mit source_names:=lite_move_controller
 ```
 
-`demo` 与 `selfcheck` 只用注入时钟与 mock 驱动，**不连接真机、不需要 ROS 2、不发送任何真实运动命令**。
-
-### 3.2 视觉版块（依赖 numpy + Pillow；指尖判定另需 mediapipe + 模型）
+底层启动需要数秒。在第二个终端运行启动 Move。此时 Move 可以通过原有切换流程申请 TRACKING。
 
 ```bash
-python zhike/vision/menu_locator.py --check      # 环境自检
-python zhike/vision/menu_locator.py --selftest   # 合成图自测（不依赖真实照片）
-python zhike/vision/menu_locator.py --calib <空白对照帧> --batch <样张目录> --out <输出目录>
+ros2 launch lite_move_controller move_controller.launch.py \
+  mode:=regular joint_mode:=arms_grippers task_target_format:=tf2
 ```
 
-安装细节、模型下载、中文路径等已踩过的坑见 **[zhike/vision/SETUP.md](zhike/vision/SETUP.md)**。
-
-### 3.3 语言版块（在 `ctl_language` 分支上）
+等待 `/lite_move_controller/status` 报告 STANDBY 且桥已授权，在第三个终端运行示例。默认轨迹左侧直径 12 cm，右侧是边长 8 cm 的圆角方形。示例使用公开服务进行 IK 预检、预摆位、使能和停用。加 `--check-only` 只做 IK 预检、
+不动机器人（轨迹点解算不过就不发指令）；`--target-topic` 可改目标话题，
+`--joint-states-topic` 可改实测来源。
 
 ```bash
-git switch ctl_language
-python -m unittest discover -s tests/language
-python -m zhike.language.demo --offline          # 离线解析演示
+ros2 run lite_move_controller run_circle_square.py --enable-gripper --duration 45 --stats-file /tmp/lite-circle-square.csv
 ```
 
-真实录音与 ASR 需要可选依赖（`zhike/language/requirements*.txt`）与本地 Paraformer 模型，
-步骤见 `zhike/language/STEP_01_RECORDING.md`、`STEP_02_ASR.md`。
+上面用的是 16 关节（双臂 + 夹爪）。没装夹爪的机器则把三处一起换掉：`mode:=arms`、`joint_mode:=arms`、`--no-gripper` —— 否则驱动会去使能不存在的 id 18/28。实机接入方式、CAN 映射、标定与启动参数见 `lite_ws/src/lite_motor_controller/lite_bringup/README.md`。模拟硬件结果与实机跟踪记录应分别评估。
 
----
+## 清理残留进程
 
-## 4. 分支与合并状态
+反复调试后终端里容易留下好几套 bringup / move_controller，尤其是被 Ctrl-Z 挂起的
 
-| 分支 | 用途 | 状态 |
-| :--- | :--- | :--- |
-| `main` | 集成分支（团队约定走 PR） | 已含视觉（PR #10）、执行首版（PR #4/#5/#6）与 2026-12-10 成果文档 |
-| `Vision` | ml 的视觉分支 | 已合并进 `main`，可继续从 `main` 拉新分支 |
-| `la_execution` | la 的永久分支（所有 la 提交都在这里） | 已同步 `main`（含 PR #10）后追加动作包，**待合并** |
-| `ctl_language` | ctl 的语言分支 | 已同步 `main` 后保留语言模块，**待合并** |
+```bash
+# 全机范围：连别的终端/遗留栈/rviz/gazebo 一起清
+./tools/cleanup_ros_processes.sh --all           # 只查询
+./tools/cleanup_ros_processes.sh --all --kill -y # 清理，并顺带停 ros2 daemon、清 /dev/shm 残留
+```
 
-合并走 PR，用 **merge commit**（不要 squash，也不要删除 `la_execution` / `ctl_language`）。
+`--all` 收尾会删除本用户在 `/dev/shm` 里的 `fastrtps_*` / `sem.fastrtps_*` /
+`fast_datasharing_*` 段 —— 反复 launch 后出现
+`Failed to create segment ... Permission denied` 时就是它们没清干净。
 
----
 
-## 5. 缺项与环境边界（2026-12-10 核对）
 
-1. **没有 `zhike/protocol.py`**：公共协议 v1.0 只存在于各模块文档与样例 JSON 中，没有唯一实现，
-   因此没有 `validate_message` 这类统一校验；跨模块字段一致性靠人工核对。
-2. **没有 `zhike/orchestration/`、`zhike/app.py`、`config/`**：调度层、统一启动入口与部署配置尚未建立。
-3. **没有厂商 SDK / MCP 网关**：`zhike/infrastructure/mcp_gateway.py` 与真机主机地址、token 均未取得，
-   MCP 路径只用 fake gateway 验证过。
-4. **真机一次都没跑过**：视觉用的是手机样张，执行与语言都是 mock / 本机录音；
-   真机能力字段一律为 `false`，占位关节值一律 `simulated=true / validated=false`。
-5. **图片与大文件不入库**：`.gitignore` 屏蔽了 `*.jpg / *.png / *.pdf / *.task / .pydeps*`，
-   克隆下来只有代码与 `report.csv`，样张与判定叠加图需向视觉组索取。
-6. **PR 需在网页创建**：本机 git 未存 GitHub 凭据、未装 `gh` CLI。
+## 在实机上运行左圆右方
 
----
+和模拟硬件相比只有三件事不同：CAN 要通、电机要能被发现、标定文件要对。**动臂之前**每一项都要确认。
 
-## 6. 硬件与环境限制（重要提示）
+### 1. 打开 CAN（每次开机 / 插拔适配器后）
 
-目前团队尚未取得完整的厂商控制源码，所有开发均基于以下已知边界条件进行：
+```bash
+sudo tools/can_up.sh apply      # 真正拉起（需要 root），拉起后自动扫一遍电机
+./tools/can_up.sh                 # 复查：接口状态 + 电机扫描
+# 只想查接口、不扫电机：tools/can_up.sh --no-scan
+# 或手动拉起：
+# sudo ip link set can0 up type can bitrate 1000000
+# sudo ip link set can1 up type can bitrate 1000000
+```
 
-1. **底盘固定**：当前不支持底盘移动，所有取放动作均在固定台面完成。
-2. **基准平面**：选用一个已确认高度的基准面作为工作平面（支持两种垫高高度切换）。
-3. **相机限制**：头部、左腕、右腕三路相机，接口和同步能力待实测，无外置相机。
-4. **操作精度**：机械操作为厘米级精度，默认使用 PLA 夹爪（支持毛毡/柔性夹爪更换）。
-5. **模型限制**：PhysBrain 仅用于空间理解，不直接输出电机指令；语音播报使用独立 TTS 服务。
-6. **硬件档案配置**：所有部署信息需写入配置的 `hardware_profile` 字段中（如 `base_mobile=false`、
-   `reference_height_m` 等），未知字段填 `null`。
 
----
 
-## 7. 极客协作规范
+### 2. 标定（下述两种方式二选一）
 
-为了保证 4 个 AI Agent 协同开发不乱套，请严格遵守以下规则：
+#### 2.1 替换标定文件（机器人按现场工作人员演示状态摆放）
 
-*   **主分支保护**：`main` 分支受保护，禁止直接 push。任何改动必须通过 Pull Request (PR) 合并，且需至少 1 人审核。
-    （实测仓库 owner 账号技术上可直接推送；这条仍是团队硬规则，不因为能做到就去做。）
-*   **短分支原则**：每人每天从 `main` 拉取新分支，命名格式为 `模块名/任务名`（如 `vision/pointing-fix`），分支存活不超过 2 天。
-    （例外：`la_execution`、`ctl_language` 为各版块长期分支，每天开工先 `git merge origin/main`。）
-*   **目录隔离**：Agent 只能修改自己负责的模块目录和 `tests/` 下对应的测试目录。**严禁修改他人模块代码**。
-*   **公共协议唯一**：`zhike/protocol.py` 由版块四（调度集成）全权负责。任何人需要新增字段或修改协议，
-    必须向版块四提出 Issue 请求，由版块四统一更新版本号并通知所有人。协议落地前，不自行复制同名文件。
-*   **接口契约**：跨模块通信必须使用约定的字典结构，并在本地使用 Mock 字典进行联调测试，禁止自建同名公共协议。
-*   **文档义务**：每个模块的 `README.md` 必须说明：环境配置、运行命令、接口调用例程、已跑通的离线能力、真机未验证项。
-*   **进展记录**：每天收工前在 **[PROGRESS.md](PROGRESS.md)** 追加当天一条（做了什么 / 证据 / 卡点 / 明天），
-    正文只写可复核的事实，不写预期。
+手工替换标定文件（比如用这台机器之前备份的那份）后，不需要重新 `colcon build`：
+需要把电机**编码器归零**时：
 
----
+```bash
+./tools/sync_calibration.sh --zero --sync  # 归零后立即写回已有标定（固定夹具流程）
+```
 
-## 8. 当前开发状态
 
-- [x] 建立公共协议 v1.0 草案与消息样例（文档层）
-- [x] 视觉：三张饮料卡定位 + 食指指向判定，24 张样张实测（PR #10）
-- [x] 执行：动作适配、双臂执行、健康快照、只读探测、账本与幂等，204 项测试（PR #4/#5/#6）
-- [x] 执行：动作包（技能打包）规格与 3 个 MVP 骨架包，209 项测试（`la_execution` 分支）
-- [x] 语言：真实麦克风采集 + 中文 ASR 转写（`ctl_language` 分支，未合并）
-- [ ] 语言模块：意图解析对接真实模型、TTS 播报
-- [ ] 公共协议 `zhike/protocol.py` 唯一实现与版本协商
-- [ ] 调度层与统一启动入口（`zhike/orchestration/`、`zhike/app.py`）
-- [ ] 视觉模块：三路相机联调、真机 0–1000 归一化坐标换算、PhysBrain 适配
-- [ ] 执行模块：厂商 SDK 接入、真机录点替换占位关节值、电流反馈测试
-- [ ] 系统集成：语音 → 视觉 → 订单 → 执行的真机闭环
+#### 2.2 人工标定（**两个终端**）
 
----
-*Powered by 知客具身前台机器人开发组 | 严禁未经授权将活动音视频上传至外部服务*
+标定器需要键盘输入（按提示扳动关节，最后按 Enter 才写出），所以**不能**放进 launch。
+
+**终端 1** —— 起硬件栈（不使能电机，人可以自由扳动关节）：
+
+```bash
+ros2 launch lite_calibration calibrate.launch.py
+# 装了夹爪（16 关节）用默认值即可；没装夹爪必须显式指定：
+# ros2 launch lite_calibration calibrate.launch.py mode:=arms
+```
+
+**终端 2** —— 跑标定器，按屏幕提示把每个关节**慢速扳过完整行程**（到两端机械限位）：
+
+```bash
+ros2 run lite_calibration calibrate \
+    --output lite_ws/src/lite_motor_controller/lite_calibration/config/calibration.yaml --zero
+```
+
+
+### 3. 真机操作 
+
+#### 终端 1：底层
+
+```bash
+ros2 launch lite_bringup lite_bringup.launch.py \
+  use_fake_hardware:=false mode:=arms_grippers \
+  can_interface_left:=can0 can_interface_right:=can1 \
+  controller:=modes control_mode:=mit \
+  source_names:=lite_move_controller
+```
+
+- **`mode:=arms_grippers` 是 16 关节（双臂 + 夹爪）**，本机标定文件里含 `left_gripper` / `right_gripper`，必须用它；只有**没装夹爪**的机器才改成 `mode:=arms`，否则驱动会去使能不存在的 id 18/28，整块硬件 activate 失败、两个臂一起起不来；
+- 默认只激活 `zero_torque_controller`（**带电松劲、可用手推动**），`hold_controller` / `tracking_controller` 预加载但 `inactive`；
+- `calibration_file` 默认指向 `lite_calibration` 的 `calibration.yaml`，**正常运行不要传空串**——空串等于恒等标定，`hold_controller` 会把接近零位的读数当目标，"锁住当前姿态"变成"朝零位使劲"；
+- 真机初始化比 mock 慢，spawner 报超时就把 `spawner_delay` 调大（如 `spawner_delay:=10`）。
+
+若本机没装 `ros2controlcli`（`ros2 control ...` 会报 `invalid choice: 'control'`），改用服务调用确认状态：
+
+```bash
+ros2 service call /controller_manager/list_controllers \
+  controller_manager_msgs/srv/ListControllers "{}" | grep -E "name=|state="
+```
+
+期望：`zero_torque_controller` 为 `active`，另外两个为 `inactive`。
+
+#### 终端 2：Move
+
+```bash
+ros2 launch lite_move_controller move_controller.launch.py \
+  mode:=regular joint_mode:=arms_grippers task_target_format:=tf2
+```
+
+**先等控制器就绪再起 Move。** `zero_torque` 先激活，`hold` / `tracking` 由另一个
+spawner 以 `--inactive` 异步加载，实测晚 1~3 秒；这之前起 Move 会因
+「切 MIT TRACKING 失败：tracking_controller 未加载」直接进 FAULT。
+`wait_stack_ready.sh` 等两件事：三个 MIT 控制器（`zero_torque` / `hold` / `tracking`）
+都已加载，且 `/joint_states` ≥ 20 Hz —— 后者不满足时 Move 会因 `state_timeout_ms`
+超时直接进 FAULT（报「待命中 /joint_states 不新鲜」）。
+
+等到日志出现 `启动自检通过：…数据源 'lite_move_controller' 已授权` 和 `lite_move_controller 已启动`。**起得太早也会 fail-fast 退出**（`exit 1`，桥还没授权），之后示例就会报 `/lite_move_controller/get_status 不可用`。
+
+#### 终端 3：确认就绪，先短跑再正式跑
+
+```bash
+ros2 topic echo /lite_move_controller/status --once
+```
+
+要看到 `state_name: STANDBY` 且 `bridge_authorized: true`。先来一次 20 秒低速，确认 IK 预检、预摆位、使能、运行、`disable 已受理` 整条链路都正常：
+
+```bash
+ros2 run lite_move_controller run_circle_square.py \
+  --enable-gripper --duration 20 --speed 0.01 \
+  --stats-file /tmp/lite-circle-square-hw-dry.csv
+```
+
+没问题再跑正式的 45 秒：
+
+```bash
+ros2 run lite_move_controller run_circle_square.py \
+  --enable-gripper --duration 45 --speed 0.08 \
+  --stats-file /tmp/lite-circle-square.csv
+```
+
+> 也可以用包装脚本，它按环境变量给默认值：`DURATION=200`、`SPEED=0.01`、`PREPOSE=30`、`PLANE=vertical`、`DIST_SYM=0.20`。
+> 例如 `DURATION=45 ros2 run lite_move_controller run_circle_square.sh`。
+
+
+#### 主要接口
+
+| 方向 | 接口 | 类型 | 说明 |
+|---|---|---|---|
+| 输入 | `/lite_move_controller/task_target` | `tf2_msgs/msg/TFMessage` | 末端位姿目标；`task_target_format:=tf2`（默认）为 TF，`legacy` 时退化为 `MoveTargetArray` |
+| 输入 | `/lite_move_controller/joint_target` | `move_msgs/msg/MoveTargetArray` | 关节目标 / IK 结果（`TARGET_JOINTS`，每臂 7 维） |
+| 输入 | `/gripper/command` | `sensor_msgs/msg/JointState` | 夹爪开合，归一化 `0..1`；话题名由 `gripper_command_topic` 决定，默认 `/lite_move_controller/gripper_command` |
+| 服务 | `/gripper/set_opening` | `move_msgs/srv/SetGripperOpening` | 按每指位移（米）设置夹爪开合 |
+| 状态输入 | `/joint_states` | `sensor_msgs/msg/JointState` | 关节实测位置 |
+| 输出 | `/lite_bridge/motion_command` | `robstride_msgs/msg/MotionCommand` | 下发给桥的 MIT/CSP 命令 |
+| 状态输出 | `/lite_move_controller/status` | `move_msgs/msg/MoveStatus` | 状态机（`IDLE/STANDBY/RUNNING/DWELL/FAULT`…） |
+| 服务 | `/lite_move_controller/enable` | `std_srvs/srv/Trigger` | 使能（进入可跟踪状态） |
+| 服务 | `/lite_move_controller/disable` | `std_srvs/srv/Trigger` | 停止运动并回到保持 |
+| 服务 | `/lite_move_controller/get_status` | `move_msgs/srv/GetMoveStatus` | 查询状态详情 |
+| 服务 | `/lite_move_controller/ik_query` | `move_msgs/srv/QueryIk` | 单点位姿可达性预查（不动机器人） |
+
+### 4. 安全
+
+- 急停放手边，首次运行保证工作空间内无人、无障碍；
+- `enable_on_activate` 默认 `true`：硬件 activate 的瞬间电机就上劲，别把手放在关节活动范围内；
+- 桥 `auto_degrade` 默认 `true`，安全等级 ≥ FAULT 时自动降级到 HOLD（纯阻尼），不会继续追目标；
+- 驱动运行/使能期间**不要** `ip link set canX down`；
+- 示例结束会主动 `disable`，但这不能替代急停。
+
+**收工不要直接 Ctrl-C 或杀进程。** `lite_driver` 停发后，电机会一直执行收到的最后一条
+MIT 指令 —— 表现为"进程都停了，手臂还带电、甚至持续抖动"。用安全停止脚本：
+
+```bash
+./tools/safe_stop.sh                  # 停运动 → 桥降安全档 → 优雅关闭整套栈
+./tools/safe_stop.sh --keep-running   # 只降安全档，不关进程（还要继续用）
+./tools/safe_stop.sh --disable-motors # 额外让电机彻底失能（臂会立刻下沉，需有人扶）
+```
+
+脚本的动作顺序：`disable` 停轨迹 → 调 `/lite_bridge/standby` 解除源锁定并降到本组安全档
+（MIT 组 = HOLD 纯阻尼，CSP 组 = CSP_MONITOR）→ 等 1 秒让安全档帧落到电机 → 按
+"先 Move、后底层"的次序 `SIGINT` 各 `ros2 launch`，**默认绝不 SIGKILL** → 最后报告残留进程
+并校验 CAN 总线是否已静默。
+
+## 附录：安装并打开 dsh（DeepSeek Harness）
+
+`dsh` 是配套的 Web 工作台，**不参与本包的构建与运行**，装不装都不影响机器人。它没有并进
+`install_deps.sh`：dsh 装的是 Node 工具链，失败了不该让「依赖安装」整体报错。
+
+### 安装
+
+```bash
+cd <工作区>
+chmod +x tools/install-dsh.sh
+./tools/install-dsh.sh                     # 系统级，需要 sudo（推荐）
+```
+
+脚本依次做：装 apt 依赖（`curl` / `ca-certificates` / `gnupg` / `build-essential` /
+`python3` / `bubblewrap`）→ 准备 Node ≥ 24.9（系统级走 NodeSource，用户级走官方 tarball）→
+`npm install -g @deepseek-ai/dsh` → 验证 `dsh --version` 和 `--help` → **把随包的标定/抓取
+两个 skill（`lite_ws/.dsh/skills/`）复制到 `<仓库根>/lite_ws/.dsh/skills/`**（DSH 的项目级 skill 目录）。
+想顺带做一次 Web 冒烟测试，加 `--verify-web`。
+
+skill 随包分发，**不需要联网克隆**，也不要求 gh 登录；不想装 skill 就加 `--no-skills`，
+想换目录用 `--skills-dir DIR`。
+
+### 打开
+
+```bash
+dsh web
+```
+
+默认监听 `127.0.0.1:3080` 并自动打开浏览器；不想自动打开用 `dsh web --no-open`。
+
+### 首次添加 API Key
+
+第一次打开会要求填 Key，**联系现场工作人员获取**。填在界面的 Models 页即可，也可以：
+
+```bash
+export DEEPSEEK_API_KEY=sk-...
+```
+
+Key 只保存在 `~/.dsh/` 下（权限 600），**不要提交到仓库，也不要随交付包分发**；换机器需要重新填。
+
+

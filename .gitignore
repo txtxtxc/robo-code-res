@@ -1,24 +1,39 @@
-# 屏蔽虚拟环境和 Python 缓存
-.venv/
+# colcon 工作区产物（全部在 lite_ws/ 下）
+lite_ws/build/
+lite_ws/install/
+lite_ws/log/
+lite_ws/roslog/
+# dsh 运行数据（会话/缓存等；随包 skill 在 lite_ws/.dsh/skills）
+/.dsh/
+# 旧版 env.sh 可能把 ROS_HOME 指到仓库根（历史残留）
+roslog/
+
+# 本机 DDS 组号（每台机器自己 ./tools/select_domain.sh 生成）
+tools/domain.env
+
+# Python 缓存
 __pycache__/
+.pytest_cache/
 *.pyc
 
-# 屏蔽大文件（文档和图片）
+# 本机运行数据 / 不入库文件（含活跃 token，禁止提交）
+/.work/
+/QODER-AGENT.md
+/INSTALL-REPORT.md
+/.screenshots/
+/lite_ws/.vision_deps/
+/lite_ws/lite_ws/
+
+# 以下合并自 robo-code-res 原仓库 .gitignore（虚拟环境/本地依赖/大文档）
+.venv/
 *.pdf
 *.png
 *.jpg
 *.jpeg
-
-# 本地 Python 依赖目录（mediapipe 等，约 300MB，不能入库）
 .pydeps/
 .pydeps_old/
 .pydeps*/
-
-# MediaPipe 模型文件（7.5MB，按 SETUP.md 自行下载）
 zhike/vision/models/*.task
-
-# 临时/中间产物
 .pdftext/
 .aclreports/
 .piptmp*/
-__pycache__/

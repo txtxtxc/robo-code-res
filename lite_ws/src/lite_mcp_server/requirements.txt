@@ -1,0 +1,14 @@
+# Pure-Python dependencies (not available through rosdep).
+# On Ubuntu 24.04's system Python, either use a venv or add:
+#   pip install --user --break-system-packages -r requirements.txt
+numpy>=1.24
+mcp>=1.8            # both mcp 1.x (FastMCP) and 2.x (MCPServer) are supported
+uvicorn>=0.30
+PyYAML>=6.0         # ② 策略白名单注册表（policy_registry_file）
+pillow>=10          # 相机工具的图像缩放/重编码（PIL）；vision_assist 的本地视觉也用
+# vision_assist 的手部/菜单卡工具需要 mediapipe，但不装进系统环境：
+#   python3 -m pip install --target <lite_ws>/.vision_deps --ignore-installed \
+#       "mediapipe>=0.10.14,<1.0" -i https://pypi.tuna.tsinghua.edu.cn/simple
+# 然后在 config/vision_assist.yaml 的 mediapipe.deps_dir 指过去（隔离 numpy 大版本）。
+# Policy-layer abstraction (ActionSource / CommandSink / ControlLoop):
+#   pip install "git+https://github.com/TeamLite-DeepCybo/lite_abstract_policy_source@main"
