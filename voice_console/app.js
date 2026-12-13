@@ -1346,9 +1346,9 @@
       }
     }
 
-    if (understanding.state === "waiting_vision") chips.push("视觉未接入");
+    if (understanding.state === "waiting_vision") chips.push("等待同帧视觉结果");
     if (understanding.clarification) chips.push("需要补充信息");
-    chips.push(understanding.execution_authorized ? "已授权执行" : "仅理解 · 不执行");
+    chips.push(understanding.execution_authorized ? "已授权执行" : "理解结果 · 执行状态见任务面板");
     return chips;
   }
 
@@ -2051,6 +2051,9 @@
 
   async function sendFsEvent(type) {
     const payload = { type };
+    if (type === "confirmed") {
+      for (const key of ["session_id", "order_version", "confirmation_id"]) payload[key] = fs.snapshot?.[key];
+    }
     if (type === "mismatch") {
       payload.reason = "总控台标记：理解可能有偏差";
     }
@@ -2366,12 +2369,12 @@
   }
 
   addLog("SYS", "ATLAS 控制台已启动 · LOCAL DEMO");
-  addLog("SYS", "视觉与运动仍为模拟通道 · 前台屏与语音使用真实链路", "warn");
-  addLog("VISION", "视觉管线就绪 · 当前使用模拟相机画面", "success");
+  addLog("SYS", "任务链路按配置接入视觉与主运动服务 · 请查看任务面板状态", "warn");
+  addLog("VISION", "相机按MCP配置供图，未接入时显示占位画面", "success");
   addLog("DISPLAY", "显示屏控制直连前台屏 · 800×800 / HDMI-1-0", "success");
   addLog("ASR", `语音服务连接中 · 本地 Paraformer + UnderstandingAgent · ${VOICE_BASE}`);
 
-  // 前台屏与语音各自直连本机服务，互不接管对方的数据通路
+  // 任务面板通过语音服务的同帧理解结果接入主运动服务
   startVoicePolling();
   fsConnect();
 })();

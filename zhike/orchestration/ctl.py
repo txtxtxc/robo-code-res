@@ -31,6 +31,12 @@ from .state import OrderLine
 DEFAULT_URL = "http://127.0.0.1:8770"
 
 
+def _confirmation_context(state):
+    """Client-side binding; never manufacture context in the server."""
+    return {key: state.get(key) for key in ("session_id", "order_version", "confirmation_id")}
+
+
+
 def _request(url, method, path, payload=None, timeout=5):
     data = None if payload is None else json.dumps(payload, ensure_ascii=False).encode("utf-8")
     req = urllib.request.Request(url.rstrip("/") + path, data=data, method=method)
@@ -83,6 +89,12 @@ def cmd_event(args):
             return 2
         payload.update(extra)
     payload["type"] = args.type
+    if args.type == "confirmed":
+        status, state = _request(args.url, "GET", "/api/state")
+        if status >= 400:
+            return _show(status, state)
+        # Preserve any explicitly supplied bindings, including stale ones: the server rejects them.
+        payload = {**_confirmation_context(state), **payload}
     return _show(*_request(args.url, "POST", "/api/event", payload))
 
 
@@ -214,7 +226,7 @@ DEMO_FLOW = (
         {"item_id": "paper", "quantity": 1, "source_id": "S3", "stock": "ok"}],
         "order_version": 2}, 4.0),
     ("confirmed", {}, 3.2),
-    ("done", {"text": ""}, 1.2),
+    ("reset", {"text": ""}, 1.2),
 )
 
 
@@ -222,11 +234,16 @@ def cmd_demo(args):
     # 先把机器复位：否则上一轮遗留的高 order_version 会把脚本里的小版本
     # 事件全判成过期，demo 就不可重复了。
     _request(args.url, "POST", "/api/event", {"type": "reset"})
+    previous_state = {}
     for etype, payload, dwell in DEMO_FLOW:
         body = dict(payload)
+        body.pop("order_version", None)
         body["type"] = etype
+        if etype == "confirmed":
+            body.update(_confirmation_context(previous_state))
         status, resp = _request(args.url, "POST", "/api/event", body)
         s = resp.get("state", {})
+        previous_state = s
         print("%-16s -> %-9s %s  %s" % (etype, s.get("state"), s.get("expression"),
                                         s.get("headline")), flush=True)
         if status >= 400:
@@ -246,10 +263,10 @@ AUTO_FLOW = (
                                  "reference": {"kind": "category", "name": "饮料"}}]},
      "等视觉指认"),
     ("/api/vision", {"status": "unique", "target_id": 2, "target_name": "雪碧",
-                     "turn_id": "t_demo", "tip_px": [713, 402],
+                     "turn_id": "t_demo", "tip_reliable": True, "frame_id": "demo-frame", "tip_px": [713, 402],
                      "reason": "指尖落在「雪碧」卡框内"}, "看清了指哪款"),
     ("/api/voice", {"state": "ready", "turn_id": "t_demo", "order_version": 1,
-                    "tasks": [{"item_id": "water", "display_name": "雪碧", "quantity": 2}]},
+                    "tasks": [{"item_id": "sprite", "display_name": "雪碧", "quantity": 2}]},
      "复述清单"),
     ("/api/voice", {"state": "ready", "normalized_text": "对", "turn_id": "t_demo"},
      "一次确认"),
@@ -258,23 +275,28 @@ AUTO_FLOW = (
     ("/api/vision", {"status": "ambiguous", "candidates": [1, 2], "turn_id": "t_demo2",
                      "reason": "两张降幅太接近"}, "视觉也拿不准"),
     ("/api/voice", {"state": "ready", "turn_id": "t_demo3", "order_version": 2,
-                    "tasks": [{"item_id": "water", "display_name": "雪碧", "quantity": 2},
+                    "tasks": [{"item_id": "sprite", "display_name": "雪碧", "quantity": 2},
                               {"item_id": "paper", "display_name": "宣传册", "quantity": 1}]},
      "补全后重新复述"),
     ("/api/voice", {"state": "ready", "normalized_text": "没错", "turn_id": "t_demo3"},
      "再次确认"),
     ("/api/voice", {"state": "failed", "normalized_text": "", "error": "ASR 超时",
                     "turn_id": "t_demo4"}, "识别挂了"),
-    ("/api/event", {"type": "done", "text": ""}, "交付完成回静屏"),
+    ("/api/event", {"type": "reset", "text": ""}, "结束屏显演示（不表示交付核验）"),
 )
 
 
 def cmd_auto(args):
     _request(args.url, "POST", "/api/event", {"type": "reset"})
+    previous_state = {}
     for path, payload, label in AUTO_FLOW:
         body = dict(payload)
+        body.pop("order_version", None)
+        if path == "/api/voice" and body.get("normalized_text") in ("对", "没错"):
+            body.update(_confirmation_context(previous_state))
         status, resp = _request(args.url, "POST", path, body)
         s = resp.get("state", {})
+        previous_state = s
         res = resp.get("result", {})
         tag = res.get("skipped") or ("ok" if status < 400 else "拒")
         print("%-14s %-16s %s  %-9s %-8s %s" % (

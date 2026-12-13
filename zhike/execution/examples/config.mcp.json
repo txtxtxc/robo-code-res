@@ -29,6 +29,10 @@
   },
   "routes": [],
   "limits": {
+    "motion_feedback_max_age_s": 0.2,
+    "joint_completion_tolerance_rad": 0.02,
+    "pose_completion_position_tolerance_m": 0.01,
+    "pose_completion_rotation_tolerance_rad": 0.05,
     "speed_scale_min": 0.05,
     "speed_scale_max": 1.0,
     "pose_linear_max_distance_m": 0.15,

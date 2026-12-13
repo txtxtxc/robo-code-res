@@ -30,8 +30,10 @@ from urllib.parse import parse_qs, urlsplit
 
 try:
     from .camera_bridge import CameraBridge, CameraError, normalize_camera, public_frame
+    from .audio_capture import open_capture
 except ImportError:  # 直接运行 voice_server.py 时按同目录模块导入
     from camera_bridge import CameraBridge, CameraError, normalize_camera, public_frame
+    from audio_capture import open_capture
 
 ROOT = Path(__file__).resolve().parent
 RUNTIME = ROOT / "runtime" / "voice"
@@ -64,6 +66,7 @@ CAMERA_AUTO_BACKOFF_S = 6.0
 CAMERA_WRIST_RETRY_S = 30.0
 
 STATIC_FILES = {
+    "/task_panel.js": ("task_panel.js", "text/javascript; charset=utf-8"),
     "/": ("index.html", "text/html; charset=utf-8"),
     "/index.html": ("index.html", "text/html; charset=utf-8"),
     "/styles.css": ("styles.css", "text/css; charset=utf-8"),
@@ -151,6 +154,8 @@ class VoiceEngine:
         self.events: deque[dict] = deque(maxlen=MAX_EVENTS)
         self._seq = 0
         self._turn_seq = 0
+        self._input_revision = 0
+        self._closed = False
         self.boot_id = uuid.uuid4().hex
         self._history: list[dict] = []
         self.latest: dict | None = None
@@ -202,6 +207,14 @@ class VoiceEngine:
         self._formatter = None
 
         self._prepare_engine()
+        self.task_runtime = None
+        self.task_error = None
+        if os.environ.get("ATLAS_TASK_CONFIG"):
+            try:
+                from voice_console.task_runtime import TaskRuntime
+                self.task_runtime = TaskRuntime.from_environment(self)
+            except Exception as exc:
+                self.task_error = f"{type(exc).__name__}: {exc}"
         self._record_event(
             "system",
             f"语音服务已启动 · 引擎 {self.engine_name} · 音频 {self._device_name}",
@@ -305,17 +318,28 @@ class VoiceEngine:
     def _new_session(self) -> str:
         return "voice-" + time.strftime("%H%M%S") + "-" + uuid.uuid4().hex[:6]
 
-    def _next_turn(self) -> str:
+    def _next_turn(self) -> tuple[str, int]:
         with self.lock:
+            if self._closed:
+                raise VoiceError("语音服务已关闭", 503)
             self._turn_seq += 1
-            return f"turn-{self._turn_seq:04d}-{uuid.uuid4().hex[:6]}"
+            self._input_revision += 1
+            return f"turn-{self._turn_seq:04d}-{uuid.uuid4().hex[:6]}", self._input_revision
 
     # ------------------------------------------------------------- control
 
     def start(self) -> dict:
+        with self._vision_lock:
+            return self._start()
+
+    def _start(self) -> dict:
         with self.lock:
-            if self.status in ("starting", "listening", "stopping"):
-                return self.snapshot(include_events=False)
+            active = self.status in ("starting", "listening", "stopping")
+        if active:
+            return self.snapshot(include_events=False)
+        with self.lock:
+            if self._closed:
+                raise VoiceError("语音服务已关闭", 503)
             if not self._ready_for_voice():
                 raise VoiceError("语音引擎不可用：" + (self.engine_note or "未准备好"), 503)
             self._stop_event = threading.Event()
@@ -323,6 +347,7 @@ class VoiceEngine:
             self.stage = "loading_model" if self.model_state != "ready" else "starting_mic"
             self._last_error = None
             self._session_id = self._new_session()
+            self._input_revision += 1
             self._turn_seq = 0
             self._started_at_ms = None
             self.peak = 0.0
@@ -341,11 +366,14 @@ class VoiceEngine:
 
     def stop(self) -> dict:
         with self.lock:
-            if self.status not in ("starting", "listening", "stopping"):
-                return self.snapshot(include_events=False)
-            self.status = "stopping"
-            self.stage = "stopping"
-            self._stop_event.set()
+            active = self.status in ("starting", "listening", "stopping")
+            proc = self._capture_proc if active else None
+            if active:
+                self.status = "stopping"
+                self.stage = "stopping"
+                self._stop_event.set()
+        if proc is not None and proc.poll() is None:
+            proc.terminate()  # unblock a stalled PCM read as well as normal capture
         self._record_event("stopping", "正在停止语音监听…", "info")
         return self.snapshot(include_events=False)
 
@@ -359,7 +387,7 @@ class VoiceEngine:
             raise VoiceError("注入文本不能超过 200 字", 400)
 
         session_id = self._session_id or ("manual-" + time.strftime("%H%M%S"))
-        turn_id = self._next_turn()
+        turn_id, revision = self._next_turn()
         transcript = {
             "text": text,
             "asr_status": "final",
@@ -371,6 +399,7 @@ class VoiceEngine:
             "duration_s": None,
             "session_id": session_id,
             "turn_id": turn_id,
+            "_input_revision": revision,
             "speech_started_at_ms": wall_ms(),
         }
         self._set_status(self.status, "understanding")
@@ -390,27 +419,19 @@ class VoiceEngine:
     # ------------------------------------------------------------- capture
 
     def _run_listening(self, stop_event: threading.Event, session_id: str) -> None:
+        proc = None
         try:
             self._ensure_model()
             if stop_event.is_set():
-                self._finish_stop()
                 return
             import numpy as np
             import webrtcvad
             from zhike.language.input_filter import AdaptiveNoiseGate
             from zhike.language.voice_activity import SpeechSegmenter
 
-            cmd = [
-                "arecord", "-q", "-D", AUDIO_DEVICE,
-                "-f", "S16_LE", "-r", str(SAMPLE_RATE), "-c", "1", "-t", "raw",
-            ]
             try:
-                proc = subprocess.Popen(
-                    cmd,
-                    stdin=subprocess.DEVNULL,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.PIPE,
-                )
+                proc = open_capture(device=AUDIO_DEVICE, sample_rate=SAMPLE_RATE,
+                                    frame_samples=FRAME_SAMPLES)
             except FileNotFoundError as exc:
                 raise VoiceError("找不到 arecord，请安装 alsa-utils", 503) from exc
 
@@ -444,7 +465,12 @@ class VoiceEngine:
                 return b"".join(chunks)
 
             while not stop_event.is_set():
-                block = read_exact(proc.stdout, FRAME_BYTES) if proc.stdout else b""
+                try:
+                    block = read_exact(proc.stdout, FRAME_BYTES) if proc.stdout else b""
+                except Exception:
+                    if stop_event.is_set():
+                        break
+                    raise
                 if len(block) < FRAME_BYTES:
                     if stop_event.is_set():
                         break
@@ -506,7 +532,6 @@ class VoiceEngine:
                 final = segmenter.flush("user_stop")
                 if final is not None:
                     self._submit_segment(final, session_id, anchor_ms, source="microphone")
-            self._finish_stop()
         except Exception as exc:
             reason = str(exc)
             with self.lock:
@@ -517,10 +542,9 @@ class VoiceEngine:
                 self._last_error = reason
             self._record_event("error", f"语音监听异常 · {reason}", "error")
         finally:
-            proc = None
             with self.lock:
-                proc = self._capture_proc
-                self._capture_proc = None
+                if self._capture_proc is proc:
+                    self._capture_proc = None
                 self.listening = False
                 self.capture_state = "idle"
             if proc is not None:
@@ -597,7 +621,7 @@ class VoiceEngine:
         end_index = frame_items[-1][0] + 1
         first_voice = segment.get("first_voice_index")
         last_voice = segment.get("last_voice_index")
-        turn_id = self._next_turn()
+        turn_id, revision = self._next_turn()
         take_id = "take_" + uuid.uuid4().hex
         directory = RECORDINGS / take_id
         directory.mkdir(parents=True, exist_ok=False)
@@ -614,7 +638,7 @@ class VoiceEngine:
 
         metadata = {
             "source": "microphone",
-            "recording_mode": "automatic_vad_alsa",
+            "recording_mode": "automatic_vad",
             "session_id": session_id,
             "turn_id": turn_id,
             "capture_started_at_ms": anchor_ms + start_index * FRAME_MS,
@@ -651,6 +675,7 @@ class VoiceEngine:
         self._prune_recordings()
         return {
             "take_id": take_id,
+            "_input_revision": revision,
             "audio_path": str(audio_path),
             "metadata_path": str(directory / "metadata.json"),
             "metadata": metadata,
@@ -753,11 +778,13 @@ class VoiceEngine:
             "capture_error": self.camera_error if self.camera is None else None,
             "frame": self._public_pending_frame(chosen),
             "contract": (
-                "POST /api/voice/vision {\"frame_id\": \"<pending frame>\", "
+                "POST /api/voice/vision {\"request_id\": \"<pending request>\", "
+                "\"frame_id\": \"<pending frame>\", "
                 "\"result\": {\"status\": \"unique|ambiguous|unknown|error\", "
                 "\"tip_reliable\": true, \"tip_px\": [x, y], \"target_name\": \"可乐\"}}"
             ),
         }
+        pending["_input_revision"] = transcript.get("_input_revision")
         with self._vision_lock:
             self._vision_stop.set()
             if self._vision_pending and self._vision_pending.get("frame") and self.camera:
@@ -827,6 +854,8 @@ class VoiceEngine:
                 f"等待视觉 · 已补抓帧 {frame['frame_id']} · {frame['width']}×{frame['height']}",
                 "success",
             )
+            if self.task_runtime is not None:
+                self.task_runtime.schedule_prepare()
 
         self._camera_executor.submit(worker)
 
@@ -860,6 +889,10 @@ class VoiceEngine:
         task_summary = " · ".join(bits)
         turn_id = snapshot.get("turn_id")
         pending = self._vision_pending
+        with self.lock:
+            if self._closed or (pending and pending.get("_input_revision") != self._input_revision):
+                self._clear_vision()
+                return
         with self.lock:
             if self.latest is not None and self.latest["transcript"]["turn_id"] == turn_id:
                 self.latest["understanding"] = copy.deepcopy(snapshot)
@@ -913,21 +946,25 @@ class VoiceEngine:
                 raise VoiceError("当前没有等待视觉的轮次", 409)
             request_id = payload.get("request_id") or (
                 observation.get("request_id") if isinstance(observation, dict) else None)
-            if request_id is not None and request_id != pending["request_id"]:
+            if not isinstance(request_id, str) or not request_id:
+                raise VoiceError("request_id 必须显式携带，不能自动关联当前轮次", 400)
+            if request_id != pending["request_id"]:
                 raise VoiceError("视觉结果属于已过期的轮次", 409)
+            for key in ("session_id", "turn_id", "order_version"):
+                if key in payload and payload[key] != pending[key]:
+                    raise VoiceError("视觉结果上下文不匹配：" + key, 409)
+                if isinstance(observation, dict) and key in observation and observation[key] != pending[key]:
+                    raise VoiceError("视觉结果上下文不匹配：" + key, 409)
+            if not isinstance(frame_id, str) or not frame_id:
+                raise VoiceError("frame_id 必须是已分析帧的标识", 400)
+            with self.lock:
+                if self._closed or pending.get("_input_revision") != self._input_revision:
+                    raise VoiceError("视觉轮次已被新输入取代", 409)
             frame = None
             if self.camera is not None:
-                if isinstance(frame_id, str) and frame_id:
-                    frame = self.camera.get(frame_id)
-                    if frame is None:
-                        raise VoiceError("frame_id 不在本机帧缓存中", 409)
-                elif pending.get("frame"):
-                    frame = self.camera.get(pending["frame"]["frame_id"])
+                frame = self.camera.get(frame_id)
                 if frame is None:
-                    try:
-                        frame = self.camera.capture("head", trigger="vision")[0]
-                    except CameraError as exc:
-                        raise VoiceError(f"没有可用帧：{exc}", exc.status) from exc
+                    raise VoiceError("frame_id 不在本机帧缓存中", 409)
             if frame is None:
                 raise VoiceError("没有可用相机帧，无法验证视觉结果", 409)
             if pending.get("frame") and frame["frame_id"] != pending["frame"]["frame_id"]:
@@ -1108,6 +1145,8 @@ class VoiceEngine:
         transcript = None
         try:
             with self.lock:
+                if self._closed or take.get("_input_revision") != self._input_revision:
+                    return
                 self.stage = "asr"
             self._record_event("asr", "Paraformer 正在识别本段语音…", "info")
             try:
@@ -1142,16 +1181,15 @@ class VoiceEngine:
                 "take_id": take.get("take_id"),
                 "preview": bool(take.get("preview")),
                 "completed_by_silence": bool(take["metadata"].get("completed_by_silence")),
+                "stop_reason": take["metadata"].get("stop_reason"),
+                "overflow_count": take["metadata"].get("overflow_count", 0),
+                "_input_revision": take.get("_input_revision"),
             }
             with self.lock:
+                if self._closed or take.get("_input_revision") != self._input_revision:
+                    return
                 if self.listening:
                     self.stage = "understanding"
-                self.latest = {
-                    "transcript": copy.deepcopy(transcript),
-                    "understanding": None,
-                    "received_at_ms": wall_ms(),
-                    "elapsed_s": time.monotonic() - started,
-                }
             self._record_event("transcript", f"识别原话 · 「{text}」", "success")
             with self.lock:
                 self._last_error = None
@@ -1177,17 +1215,39 @@ class VoiceEngine:
                         self.stage = "idle"
 
     def _apply_understanding(self, transcript: dict, source_label: str) -> None:
+        # Same lock order as vision callbacks. Interpretation is local and short;
+        # ASR runs outside these locks and must prove its turn is still current.
+        with self._vision_lock, self.lock:
+            if self._closed or transcript.get("_input_revision") != self._input_revision:
+                return
+            self._apply_current_understanding(transcript, source_label)
+        if self.task_runtime is not None and self.latest and self.latest.get("understanding", {}).get("state") in ("ready", "waiting_vision"):
+            self.task_runtime.schedule_prepare()
+
+    def _apply_current_understanding(self, transcript: dict, source_label: str) -> None:
         text = transcript["text"]
         self._clear_vision()
         frame = self._cached_turn_frame(transcript)
         try:
             agent = self._agent_cls()
-            understanding = agent.start_turn(
-                text,
-                session_id=transcript["session_id"],
-                turn_id=transcript["turn_id"],
-                frame=frame,
-            )
+            if transcript.get("source") == "microphone" and (
+                transcript.get("stop_reason") != "silence_timeout"
+                or transcript.get("overflow_count", 0)
+                or not transcript.get("completed_by_silence")
+            ):
+                understanding = {
+                    "state": "clarifying", "tasks": [], "route": "language_only",
+                    "session_id": transcript["session_id"], "turn_id": transcript["turn_id"],
+                    "error": "INCOMPLETE_CAPTURE: 本段仅供转写预览，请完整重说后静音结束。",
+                    "execution_authorized": False, "physbrain_called": False,
+                }
+            else:
+                understanding = agent.start_turn(
+                    text,
+                    session_id=transcript["session_id"],
+                    turn_id=transcript["turn_id"],
+                    frame=frame,
+                )
         except Exception as exc:
             error = f"{type(exc).__name__}: {exc}"
             with self.lock:
@@ -1268,6 +1328,11 @@ class VoiceEngine:
     # ------------------------------------------------------------- lifecycle
 
     def shutdown(self) -> None:
+        with self.lock:
+            self._closed = True
+            self._input_revision += 1
+        if self.task_runtime is not None:
+            self.task_runtime.close()
         self._stop_event.set()
         self.stop_camera_auto()
         proc = self._capture_proc
@@ -1298,6 +1363,20 @@ class VoiceEngine:
             pass
 
     # ------------------------------------------------------------- snapshot
+
+    def tasks(self, action="state", payload=None):
+        if self.task_runtime is None:
+            if action == "state":
+                return {"state": "not_configured", "error": self.task_error or "请设置 ATLAS_TASK_CONFIG"}
+            raise VoiceError(self.task_error or "任务链路未配置 ATLAS_TASK_CONFIG", 503)
+        try:
+            if action == "state":
+                return self.task_runtime.state()
+            if action == "prepare":
+                return self.task_runtime.prepare()
+            return self.task_runtime.action(action, payload or {})
+        except Exception as exc:
+            raise VoiceError(str(exc), 409) from exc
 
     def snapshot(self, since: int = 0, include_events: bool = True) -> dict:
         with self.lock:
@@ -1451,6 +1530,12 @@ class Handler(BaseHTTPRequestHandler):
                 "server_time_ms": snap["server_time_ms"],
             })
             return
+        if path == "/api/tasks/state":
+            try:
+                self._json(HTTPStatus.OK, self.engine.tasks())
+            except VoiceError as exc:
+                self._error(exc.status, str(exc))
+            return
         if path == "/api/voice/state":
             try:
                 since = int(parse_qs(parsed.query).get("since", ["0"])[0])
@@ -1478,6 +1563,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         path = urlsplit(self.path).path
         if path not in (
+            "/api/tasks/prepare", "/api/tasks/confirm", "/api/tasks/dispatch", "/api/tasks/stop", "/api/tasks/arm",
             "/api/voice/start",
             "/api/voice/stop",
             "/api/voice/inject",
@@ -1508,6 +1594,9 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
         try:
+            if path.startswith("/api/tasks/"):
+                self._json(HTTPStatus.OK, self.engine.tasks(path.rsplit("/", 1)[1], body))
+                return
             if path == "/api/voice/start":
                 snap = self.engine.start()
                 self._json(HTTPStatus.ACCEPTED, snap)

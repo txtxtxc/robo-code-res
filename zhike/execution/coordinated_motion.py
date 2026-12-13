@@ -55,6 +55,11 @@ DEFAULT_LIMITS = {
     "trajectory_max_s": 30.0,
     "first_power_on_speed_scale_max": 0.2,
     "gripper_contact_gap_m_floor": 0.001,
+    # 本层软件验收判据，不代表官方机器人精度，也不写入底层控制器。
+    "motion_feedback_max_age_s": 0.2,
+    "joint_completion_tolerance_rad": 0.02,
+    "pose_completion_position_tolerance_m": 0.01,
+    "pose_completion_rotation_tolerance_rad": 0.05,
 }
 
 JOINT_KINDS = ("joint",)
@@ -100,11 +105,21 @@ def joint_prefix_arm(name: str) -> str | None:
     return None
 
 
+def _finite_number(value, label: str) -> float:
+    try:
+        result = float(value)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise InvalidCommand(f"{label} 必须是有限数字") from exc
+    if isinstance(value, bool) or not math.isfinite(result):
+        raise InvalidCommand(f"{label} 必须是有限数字")
+    return result
+
+
 def clamp_speed(scale: Any, limits: dict) -> tuple[float, str | None]:
     """speed_scale 只能降不能升；越界夹到允许区间并给出去程说明。"""
 
     try:
-        value = float(scale)
+        value = _finite_number(scale, "speed_scale")
     except (TypeError, ValueError):
         raise InvalidCommand(f"speed_scale 必须是数字，收到 {scale!r}")
     lo = float(limits.get("speed_scale_min", DEFAULT_LIMITS["speed_scale_min"]))
@@ -166,7 +181,7 @@ def compile_joint_stage(stage: dict, limits: dict | None = None) -> dict:
     speed, note = clamp_speed(stage.get("speed_scale", lim["speed_scale_max"]), lim)
     duration = stage.get("duration_s")
     if duration is not None:
-        duration = float(duration)
+        duration = _finite_number(duration, "duration_s")
         if duration < 0:
             raise InvalidCommand("duration_s 不能为负")
         if duration > float(lim.get("trajectory_max_s", 30.0)):
@@ -178,7 +193,7 @@ def compile_joint_stage(stage: dict, limits: dict | None = None) -> dict:
     if duration is not None:
         arguments["duration_s"] = duration
     if stage.get("expires_s") is not None:
-        arguments["expires_s"] = float(stage["expires_s"])
+        arguments["expires_s"] = _finite_number(stage["expires_s"], "expires_s")
 
     return {
         "tool": "move_joints_linear",
@@ -196,7 +211,14 @@ def quaternion_angle_rad(a, b) -> float:
         raise InvalidCommand(f"四元数必须是长度 4 的序列，收到 {a!r}")
     if not (isinstance(b, (list, tuple)) and len(b) == 4):
         raise InvalidCommand(f"四元数必须是长度 4 的序列，收到 {b!r}")
-    dot = sum(float(x) * float(y) for x, y in zip(a, b))
+    normalized = []
+    for quaternion in (a, b):
+        values = [_finite_number(value, "四元数分量") for value in quaternion]
+        norm = math.sqrt(sum(value * value for value in values))
+        if not math.isfinite(norm) or norm <= 1e-9:
+            raise InvalidCommand("四元数模长必须为正有限数")
+        normalized.append([value / norm for value in values])
+    dot = sum(x * y for x, y in zip(*normalized))
     dot = min(1.0, max(-1.0, abs(dot)))
     return 2.0 * math.acos(dot)
 
@@ -221,7 +243,7 @@ def validate_pose_linear(current: dict | None, stage: dict, limits: dict | None 
     for key in ("x", "y", "z"):
         if key not in target:
             raise InvalidCommand(f"pose_linear 阶段缺少 {key}")
-        args[key] = float(target[key])
+        args[key] = _finite_number(target[key], key)
     orientation = target.get("orientation")
     if orientation is None:
         if not (isinstance(ori, (list, tuple)) and len(ori) == 4):
@@ -229,7 +251,8 @@ def validate_pose_linear(current: dict | None, stage: dict, limits: dict | None 
         orientation = [float(v) for v in ori]
     if not (isinstance(orientation, (list, tuple)) and len(orientation) == 4):
         raise InvalidCommand("orientation 必须是 qx,qy,qz,qw")
-    dist = math.dist([float(v) for v in pos], [args["x"], args["y"], args["z"]])
+    dist = math.dist([_finite_number(v, "当前末端位置") for v in pos],
+                     [args["x"], args["y"], args["z"]])
     if dist > float(lim["pose_linear_max_distance_m"]) + 1e-9:
         raise InvalidCommand(
             f"目标距离 {dist:.3f} m 超过 pose_linear 的 {lim['pose_linear_max_distance_m']} m 上限，"
@@ -270,15 +293,15 @@ def compile_pose_global_stage(stage: dict, limits: dict | None = None) -> dict:
     orientation = pose.get("orientation") or [0.0, 0.0, 0.0, 1.0]
     if len(orientation) != 4:
         raise InvalidCommand("orientation 必须是 qx,qy,qz,qw")
-    norm = math.sqrt(sum(float(v) ** 2 for v in orientation))
-    if norm <= 1e-9:
+    norm = math.sqrt(sum(_finite_number(v, "四元数分量") ** 2 for v in orientation))
+    if not math.isfinite(norm) or norm <= 1e-9:
         raise InvalidCommand("四元数模长为 0")
     speed, note = clamp_speed(stage.get("speed_scale", lim["speed_scale_max"]), lim)
     args = {
         "arm": arms[0],
-        "x": float(pose["x"]),
-        "y": float(pose["y"]),
-        "z": float(pose["z"]),
+        "x": _finite_number(pose["x"], "x"),
+        "y": _finite_number(pose["y"], "y"),
+        "z": _finite_number(pose["z"], "z"),
         "qx": float(orientation[0]) / norm,
         "qy": float(orientation[1]) / norm,
         "qz": float(orientation[2]) / norm,
@@ -428,14 +451,110 @@ def _parse_ee_arm(data: dict, arm: str) -> dict | None:
     return None
 
 
-def get_current_ee(transport, arm: str) -> dict | None:
+def get_current_ee(transport, arm: str, limits: dict | None = None) -> dict | None:
     """读取新鲜末端位姿；失败返回 None，由调用方拒绝而不是“大概执行”。"""
 
     result = transport.call("get_ee_state", {"arm": arm}, timeout_s=5.0)
     ok, data, _ = unwrap_tool_result(result)
     if not ok:
         return None
-    return _parse_ee_arm(data, arm)
+    entry = _parse_ee_arm(data, arm)
+    if entry is None or not _fresh_feedback(entry, data, _completion_limits(limits)["motion_feedback_max_age_s"]):
+        return None
+    return entry
+
+
+def _completion_limits(limits: dict | None = None) -> dict:
+    result = {}
+    for name in ("motion_feedback_max_age_s", "joint_completion_tolerance_rad",
+                 "pose_completion_position_tolerance_m", "pose_completion_rotation_tolerance_rad"):
+        value = _finite_number((limits or {}).get(name, DEFAULT_LIMITS[name]), name)
+        if not math.isfinite(value) or value <= 0:
+            raise InvalidCommand(f"{name} 必须是正有限数（软件完成判据）")
+        result[name] = value
+    return result
+
+
+def _fresh_feedback(entry: dict, container: dict, max_age_s: float = 0.2) -> bool:
+    # 与只读探测的 0.2 s 标准一致；缺少年龄不能作为新鲜证据。
+    age = entry.get("age_s", container.get("age_s"))
+    return (isinstance(age, (int, float)) and not isinstance(age, bool)
+            and math.isfinite(age) and 0 <= age <= max_age_s)
+
+
+def _motion_feedback(transport, stage: dict) -> dict:
+    """用当前目标与实测位置核验到位，不复用上一条轨迹的 progress。"""
+    kind = stage.get("kind")
+    tool = "get_joint_state" if kind in JOINT_KINDS else "get_ee_state"
+    args = {} if kind in JOINT_KINDS else {"arm": stage["arms"][0]}
+    ok, data, message = unwrap_tool_result(transport.call(tool, args, timeout_s=5.0))
+    if not ok:
+        return {"state": "unknown", "error_code": "MOTION_FEEDBACK_MISSING",
+                "detail": message, "progress": 0.0}
+    try:
+        lim = _completion_limits(stage.get("_completion_limits"))
+        if kind in JOINT_KINDS:
+            if not _fresh_feedback(data, data, lim["motion_feedback_max_age_s"]):
+                raise ValueError("关节反馈过旧或缺少 age_s")
+            names, positions = data.get("names"), data.get("positions")
+            if names is None and positions is None and isinstance(data.get("joints"), dict):
+                # 官方原始载荷；统一网关也可以把它补成 names/positions。
+                if not all(isinstance(value, dict) for value in data["joints"].values()):
+                    raise ValueError("关节映射中包含非法项")
+                names = list(data["joints"])
+                positions = [data["joints"][name].get("position") for name in names]
+            if not isinstance(names, (list, tuple)) or not isinstance(positions, (list, tuple)):
+                raise ValueError("关节反馈缺少 names/positions")
+            if len(names) != len(positions) or len(set(names)) != len(names):
+                raise ValueError("关节反馈维度不一致或关节名称重复")
+            measured = dict(zip(names, positions))
+            target = stage.get("named") or {}
+            if not target or any(name not in measured for name in target):
+                raise ValueError("反馈缺少目标关节")
+            errors = [abs(float(measured[name]) - float(value)) for name, value in target.items()]
+            # 软件到位判据，不修改控制器的硬件限位、增益或速度。
+            tolerance = lim["joint_completion_tolerance_rad"]
+            reached = all(math.isfinite(value) and value <= tolerance for value in errors)
+            if not all(math.isfinite(value) for value in errors):
+                raise ValueError("关节反馈包含非有限数")
+            detail = f"实测最大关节误差 {max(errors):.6f} rad（软件容差 {tolerance}）"
+        else:
+            entry = _parse_ee_arm(data, stage["arms"][0])
+            if entry is None or not _fresh_feedback(entry, data, lim["motion_feedback_max_age_s"]):
+                raise ValueError("末端反馈过旧或缺少 age_s")
+            target = stage.get("_completion_pose") or stage.get("pose") or {}
+            position = entry.get("position")
+            if not isinstance(position, (list, tuple)) or len(position) != 3:
+                raise ValueError("末端反馈缺少三维 position")
+            errors = [float(position[i]) - float(target[key])
+                      for i, key in enumerate(("x", "y", "z"))]
+            if not all(math.isfinite(value) for value in errors):
+                raise ValueError("末端反馈包含非有限数")
+            distance = math.sqrt(sum(value * value for value in errors))
+            orientation = target.get("orientation")
+            if orientation is None:
+                raise ValueError("缺少当前阶段的目标姿态，不能确认到位")
+            measured_orientation = entry.get("orientation")
+            normalized = []
+            for quaternion in (measured_orientation, orientation):
+                if not isinstance(quaternion, (list, tuple)) or len(quaternion) != 4:
+                    raise ValueError("末端姿态必须包含四个有限数")
+                values = [float(value) for value in quaternion]
+                norm = math.sqrt(sum(value * value for value in values))
+                if not all(math.isfinite(value) for value in values) or norm <= 1e-9:
+                    raise ValueError("末端姿态非有限数或模长为零")
+                normalized.append([value / norm for value in values])
+            angle = quaternion_angle_rad(*normalized)
+            if not math.isfinite(angle):
+                raise ValueError("末端姿态非法")
+            reached = (distance <= lim["pose_completion_position_tolerance_m"]
+                       and angle <= lim["pose_completion_rotation_tolerance_rad"])
+            detail = f"实测末端误差 {distance:.6f} m / {angle:.6f} rad"
+    except (TypeError, ValueError, KeyError, InvalidCommand) as exc:
+        return {"state": "unknown", "error_code": "MOTION_FEEDBACK_INVALID",
+                "detail": str(exc), "progress": 0.0}
+    return {"state": "completed" if reached else "running", "error_code": None,
+            "detail": detail, "progress": 1.0 if reached else 0.0}
 
 
 def _motion_state(transport, stage: dict, clock, deadline_ms: int, should_stop) -> dict:
@@ -454,6 +573,16 @@ def _motion_state(transport, stage: dict, clock, deadline_ms: int, should_stop) 
     if status.get("stopped"):
         return {"state": "cancelled", "error_code": STOPPED, "detail": "服务端报告已停止",
                 "progress": 0.0}
+    downstream = status.get("downstream") or {}
+    if (status.get("armed") is not True or downstream.get("available") is not True
+            or downstream.get("authorized") is not True
+            or downstream.get("state") != "RUNNING"):
+        return {"state": "unknown", "error_code": "MOTION_NOT_TRACKING",
+                "detail": "当前 arm/下游运行或授权证据不足，禁止继续派发目标",
+                "progress": 0.0}
+    if "active_source" in downstream and not downstream["active_source"]:
+        return {"state": "unknown", "error_code": "MOTION_NOT_TRACKING",
+                "detail": "下游没有活动命令源", "progress": 0.0}
     planning = status.get("planning") or {}
     if isinstance(planning, dict) and planning:
         return {"state": "running", "error_code": None, "detail": "规划中（旧轨迹已冻结）",
@@ -461,17 +590,7 @@ def _motion_state(transport, stage: dict, clock, deadline_ms: int, should_stop) 
     error = status.get("last_plan_error")
     if error:
         return {"state": "failed", "error_code": PLAN_FAILED, "detail": str(error), "progress": 0.0}
-    plan = status.get("plan") or {}
-    progress = plan.get("progress") if isinstance(plan, dict) else None
-    try:
-        value = float(progress) if progress is not None else 0.0
-    except (TypeError, ValueError):
-        value = 0.0
-    if value >= 0.999:
-        return {"state": "completed", "error_code": None,
-                "detail": "plan.progress 到达 1.0，本阶段目标已到达", "progress": 1.0}
-    return {"state": "running", "error_code": None,
-            "detail": f"plan.progress={value:.2f}", "progress": value}
+    return _motion_feedback(transport, stage)
 
 
 def _gripper_entry(transport, arm: str) -> tuple[dict | None, str]:
@@ -494,7 +613,9 @@ def _gripper_state(transport, stage: dict, clock, deadline_ms: int, should_stop)
     if entry is None:
         return {"state": "unknown", "error_code": GRIPPER_STALE, "detail": message, "progress": 0.0}
     phase = str(entry.get("phase") or "")
-    expect = stage.get("expect") or {}
+    expect = {"phase": ["contact"], "held": True} if stage.get("kind") == "gripper_close" else {
+        "phase": ["done"], "held": False}
+    expect.update(stage.get("expect") or {})
     evidence = {
         "phase": phase,
         "held": entry.get("held"),
@@ -510,7 +631,7 @@ def _gripper_state(transport, stage: dict, clock, deadline_ms: int, should_stop)
         return {"state": "failed", "error_code": GRASP_ABORTED,
                 "detail": f"夹爪护栏触发: {entry.get('aborted')}", "progress": 0.0,
                 "evidence": evidence}
-    if phase == "moving":
+    if phase not in ("contact", "done", "aborted", "no_feedback", "stale_feedback"):
         return {"state": "running", "error_code": None, "detail": "夹爪斜坡进行中",
                 "progress": 0.0, "evidence": evidence}
     want_phases = tuple(expect.get("phase") or ())
@@ -531,7 +652,7 @@ def _gripper_state(transport, stage: dict, clock, deadline_ms: int, should_stop)
     if want_held is True and entry.get("held") is not True:
         return {"state": "running", "error_code": None, "detail": "等待 held 判定",
                 "progress": 0.0, "evidence": evidence}
-    if want_held is False and entry.get("held") is True:
+    if want_held is False and entry.get("held") is not False:
         return {"state": "running", "error_code": None, "detail": "等待夹爪松开",
                 "progress": 0.0, "evidence": evidence}
     return {"state": "completed", "error_code": None,
@@ -542,8 +663,8 @@ def _gripper_state(transport, stage: dict, clock, deadline_ms: int, should_stop)
 def poll_stage(transport, clock, stage: dict, started_ms: int, should_stop=None) -> dict:
     """轮询当前阶段直到完成、失败、未知或超时。
 
-    只看“受理返回”或旧 progress=1 都不算完成：这里结合 get_status 的 planning、
-    last_plan_error、progress 与新鲜夹爪反馈判断。
+    只看“受理返回”或旧 progress=1 都不算完成：这里核对当前授权、规划状态、
+    新鲜实测目标误差及夹爪反馈。
     """
 
     timeout_s = float(stage.get("timeout_s") or 20.0)
@@ -575,6 +696,9 @@ def poll_stage(transport, clock, stage: dict, started_ms: int, should_stop=None)
         if current["state"] in ("completed", "failed", "unknown", "cancelled"):
             return current
         clock.sleep_ms(poll_ms)
+        if should_stop is not None and should_stop():
+            return {"state": "cancelled", "error_code": STOPPED, "detail": "收到停止请求",
+                    "progress": 0.0}
         # 注入时钟（ManualClock）如果没人推进，虚拟时间永远不到 deadline：
         # 必须显式退出，否则工作线程会静默死循环。
         if getattr(clock, "last_timeout", False):
@@ -589,12 +713,14 @@ def execute_stage(transport, clock, stage: dict, limits: dict | None = None,
 
     kind = stage.get("kind")
     notes = list(stage.get("notes") or [])
+    if kind in JOINT_KINDS + POSE_KINDS:
+        stage = dict(stage, _completion_limits=_completion_limits(limits))
     if kind == "joint":
         compiled = compile_joint_stage(stage, limits)
         notes.extend(compiled["notes"])
     elif kind == "pose_linear":
         arm = (stage.get("arms") or [None])[0]
-        current = get_current_ee(transport, arm) if arm else None
+        current = get_current_ee(transport, arm, limits) if arm else None
         compiled = validate_pose_linear(current, stage, limits)
         notes.extend(compiled["notes"])
     elif kind == "pose_global":
@@ -609,7 +735,7 @@ def execute_stage(transport, clock, stage: dict, limits: dict | None = None,
             # 指南示例是 min_opening_m: 0.0；不能默认发负数（真机会拒绝/行为未定义）。
             match = 0.0
             if stage.get("min_opening_m") is not None:
-                match = float(stage["min_opening_m"])
+                match = _finite_number(stage["min_opening_m"], "min_opening_m")
             if match < 0:
                 raise InvalidCommand("min_opening_m 不能为负（单位米，0 表示闭合）")
             arguments["min_opening_m"] = match
@@ -619,7 +745,7 @@ def execute_stage(transport, clock, stage: dict, limits: dict | None = None,
         else:
             if stage.get("opening_m") is None:
                 raise InvalidCommand("gripper_set 阶段缺少 opening_m")
-            arguments["opening_m"] = float(stage["opening_m"])
+            arguments["opening_m"] = _finite_number(stage["opening_m"], "opening_m")
             tool = "set_gripper"
         compiled = {"tool": tool, "arguments": arguments, "notes": []}
     elif kind == "hold":
@@ -630,11 +756,25 @@ def execute_stage(transport, clock, stage: dict, limits: dict | None = None,
         raise InvalidCommand(f"未知阶段类型 {kind!r}")
 
     started_ms = clock.now_ms()
+    if should_stop is not None and should_stop():
+        return {"state": "cancelled", "error_code": STOPPED,
+                "detail": "停止请求已锁定，未提交本阶段目标", "progress": 0.0}
+    if kind in POSE_KINDS:
+        args = compiled["arguments"]
+        stage = dict(stage, _completion_pose={
+            "x": args["x"], "y": args["y"], "z": args["z"],
+            "orientation": [args[key] for key in ("qx", "qy", "qz", "qw")]})
     result = transport.call(compiled["tool"], dict(compiled["arguments"]),
                             timeout_s=10.0, stage=stage)
     ok, _data, message = unwrap_tool_result(result)
     if not ok:
-        return {"state": "failed", "error_code": reason_code(message), "detail": message,
+        # 超时/断连/协议错误发生时，目标可能已被服务端受理；只有明确拒绝才是 failed。
+        payload = result.get("data") if isinstance(result, dict) else None
+        error = result.get("error") if isinstance(result, dict) else None
+        rejected = (isinstance(payload, dict) and payload.get("ok") is False) or (
+            isinstance(error, dict) and error.get("kind") == "tool_rejected")
+        return {"state": "failed" if rejected else "unknown",
+                "error_code": reason_code(message), "detail": message,
                 "progress": 0.0, "notes": notes}
     outcome = poll_stage(transport, clock, stage, started_ms, should_stop)
     outcome["notes"] = list(outcome.get("notes") or []) + notes
@@ -645,7 +785,7 @@ class StageRunner:
     """按唯一目标流执行阶段序列，并把结果逐任务归并。
 
     一个批次里只使用这一条流：某阶段失败时，受影响任务按实际证据报告（failed/unknown），
-    不启动第二条独立运动流补救；未受影响且资源独立的任务继续，但已死任务不重发。
+    不启动第二条独立运动流补救；状态未知时冻结整个唯一目标流，禁止后续阶段覆盖在途目标。
     """
 
     TERMINAL = ("completed", "failed", "unknown", "cancelled")
@@ -713,6 +853,16 @@ class StageRunner:
                         {"state": outcome.get("state"), "error_code": outcome.get("error_code"),
                          "detail": outcome.get("detail")}
                     )
+                if outcome.get("state") in ("unknown", "cancelled"):
+                    for task_id in task_ids:
+                        if task_id not in dead:
+                            dead.add(task_id)
+                            task_results[task_id].update(
+                                state=outcome["state"],
+                                error_code=("MOTION_CHANNEL_BLOCKED"
+                                            if outcome["state"] == "unknown" else STOPPED),
+                                detail="前序阶段未知或已取消，后续阶段未提交")
+                    break
         for task_id, record in task_results.items():
             if record["state"] == "running":
                 record["state"] = "completed"

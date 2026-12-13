@@ -7,7 +7,7 @@
 ## 1. 数据流
 
 ```text
-ALSA 麦克风 (arecord 16 kHz S16_LE mono)
+Windows sounddevice / Linux ALSA 麦克风 (16 kHz S16_LE mono)
   → 30 ms 帧 → WebRTC VAD → 自适应噪声门 → 2 s 静音分段
   → 本地 Paraformer ONNX INT8 转写
   → visual_language_agent.UnderstandingAgent
@@ -26,12 +26,12 @@ prime-lite MCP get_camera_image（head / wrist_left / wrist_right）
 在仓库根目录：
 
 ```bash
-python3 -m pip install transitions==0.9.3 'mcp>=1.0,<3' webrtcvad-wheels
+python3 -m pip install transitions==0.9.3 'mcp>=1.0,<3' webrtcvad-wheels sounddevice
 python3 voice_console/voice_server.py
 # 浏览器打开 http://127.0.0.1:8791/
 ```
 
-系统需有 `arecord`（alsa-utils）、`zhike/language` 的 Paraformer 依赖及模型
+Windows 使用 `sounddevice`，Linux 默认需有 `arecord`（alsa-utils）；两者均需 `zhike/language` 的 Paraformer 依赖及模型
 （见 `zhike/language/requirements-asr.txt` 与 `STEP_02_ASR.md`）。模型缺失时
 语音通道会显式报错，不会伪装成已识别。
 
@@ -41,7 +41,8 @@ python3 voice_console/voice_server.py
 | --- | --- | --- |
 | `ATLAS_VOICE_HOST` | `127.0.0.1` | 服务监听地址，默认仅回环 |
 | `ATLAS_VOICE_PORT` | `8791` | 服务端口 |
-| `ATLAS_AUDIO_DEVICE` | `default` | ALSA 采集设备 |
+| `ATLAS_AUDIO_DEVICE` | `default` | ALSA 设备，或 sounddevice 输入名称/编号 |
+| `ATLAS_AUDIO_BACKEND` | `auto` | Windows 自动用 sounddevice，其他系统用 alsa；可显式指定 |
 | `ATLAS_CAMERA_ENABLED` | `1` | 设为 `0` 关闭相机接口 |
 | `ATLAS_CAMERA_REFRESH_S` | `3` | 服务端头/双腕相机自动取图间隔（秒）；`0` 关闭，限制在 0–30 |
 | `ATLAS_CAMERA_MCP_URL` | `http://127.0.0.1:8765/mcp` | prime-lite MCP 地址 |
@@ -65,7 +66,8 @@ python3 voice_console/voice_server.py
 - `age_s` 超过 `max_age_s`（默认 5 s）返回 409 `CAMERA_STALE_FRAME`，不返回旧帧。
 - MCP 返回 `ok=false`、空内容、多图、相机名不一致、字节数/宽高与 JPEG 不符时
   显式失败，不静默替换。
-- `frame_id` 形如 `mcp-head@<sha256前12位>`，`image_sha256` 为完整 64 位十六进制。
+- `frame_id` 形如 `mcp-head@<sha256前12位>-<采集UUID>`。相同 JPEG 的两次取图有不同标识，已绑定帧的时间不会被后续刷新改写。`image_sha256` 仍为完整内容校验。
+- `captured_at_ms` 是保守估算，`capture_time_bounds_ms` 表示网络时间不确定区间，不能当作硬件曝光时刻。新鲜度计入整个取图请求的延迟。
 - 单路相机不可用时，`all` 仍返回其余相机，并把不可用原因放进 `errors`。
 
 `waiting_vision` 轮次只使用本轮语音开始附近缓存的帧；没有缓存时才异步取头相机。
@@ -78,7 +80,8 @@ python3 voice_console/voice_server.py
 ```json
 POST /api/voice/vision
 {
-  "frame_id": "mcp-head@a838c43df511",
+  "request_id": "<GET state 返回的 vision.request_id>",
+  "frame_id": "<同一 vision.frame.frame_id>",
   "result": {
     "status": "unique",
     "target_name": "可乐",
@@ -88,7 +91,7 @@ POST /api/voice/vision
 }
 ```
 
-服务端会校验 `frame_id` 属于当前等待轮次；不匹配返回 409/422 并保持等待，
+服务端要求显式的 `request_id` 和 `frame_id`，不为缺失字段补写当前轮次或重新取图。提供 session/turn/version 时也必须一致；不匹配返回 400/409/422 并保持等待，
 不会把视觉结果套到别的帧或别的轮次。`status` 只接受
 `unique/ambiguous/unknown/error`，只有 `unique + tip_reliable=true` 进入 `ready`。
 即使在 `ready`，响应也固定 `execution_authorized=false`、`physbrain_called=false`，
@@ -124,7 +127,7 @@ POST /api/voice/vision
 ## 7. 测试与边界
 
 ```bash
-python3 -m unittest discover -s tests/voice_console -v   # 9 项相机接口测试
+python3 -m unittest discover -s tests/voice_console -v   # 相机、录音与轮次回归
 python3 -m unittest discover -s tests/ubuntu_edition     # 62 项 MCP/视觉/PhysBrain 测试
 ```
 
@@ -132,3 +135,5 @@ python3 -m unittest discover -s tests/ubuntu_edition     # 62 项 MCP/视觉/Phy
 真实麦克风、真实 Paraformer、真实 prime-lite MCP、视觉模型与现场网络必须在
 Ubuntu/机器人现场验收，不能用单元测试代替。实测记录见仓库根目录 `开发日志.md`
 的 DEV-025；相机端点当前下线时页面会保留最后一帧并标 `STALE`，恢复后自动切回。
+
+补充：达到时长上限、手动停止或发生丢帧的麦克风分段仅供转写预览，返回澄清，须完整重说后静音结束。新输入或新会话使旧 ASR/视觉结果失效。真实 Windows 采集与 SDK1/SDK2 的现场兼容仍待验收；离线测试不代表实际交付。

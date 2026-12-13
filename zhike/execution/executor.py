@@ -47,7 +47,11 @@ class ExecutionExecutor:
         self._queue: queue.Queue = queue.Queue()
         self._worker = None
         self._closed = False
+        self._channel_blocked = any(record.get("state") == "unknown" and not record.get("dispatch_review")
+                                    for record in journal.all_records().values())
+        self._has_dispatched = False
         self._stop_requested: set[str] = set()
+        self._stop_pending = 0
         self._capabilities = self._build_capabilities()
         self._start_worker()
 
@@ -115,6 +119,42 @@ class ExecutionExecutor:
     def capabilities(self) -> dict:
         return _deep_copy(self._capabilities)
 
+    def confirm_dispatch_recovery(self, *, confirm: bool, command_ids: list[str],
+                                  review_note: str) -> dict:
+        """仅限全新实例：追加人工复核证据，解除本地后续派发隔离，不改未知结果。"""
+        with self._lock:
+            if (confirm is not True or not isinstance(review_note, str) or not review_note.strip()
+                    or self._closed or self._has_dispatched or self.in_flight()):
+                return {"ok": False, "error_code": "RECOVERY_REJECTED",
+                        "detail": "须现场明确确认、提供复核记录，并在未执行动作的全新实例中恢复"}
+            records = self._journal.all_records()
+            pending = {key for key, record in records.items()
+                       if record.get("state") == "unknown" and not record.get("dispatch_review")}
+            if not isinstance(command_ids, list) or set(command_ids) != pending or not pending:
+                return {"ok": False, "error_code": "RECOVERY_REJECTED",
+                        "detail": "须逐个列出全部尚未人工复核的 unknown command_id"}
+            try:
+                current = self._driver.status()
+                status = current.get("status") or {}
+                if (current.get("available") is not True or status.get("armed") is not False
+                        or status.get("stopped") is not True):
+                    raise ValueError("只读状态未确认 stopped=true 且 armed=false")
+                result = self._driver.transport().call("get_joint_state", {}, timeout_s=5.0)
+                ok, data, message = cm.unwrap_tool_result(result)
+                lim = cm._completion_limits(self._cfg.get("limits"))
+                if not ok or not cm._fresh_feedback(data, data, lim["motion_feedback_max_age_s"]):
+                    raise ValueError(message or "关节反馈新鲜度不可证实")
+                evidence = {"armed": False, "stopped": True, "joint_age_s": data["age_s"],
+                            "scope": "local_dispatch_only; unknown outcomes retained"}
+                for command_id in sorted(pending):
+                    self._journal.record_dispatch_review(command_id, review_note.strip(), evidence,
+                                                         self._now())
+            except Exception as exc:  # noqa: BLE001 - 核验或账本写入失败均保持冻结
+                return {"ok": False, "error_code": "RECOVERY_REJECTED", "detail": str(exc)}
+            self._channel_blocked = False
+            return {"ok": True, "error_code": None,
+                    "detail": "仅恢复后续新命令的本地派发；旧动作仍 unknown，未 arm、未重放"}
+
     # ---- 线程与状态 -----------------------------------------------------
     def _start_worker(self) -> None:
         if self._worker is not None:
@@ -144,15 +184,14 @@ class ExecutionExecutor:
 
     def close(self) -> None:
         with self._lock:
+            if self._closed:
+                return
             self._closed = True
         self._queue.put(None)
         worker = self._worker
         if worker is not None:
             worker.join(timeout=5.0)
-        try:
-            self._driver.close()
-        except Exception:  # noqa: BLE001
-            pass
+        # 尚未退出时不能关闭仍在执行只读回查的网关；工作线程在 finally 中关闭。
 
 
     # ---- 提交入口 -------------------------------------------------------
@@ -162,6 +201,10 @@ class ExecutionExecutor:
         command = dict(command) if isinstance(command, dict) else {}
         command_id = str(command.get("command_id") or "")
         session_id = str(command.get("session_id") or "")
+        with self._lock:
+            if self._closed:
+                return self._feedback(command_id, session_id, 1, "rejected", "EXECUTOR_CLOSED",
+                                      "执行器已关闭，不再受理或提交动作")
         try:
             self._check_required(command)
             self._check_version(command)
@@ -204,8 +247,12 @@ class ExecutionExecutor:
                           detail=detail, error_code=None, task_results=task_results,
                           stages=[], created_at_ms=now_ms, programs=programs)
         self._journal.record_feedback(command_id, feedback)
-        self._queue.put({"command_id": command_id, "session_id": session_id,
-                         "tasks": tasks, "programs": programs, "stages": stages})
+        with self._lock:
+            if self._closed or self._channel_blocked or self._stop_pending:
+                return self._finish(command_id, "rejected", "MOTION_CHANNEL_BLOCKED",
+                                    "执行器已关闭或前序运动结果未知，禁止提交新目标", [], 2)
+            self._queue.put({"command_id": command_id, "session_id": session_id,
+                             "tasks": tasks, "programs": programs, "stages": stages})
         return feedback
 
     def _reject_existing(self, command_id: str, session_id: str, exc: ExecutionError) -> dict:
@@ -577,22 +624,31 @@ class ExecutionExecutor:
 
     # ---- 工作线程（唯一运动写入方） --------------------------------------
     def _worker_loop(self) -> None:
-        while True:
-            job = self._queue.get()
-            if job is None:
-                return
-            try:
-                self._run_job(job)
-            except Exception as exc:  # noqa: BLE001 - 线程内异常必须落成 unknown/failed
+        try:
+            while True:
+                job = self._queue.get()
+                if job is None:
+                    return
                 try:
-                    self._finish(job["command_id"], "failed", "EXECUTION_FAILED",
-                                 f"执行器内部错误: {type(exc).__name__}: {exc}", [], None)
-                except Exception:  # noqa: BLE001
-                    pass
+                    self._run_job(job)
+                except Exception as exc:  # noqa: BLE001 - 写入后异常不能证明机械动作未发生
+                    with self._lock:
+                        self._channel_blocked = True
+                    try:
+                        self._finish(job["command_id"], "unknown", "EXECUTION_FAILED",
+                                     f"执行器内部错误: {type(exc).__name__}: {exc}", [], None)
+                    except Exception:  # noqa: BLE001
+                        pass
+        finally:
+            try:
+                self._driver.close()
+            except Exception:  # noqa: BLE001 - 关闭失败不应导致守护线程未处理异常
+                pass
 
     def _stop_flag(self, command_id: str) -> bool:
         with self._lock:
-            return command_id in self._stop_requested
+            return (self._closed or self._channel_blocked or self._stop_pending > 0
+                    or command_id in self._stop_requested)
 
     def _on_stage(self, command_id: str, event: dict) -> None:
         with self._lock:
@@ -607,6 +663,19 @@ class ExecutionExecutor:
         task_ids = [task["task_id"] for task in job["tasks"]]
         with self._lock:
             seq = int((self._live.get(command_id) or {}).get("seq") or 1)
+            blocked = self._channel_blocked
+        if blocked:
+            outcomes = [{"task_id": task_id, "state": "unknown",
+                         "error_code": "MOTION_CHANNEL_BLOCKED",
+                         "detail": "前序动作未知，排队任务未提交任何目标"} for task_id in task_ids]
+            self._finish(command_id, "unknown", "MOTION_CHANNEL_BLOCKED",
+                         "唯一目标流已冻结，需现场核对与显式恢复", outcomes, seq + 1)
+            return
+        if self._stop_flag(command_id):
+            outcomes = [{"task_id": task_id, "state": "cancelled", "error_code": "STOPPED",
+                         "detail": "关闭或停止请求已锁定，未提交任何目标"} for task_id in task_ids]
+            self._finish(command_id, "cancelled", "STOPPED", "排队任务未执行", outcomes, seq + 1)
+            return
         if getattr(self._driver, "requires_arming", False) and getattr(
             self._driver, "armed", None
         ) is not True:
@@ -633,6 +702,8 @@ class ExecutionExecutor:
         self._journal.record_state(command_id, "running", "开始执行阶段流", None, running, seq + 1)
         self._update_live(command_id, seq=seq + 1, state="running", error_code=None,
                           detail="开始执行阶段流", task_results=running)
+        with self._lock:
+            self._has_dispatched = True
         result = self._driver.submit_skill(
             job["programs"], job["stages"], task_ids, self._now(),
             should_stop=lambda: self._stop_flag(command_id),
@@ -640,6 +711,14 @@ class ExecutionExecutor:
             command_id=command_id,
         )
         outcomes = result.get("task_results") or {}
+        with self._lock:
+            uncertain_stop = self._channel_blocked and result.get("state") == "cancelled"
+        if uncertain_stop:
+            result = dict(result, state="unknown")
+            outcomes = {task_id: dict(outcome, state="unknown",
+                        error_code="MOTION_CHANNEL_BLOCKED",
+                        detail="停止未获确认；后续派发已冻结，机械状态未知")
+                        for task_id, outcome in outcomes.items()}
         task_results = []
         for task_id in task_ids:
             entry = outcomes.get(task_id)
@@ -659,6 +738,8 @@ class ExecutionExecutor:
     def _finish(self, command_id: str, state: str, error_code: str | None, detail: str,
                 task_results: list, seq: int | None) -> dict:
         with self._lock:
+            if state == "unknown":
+                self._channel_blocked = True
             live = self._live.get(command_id) or {}
             base = int(live.get("seq") or 0)
             session_id = live.get("session_id") or ""
@@ -732,21 +813,35 @@ class ExecutionExecutor:
         if live is None and record is None:
             return self._feedback(command_id, "", 0, "unknown", "COMMAND_UNKNOWN",
                                   "账本中没有该 command_id，拒绝伪造停止结果", [], now_ms)
+        # 先撤销本地后续派发；即使机械停止 RPC 失败也不能主动发下一阶段。
+        with self._lock:
+            # stop 是设备级操作；同一驱动上已经排队的任务也不能趁 RPC 进行时启动。
+            self._stop_requested.update(key for key, value in self._live.items()
+                                        if value.get("state") in ("accepted", "running"))
+            self._stop_pending += 1
         caps = self._capabilities
         try:
             result = self._driver.stop(command_id, now_ms)
+            if not isinstance(result, dict):
+                raise TypeError("驱动 stop 未返回结构化结果")
         except Exception as exc:  # noqa: BLE001 - 任何停止路径失败都要如实报告
             result = {"ok": False, "stopped": False, "error_code": "STOP_FAILED",
                       "detail": f"{type(exc).__name__}: {exc}"}
+        with self._lock:
+            if not result.get("ok"):
+                self._channel_blocked = True
+            self._stop_pending -= 1
         base_state = (live or {}).get("state") or (record or {}).get("state") or "unknown"
         seq = int((live or {}).get("seq") or (record or {}).get("seq") or 0) + 1
         if not result.get("ok"):
+            with self._lock:
+                self._channel_blocked = True
             code = result.get("error_code") or "STOP_FAILED"
             if not caps.get("supports_stop"):
                 code = STOP_UNSUPPORTED
             detail = (
                 f"停止失败: {result.get('detail')}。不支持 stop 时必须使用现场已确认的停止流程，"
-                "界面不得显示“急停成功”"
+                "界面不得显示“急停成功”；本地后续派发已冻结，机械状态仍需现场确认"
             )
             feedback = self._feedback(command_id, (live or {}).get("session_id") or "",
                                       seq, base_state, code, detail,
@@ -755,8 +850,7 @@ class ExecutionExecutor:
             return feedback
         detail = ("已发送停止请求（停止目标流/取消规划/解除 arm）；不保证立即机械停住，"
                   "下游仍按自己的超时行为保持或进入 DWELL")
-        # 只有服务端确认收到停止、且命令确实还在跑时，才停止本地后续阶段的提交；
-        # 已结束的命令不往 stop_requested 里堆积（否则集合会无界增长）。
+        # 设备停止已经确认受理；本地派发标记在 RPC 前设置，且不代表机械停稳。
         was_active = (live or {}).get("state") in ("accepted", "running")
         if was_active:
             with self._lock:

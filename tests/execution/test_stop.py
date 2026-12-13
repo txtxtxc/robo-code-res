@@ -44,12 +44,15 @@ class StopTest(unittest.TestCase):
             adapter.submit(helpers.batch_command(
                 "cmd_no_stop", [helpers.task("task_a", "S1", "D_LEFT", "left")]), 1000)
             clock.advance(100)
+            count = len(adapter.driver.transport().submissions)
             feedback = adapter.request_stop("cmd_no_stop")
             self.assertEqual(feedback["error_code"], "STOP_UNSUPPORTED")
             self.assertIn("现场", feedback["detail"])
             final = helpers.run_until_terminal(adapter, clock, "cmd_no_stop", max_steps=4000)
-            self.assertEqual(final["state"], "completed",
-                             "不支持停止时机构仍按自己的流程走完，不能假装已停")
+            self.assertIn(final["state"], ("unknown", "cancelled"))
+            self.assertEqual(len(adapter.driver.transport().submissions), count,
+                             "机械停止失败仍须取消软件后续派发，不得主动继续整套动作")
+            self.assertIn("机械状态", feedback["detail"])
         finally:
             adapter.close()
 

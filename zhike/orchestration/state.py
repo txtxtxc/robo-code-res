@@ -44,6 +44,7 @@ DEFAULT_LABELS = {
     "paper": "宣传资料",
     "souvenir": "纪念品",
     "water": "瓶装水",
+    "coke": "可乐", "sprite": "雪碧", "fanta": "芬达",
 }
 
 STATE_ORDER = ("idle", "guest", "confirm", "executing", "error")
@@ -83,6 +84,7 @@ EVENT_TYPES = (
     "visitor_detected",
     "order_updated",
     "confirmed",
+    "presented",
     "mismatch",
     "miss",
     "done",
@@ -210,7 +212,7 @@ class FaceState:
 
     def __init__(self, now_ms=None, session_id="s_demo", labels=None,
                  policy=None, expression=None, expression_mode="policy",
-                 text_mode="policy"):
+                 text_mode="policy", require_presentation=True, confirmation_ttl_ms=30000):
         self._lock = threading.RLock()
         self._subs = []
         self._clock = now_ms if callable(now_ms) else (lambda: now_ms or int(time.time() * 1000))
@@ -236,6 +238,9 @@ class FaceState:
         self.confirmation_id = None
         # 确认窗口一次只开一个：复述上屏才开，答过一次（肯定或否定）就关
         self.confirm_open = False
+        self.require_presentation = bool(require_presentation)
+        self.confirmation_ttl_ms = max(1, int(confirmation_ttl_ms))
+        self.confirmation_expires_ms = None
         self.scene = None
         self.lines = []
         self.headline = ""
@@ -391,6 +396,10 @@ class FaceState:
                 "order_version": self.order_version,
                 "confirmation_id": self.confirmation_id,
                 "confirm_open": self.confirm_open,
+                "presentation_pending": self.state == "confirm" and self.confirmation_expires_ms is None,
+                "confirmation_expires_ms": self.confirmation_expires_ms,
+                "scope": "display_only",
+                "execution_authorized": False,
                 "scene": self.scene,
                 "pointing_executed": self.pointing_executed,
                 "display_mode": self.display_mode,
@@ -447,7 +456,8 @@ class FaceState:
                 self.last_reject = None
                 result = {"ok": True, "state": self.state, "changed": before != self.state}
             self.updated_ms = self._clock()
-            self._turn_from(event)
+            if not reject:
+                self._turn_from(event)
         self._broadcast()
         return result
 
@@ -526,13 +536,18 @@ class FaceState:
             self.pointing_executed = bool(event["pointing_executed"])
 
     def _stale(self, event):
+        if event.get("session_id") is not None and event["session_id"] != self.session_id:
+            return "session_id 与当前会话不符"
+        if event.get("type") in ("confirmed", "presented", "done"):
+            if event.get("confirmation_id") is not None and event["confirmation_id"] != self.confirmation_id:
+                return "confirmation_id 与当前清单不符"
+            if event.get("order_version") is not None and event["order_version"] != self.order_version:
+                return "order_version 与当前清单不符"
         ver = event.get("order_version")
         if ver is None:
             return None
-        try:
-            ver = int(ver)
-        except (TypeError, ValueError):
-            return "order_version 必须是整数"
+        if type(ver) is not int or ver < 0:
+            return "order_version 必须是非负整数"
         if ver < self.order_version:
             return "过期的订单版本 %d（当前 %d）" % (ver, self.order_version)
         return None
@@ -550,8 +565,7 @@ class FaceState:
 
     def _bump_version(self, event):
         ver = event.get("order_version")
-        if ver is not None:
-            self.order_version = int(ver)
+        self.order_version = max(self.order_version + 1, int(ver) if ver is not None else 0)
 
     # ------------------------------------------------------------ 各事件
 
@@ -562,7 +576,28 @@ class FaceState:
         self._say(event.get("text") or SCENES["guest"]["headline"], event.get("note") or "")
 
     def _on_order_updated(self, event):
-        lines = [OrderLine.from_any(r) for r in (event.get("items") or [])]
+        raw_items = event.get("items") or []
+        # Explicit operations are deltas; plain items remain the external full-order API.
+        delta = any(isinstance(r, dict) and r.get("operation") for r in raw_items)
+        rows = {line.item_id: line.to_dict() for line in self.lines} if delta else {}
+        for raw in raw_items:
+            row = OrderLine.from_any(raw).to_dict()
+            op = raw.get("operation", "set_quantity") if isinstance(raw, dict) else "set_quantity"
+            if not row["item_id"] or op not in ("set_quantity", "add_quantity", "remove_item"):
+                return "无效的清单操作"
+            if op == "remove_item":
+                rows.pop(row["item_id"], None)
+                continue
+            if row["quantity"] <= 0:
+                return "清单数量必须大于零"
+            if op == "add_quantity" and row["item_id"] in rows:
+                row["quantity"] += rows[row["item_id"]]["quantity"]
+                row["source_id"] = row["source_id"] or rows[row["item_id"]].get("source_id")
+            rows[row["item_id"]] = row
+        lines = [OrderLine.from_any(r) for r in rows.values()]
+        self._bump_version(event)
+        self.confirmation_id = None
+        self.confirmation_expires_ms = None
         if not lines:
             # 没有清单就没有可确认的东西，回落到询问状态
             self.state = "guest"
@@ -572,21 +607,38 @@ class FaceState:
                       event.get("note") or "")
             self.lines = []
             return
-        self._bump_version(event)
         self.lines = lines
         self.state = "confirm"
         self.scene = "confirm"
         self.reason = None
         self.confirmation_id = event.get("confirmation_id") or ("c_v%d" % self.order_version)
         # 窗口只开这一个：答过一次就关，改口重下清单会换一个新编号
-        self.confirm_open = True
+        self.confirm_open = not self.require_presentation
+        if self.confirm_open:
+            self.confirmation_expires_ms = self._clock() + self.confirmation_ttl_ms
         self._say(event.get("text") or _default_recite(lines),
                   event.get("note") or _stock_note(lines))
 
+    def _on_presented(self, event):
+        if self.state != "confirm" or not self.lines:
+            return "当前没有待展示的清单"
+        if not all(event.get(k) is not None for k in ("session_id", "order_version", "confirmation_id")):
+            return "展示回执缺少清单绑定"
+        if self.confirmation_expires_ms is not None and self._clock() >= self.confirmation_expires_ms:
+            return "确认窗口已过期，请重新展示新清单"
+        if not self.confirm_open:
+            self.confirm_open = True
+            self.confirmation_expires_ms = self._clock() + self.confirmation_ttl_ms
+
     def _on_confirmed(self, event):
+        if self.confirmation_expires_ms is not None and self._clock() >= self.confirmation_expires_ms:
+            self.confirm_open = False
+            return "确认窗口已过期"
         if not self.confirm_open:
             # §11「无确认窗口时点头或说好」→ 不确认订单；答过一次的也不重算
             return "当前没有待确认的清单"
+        if not all(event.get(k) is not None for k in ("session_id", "order_version", "confirmation_id")):
+            return "确认事件缺少清单绑定"
         self.confirm_open = False
         self.state = "executing"
         self.scene = "executing"
@@ -613,17 +665,22 @@ class FaceState:
         self.confirm_open = False
 
     def _on_done(self, event):
+        if event.get("safe_for_pickup") is not True or event.get("placement_verified") is not True:
+            return "交付未核验：需要 safe_for_pickup=true 与 placement_verified=true"
+        self._clear_order(event)
+
+    def _clear_order(self, event):
         self.state = "idle"
         self.scene = "done" if event.get("text") else "idle"
         self.lines = []
         self.reason = None
         self.confirmation_id = None
         self.confirm_open = False
-        self.order_version = 0
+        self.confirmation_expires_ms = None
         self._say(event.get("text") or "", "")
 
     def _on_reset(self, event):
-        self._on_done(event)
+        self._clear_order(event)
         self.scene = "idle"
         # 一轮会话结束，表情与文字的归属都交还给 policy，避免上一轮的写法渗漏
         self.expression_mode = "policy"

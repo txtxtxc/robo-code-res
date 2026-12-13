@@ -1,0 +1,31 @@
+{
+  "auto_prepare": true,
+  "motion_url": "http://127.0.0.1:8877",
+  "vision": {
+    "backend": "menu_locator",
+    "detector_labels": {
+      "1": {
+        "item_id": "coke",
+        "source_id": "S1"
+      },
+      "2": {
+        "item_id": "sprite",
+        "source_id": "S2"
+      }
+    }
+  },
+  "routes": {
+    "coke": {
+      "source_id": "S1",
+      "drop_id": "D_LEFT",
+      "arm": "left",
+      "skill_profile": "transfer_one.isolated.mock"
+    },
+    "sprite": {
+      "source_id": "S2",
+      "drop_id": "D_RIGHT",
+      "arm": "right",
+      "skill_profile": "transfer_one.isolated.mock"
+    }
+  }
+}

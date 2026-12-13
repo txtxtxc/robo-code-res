@@ -1,0 +1,81 @@
+{
+  "schema": "fullchain-integration-final/1",
+  "date": "2026-12-13",
+  "kind": "offline_unit_mock_and_loopback_http",
+  "hardware_called": false,
+  "real_model_called": false,
+  "total_tests": 894,
+  "suites": [
+    {
+      "suite": "language",
+      "tests": 94,
+      "outcome": "passed",
+      "exit_code": 0,
+      "elapsed_s": 16.78
+    },
+    {
+      "suite": "visual_language_agent",
+      "tests": 122,
+      "outcome": "passed",
+      "exit_code": 0,
+      "elapsed_s": 1.135
+    },
+    {
+      "suite": "ubuntu_edition",
+      "tests": 68,
+      "outcome": "passed",
+      "exit_code": 0,
+      "elapsed_s": 1.693
+    },
+    {
+      "suite": "orchestration",
+      "tests": 262,
+      "outcome": "passed",
+      "exit_code": 0,
+      "elapsed_s": 5.082
+    },
+    {
+      "suite": "execution",
+      "tests": 223,
+      "outcome": "passed",
+      "exit_code": 0,
+      "elapsed_s": 14.111
+    },
+    {
+      "suite": "motion_agent",
+      "tests": 8,
+      "outcome": "passed",
+      "exit_code": 0,
+      "elapsed_s": 8.341
+    },
+    {
+      "suite": "infrastructure",
+      "tests": 53,
+      "outcome": "passed",
+      "exit_code": 0,
+      "elapsed_s": 1.996
+    },
+    {
+      "suite": "protocol",
+      "tests": 14,
+      "outcome": "passed",
+      "exit_code": 0,
+      "elapsed_s": 1.103
+    },
+    {
+      "suite": "voice_console",
+      "tests": 25,
+      "outcome": "passed",
+      "exit_code": 0,
+      "elapsed_s": 3.466
+    },
+    {
+      "suite": "qianduan_demo1",
+      "tests": 25,
+      "outcome": "passed",
+      "exit_code": 0,
+      "elapsed_s": 1.47
+    }
+  ],
+  "verification_note": "Initial full run 893 passed; after final changes the affected motion_agent (8) and voice_console (25) suites were rerun. Counts replace those suites, not added twice."
+}

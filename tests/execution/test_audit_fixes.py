@@ -41,9 +41,13 @@ class _StubTransport:
         if name == "get_status":
             return {"ok": True, "data": {"status": {
                 "armed": True, "stopped": False, "planning": {},
+                "downstream": {"available": True, "state": "RUNNING", "authorized": True},
                 "last_plan_error": None,
                 "plan": {"progress": self.progress, "remaining_s": 1.0}}},
                 "images": [], "raw_content": [], "error": None}
+        if name == "get_joint_state":
+            return {"ok": True, "data": {"names": ["left_elbow_pitch"],
+                    "positions": [0.0], "age_s": 0.01}}
         return {"ok": True, "data": {"ok": True}, "images": [], "raw_content": [],
                 "error": None}
 

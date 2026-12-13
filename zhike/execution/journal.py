@@ -111,12 +111,28 @@ class Journal:
             record["error_code"] = feedback.get("error_code")
             record["task_results"] = list(feedback.get("task_results") or [])
             record["seq"] = int(feedback.get("seq") or record["seq"])
+            if record["state"] == "unknown":
+                record.pop("dispatch_review", None)
         elif kind == "state":
             record["state"] = str(event.get("state") or record["state"])
             record["detail"] = str(event.get("detail") or "")
             record["error_code"] = event.get("error_code")
             record["task_results"] = list(event.get("task_results") or [])
             record["seq"] = int(event.get("seq") or record["seq"])
+            if record["state"] == "unknown":
+                record.pop("dispatch_review", None)
+        elif kind == "dispatch_review":
+            # 现场人工复核只解除后续派发隔离；未知动作本身仍保持 unknown。
+            record["dispatch_review"] = event
+
+    def record_dispatch_review(self, command_id: str, note: str, evidence: dict,
+                               now_ms: int) -> None:
+        with self._lock:
+            record = self._records.get(command_id)
+            if not record or record.get("state") != "unknown":
+                raise JournalError("只能为已有 unknown 命令追加人工派发复核记录")
+            self._append({"type": "dispatch_review", "command_id": command_id,
+                          "note": note, "evidence": evidence, "reviewed_at_ms": now_ms})
 
     def get(self, command_id: str) -> dict | None:
         with self._lock:

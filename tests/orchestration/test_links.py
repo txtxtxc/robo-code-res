@@ -41,8 +41,9 @@ WAITING = {"state": "waiting_vision", "normalized_text": "拿两瓶饮料", "tur
            "changes": [{"operation": "set_quantity", "quantity": 2,
                         "reference": {"kind": "category", "name": "饮料"}}]}
 READY = {"state": "ready", "turn_id": "t1", "order_version": 1,
-         "tasks": [{"item_id": "water", "display_name": "雪碧", "quantity": 2}]}
+         "tasks": [{"item_id": "sprite", "display_name": "雪碧", "quantity": 2}]}
 UNIQUE = {"status": "unique", "target_id": 2, "target_name": "雪碧", "turn_id": "t1",
+          "tip_reliable": True, "frame_id": "frame-t1",
           "tip_px": [713, 402], "reason": "指尖落在「雪碧」卡框内"}
 
 
@@ -77,7 +78,7 @@ class TestParseVoice(unittest.TestCase):
     def test_pending_captures_quantity_and_category(self):
         pending = pending_from_voice(parse_voice(WAITING))
         self.assertEqual(2, pending["quantity"])
-        self.assertEqual("water", pending["item_id"])
+        self.assertIsNone(pending["item_id"])
 
     def test_pending_falls_back_to_text(self):
         pending = pending_from_voice(parse_voice({"state": "waiting_vision",
@@ -90,7 +91,7 @@ class TestVoiceEvents(unittest.TestCase):
     def test_ready_builds_order(self):
         ev = voice_events(parse_voice(READY))
         self.assertEqual(["order_updated"], [e["type"] for e in ev])
-        self.assertEqual([{"item_id": "water", "label": "雪碧", "quantity": 2,
+        self.assertEqual([{"item_id": "sprite", "label": "雪碧", "quantity": 2,
                            "stock": "unknown"}], ev[0]["items"])
         self.assertEqual(1, ev[0]["order_version"])
 
@@ -153,14 +154,14 @@ class TestVoiceEvents(unittest.TestCase):
 class TestNormVision(unittest.TestCase):
     def test_locator_shape(self):
         v = norm_vision(UNIQUE)
-        self.assertEqual(("unique", 2, "雪碧", "water"),
+        self.assertEqual(("unique", 2, "雪碧", "sprite"),
                          (v["status"], v["card_id"], v["card_name"], v["item_id"]))
         self.assertEqual([713, 402], v["evidence"]["tip_px"])
 
     def test_csv_chinese_keys(self):
         v = norm_vision({"状态": "unique", "判定": "芬达", "指尖x": "700",
                          "距卡心": "23", "说明": "最近卡心"})
-        self.assertEqual(("unique", "芬达", "water", "最近卡心"),
+        self.assertEqual(("unique", "芬达", "fanta", "最近卡心"),
                          (v["status"], v["card_name"], v["item_id"], v["reason"]))
 
     def test_status_synonyms(self):
@@ -192,7 +193,7 @@ class TestNormVision(unittest.TestCase):
 
     def test_order_items_falls_back_to_vision(self):
         items = order_items([], vision=norm_vision(UNIQUE), slot_map={2: "S9"})
-        self.assertEqual([{"item_id": "water", "label": "雪碧", "quantity": 1,
+        self.assertEqual([{"item_id": "sprite", "label": "雪碧", "quantity": 1,
                            "stock": "unknown", "source_id": "S9"}], items)
 
 
@@ -217,7 +218,7 @@ class TestVisionFiles(unittest.TestCase):
         self.assertEqual(24, len(rows))
         self.assertIn(rows[0]["status"], ("unique", "unknown"))
         self.assertEqual("雪碧", rows[0]["card_name"])
-        self.assertEqual("water", rows[0]["item_id"])
+        self.assertEqual("sprite", rows[0]["item_id"])
         self.assertEqual("test1.jpg", rows[0]["file"])
         self.assertEqual(23, len([r for r in rows if r["status"] == "unique"]))
 
@@ -304,6 +305,18 @@ class TestAutoLink(unittest.TestCase):
         self.m = machine()
         self.lk = AutoLink(self.m, now_ms=lambda: 1000)
 
+    def vision(self, payload):
+        result = self.lk.feed_vision(payload)
+        snap = self.m.snapshot()
+        if snap["presentation_pending"]:
+            self.m.apply({"type": "presented", **{k: snap[k] for k in
+                          ("session_id", "order_version", "confirmation_id")}})
+        return result
+
+    def binding(self):
+        snap = self.m.snapshot()
+        return {k: snap[k] for k in ("session_id", "order_version", "confirmation_id")}
+
     def snap(self):
         return self.m.snapshot()
 
@@ -313,7 +326,7 @@ class TestAutoLink(unittest.TestCase):
         self.lk.feed_voice(WAITING)
         self.assertEqual("waiting_vision", self.snap()["scene"])
         self.assertEqual(2, self.lk.pending["quantity"])
-        self.lk.feed_vision(UNIQUE)
+        self.vision(UNIQUE)
         s = self.snap()
         self.assertEqual(("confirm", "confirm"), (s["scene"], s["state"]))
         self.assertTrue(s["confirm_open"], "复述上屏就该开确认窗口")
@@ -323,13 +336,13 @@ class TestAutoLink(unittest.TestCase):
 
     def test_one_confirmation_only(self):
         self.lk.feed_voice(WAITING)
-        self.lk.feed_vision(UNIQUE)
-        first = self.lk.feed_voice({"state": "ready", "normalized_text": "对",
+        self.vision(UNIQUE)
+        first = self.lk.feed_voice({"state": "ready", "normalized_text": "对", **self.binding(),
                                     "turn_id": "t1"})
         self.assertEqual("executing", self.snap()["state"])
         self.assertFalse(self.snap()["confirm_open"])
         # 再点头一次：确认阶段只有一次，这句连事件都不会生成，屏幕不动
-        second = self.lk.feed_voice({"state": "ready", "normalized_text": "对",
+        second = self.lk.feed_voice({"state": "ready", "normalized_text": "对", **self.binding(),
                                      "turn_id": "t9"})
         self.assertEqual("no_change", second["skipped"])
         self.assertEqual([], second["applied"])
@@ -338,8 +351,8 @@ class TestAutoLink(unittest.TestCase):
 
     def test_miss_switches_to_confused_and_reasks(self):
         self.lk.feed_voice(WAITING)
-        self.lk.feed_vision(UNIQUE)
-        self.lk.feed_voice({"state": "ready", "normalized_text": "对", "turn_id": "t1"})
+        self.vision(UNIQUE)
+        self.lk.feed_voice({"state": "ready", "normalized_text": "对", **self.binding(), "turn_id": "t1"})
         self.lk.feed_voice({"state": "ready", "normalized_text": "好像漏拿了一瓶",
                             "turn_id": "t2"})
         s = self.snap()
@@ -348,7 +361,7 @@ class TestAutoLink(unittest.TestCase):
 
     def test_wrong_answer_uses_same_line(self):
         self.lk.feed_voice(WAITING)
-        self.lk.feed_vision(UNIQUE)
+        self.vision(UNIQUE)
         self.lk.feed_voice({"state": "ready", "normalized_text": "拿错了", "turn_id": "t1"})
         s = self.snap()
         self.assertEqual(("wrong", "O_o", scenes.REASK),
@@ -362,24 +375,24 @@ class TestAutoLink(unittest.TestCase):
 
     def test_repeated_vision_frame_is_deduped(self):
         self.lk.feed_voice(WAITING)
-        self.assertEqual(2, len(self.lk.feed_vision(UNIQUE)["applied"]))
-        self.assertEqual("duplicate", self.lk.feed_vision(UNIQUE)["skipped"])
+        self.assertEqual(2, len(self.vision(UNIQUE)["applied"]))
+        self.assertEqual("duplicate", self.vision(UNIQUE)["skipped"])
 
     def test_vision_without_waiting_voice_keeps_order(self):
         self.lk.feed_voice({"state": "parsing", "normalized_text": "你好"})
-        self.lk.feed_vision(UNIQUE)
+        self.vision(UNIQUE)
         self.assertEqual("pointed", self.snap()["scene"])
         self.assertEqual([], self.snap()["items"])
 
     def test_vision_conflict_blocks_order(self):
         self.lk.feed_voice(dict(WAITING, normalized_text="拿一个纪念品",
                                 changes=[{"quantity": 1, "reference": {"name": "纪念品"}}]))
-        out = self.lk.feed_vision(UNIQUE)
+        out = self.vision(UNIQUE)
         self.assertEqual(["scene"], [e["type"] for e in out["events"]])
         self.assertEqual("wrong", self.snap()["scene"])
 
     def test_vision_error_never_shows_no_item(self):
-        out = self.lk.feed_vision({"status": "error", "reason": "相机掉线"})
+        out = self.vision({"status": "error", "reason": "相机掉线"})
         self.assertEqual("camera_fault", self.snap()["scene"])
         self.assertEqual("O_o", self.snap()["expression"])
         self.assertNotIn("没有物品", json.dumps(self.snap(), ensure_ascii=False))
@@ -387,7 +400,7 @@ class TestAutoLink(unittest.TestCase):
 
     def test_source_id_merged_from_vision_into_ready_order(self):
         self.lk.feed_voice(WAITING)
-        self.lk.feed_vision(UNIQUE)
+        self.vision(UNIQUE)
         self.lk.feed_voice(READY)
         self.assertEqual("S2", self.snap()["items"][0]["source_id"])
 
@@ -400,18 +413,18 @@ class TestAutoLink(unittest.TestCase):
         # 屏上已经是纪念品，视觉却指在饮料卡上：不静默换需求，回去问
         self.m.apply({"type": "order_updated", "items": [
             {"item_id": "souvenir", "label": "纪念品", "quantity": 1}]})
-        out = self.lk.feed_vision(UNIQUE)
+        out = self.vision(UNIQUE)
         self.assertEqual("wrong", self.snap()["scene"])
         self.assertEqual("O_o", self.snap()["expression"])
         self.assertEqual(scenes.REASK, self.snap()["headline"])
         self.assertEqual(1, len(out["applied"]))
 
-    def test_same_category_does_not_look_like_conflict(self):
-        # 可乐与雪碧都归到饮料：同品类的指认不该被退回追问
+    def test_different_brands_are_a_conflict(self):
+        # 可乐与雪碧是不同物料，不应因同属饮料而交换。
         self.m.apply({"type": "order_updated", "items": [
             {"item_id": "coke", "label": "可口可乐", "quantity": 2}]})
-        self.lk.feed_vision(UNIQUE)
-        self.assertEqual("pointed", self.snap()["scene"])
+        self.vision(UNIQUE)
+        self.assertEqual("wrong", self.snap()["scene"])
 
     def test_journal_and_describe(self):
         from zhike.orchestration.links import describe
@@ -422,7 +435,7 @@ class TestAutoLink(unittest.TestCase):
 
     def test_reset_clears_link_memory(self):
         self.lk.feed_voice(WAITING)
-        self.lk.feed_vision(UNIQUE)
+        self.vision(UNIQUE)
         self.lk.reset()
         self.assertEqual({}, self.lk.pending)
         self.assertIsNone(self.lk.last_result)
@@ -486,7 +499,10 @@ class TestLinkHttp(unittest.TestCase):
         status, body = self._post("/api/vision", UNIQUE)
         self.assertEqual(200, status)
         self.assertEqual("confirm", body["state"]["scene"])
-        self.assertTrue(body["state"]["confirm_open"])
+        self.assertFalse(body["state"]["confirm_open"])
+        binding = {k: body["state"][k] for k in ("session_id", "order_version", "confirmation_id")}
+        _, shown = self._post("/api/event", {"type": "presented", **binding})
+        self.assertTrue(shown["state"]["confirm_open"])
 
     def test_bare_text_is_accepted_as_transcript(self):
         status, body = self._post("/api/voice", {"normalized_text": "你好呀"})
