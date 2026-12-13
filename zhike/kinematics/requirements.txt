@@ -1,0 +1,3 @@
+# Offline IK analysis dependencies, exact versions used in recorded benchmark
+numpy==1.26.4
+scipy==1.17.1

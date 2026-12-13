@@ -1,0 +1,7 @@
+{
+  "source": "https://github.com/LiteCommunity-DeepCybo/lite_hackthon_repo",
+  "commit": "0be6999330e383554560574daef8e5dd85d2cb24",
+  "path": "lite_ws/src/lite_move_controller/lite_ik_node/config/model/lite_000_asm.urdf",
+  "source_sha256": "1beaef8793f1c7002cca1c251f57eb11350447058b749469a81999e72ffa49be",
+  "note": "Only base-to-tip joints and empty links retained. No visual/collision geometry. Not evidence of currently deployed model or calibration."
+}

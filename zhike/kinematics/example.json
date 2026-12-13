@@ -1,0 +1,28 @@
+{
+  "arm": "left",
+  "frame": "world_root",
+  "units": "m",
+  "joint_coordinates": "urdf",
+  "seed": {
+    "left_shoulder_pitch": -1.1780966,
+    "left_shoulder_roll": 0.17453275000000001,
+    "left_shoulder_yaw": 0.0,
+    "left_elbow_pitch": -1.178099,
+    "left_wrist_yaw": 0.0,
+    "left_wrist_roll": 0.0,
+    "left_wrist_pitch": 0.0
+  },
+  "target": {
+    "position_m": [
+      0.4043680372143235,
+      -0.1592204713352512,
+      1.1607440946510823
+    ],
+    "orientation_xyzw": [
+      0.24742181572523275,
+      -0.04577749797123269,
+      0.754816825989451,
+      0.605754426303212
+    ]
+  }
+}

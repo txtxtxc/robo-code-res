@@ -49,6 +49,26 @@ class MotionService:
         self.adapter = adapter
         self.lock = threading.RLock()
         self.closed = False
+        self.ik_chains = {}
+        self.ik_busy = threading.Lock()
+        model = adapter.config.get("ik_analysis_model")
+        if model:
+            from zhike.kinematics import URDFChain
+            self.ik_chains = {arm: URDFChain.from_file(model, "world_root", arm + "_gripper_tip_middle_link",
+                              effective_limits=adapter.config.get("ik_analysis_limits", {}).get(arm))
+                              for arm in ("left", "right")}
+
+    def analyze_ik(self, body):
+        arm = body.get("arm")
+        if arm not in self.ik_chains:
+            return 503, failure("IK_ANALYSIS_NOT_CONFIGURED", "配置ik_analysis_model及left/right手臂后可做只读求解")
+        if not self.ik_busy.acquire(blocking=False):
+            return 429, failure("IK_ANALYSIS_BUSY", "已有IK分析请求，避免并发求解挤占控制资源")
+        try:
+            from zhike.kinematics.request import analyze_request
+            return 200, analyze_request(self.ik_chains[arm], body)
+        finally:
+            self.ik_busy.release()
 
     def submit(self, command):
         with self.lock:
@@ -184,7 +204,9 @@ class Handler(BaseHTTPRequestHandler):
             path = urlsplit(self.path).path
             body = self.body()
             service = self.server.service
-            if path == "/commands":
+            if path == "/ik/analyze":
+                status, data = service.analyze_ik(body)
+            elif path == "/commands":
                 status, data = service.submit(body)
             elif path == "/arm":
                 status, data = service.arm(body)

@@ -43,6 +43,33 @@ class HTTPTest(unittest.TestCase):
     def command(self, command_id="one"):
         return helpers.batch_command(command_id, [helpers.task("a", "S1", "D_LEFT", "left")])
 
+    def test_readonly_jacobian_analysis_requires_configuration_and_never_submits(self):
+        status, result = self.request("/ik/analyze", {"arm": "left"})
+        self.assertEqual(status, 503)
+        from zhike.kinematics import URDFChain
+        import numpy as np
+        from scipy.spatial.transform import Rotation
+        model=os.path.join(ROOT,"zhike/kinematics/models/prime_lite.urdf")
+        chain=URDFChain.from_file(model,"world_root","left_gripper_tip_middle_link")
+        self.service.ik_chains["left"]=chain
+        q=(chain.lower+chain.upper)/2;T=chain.fk(q)
+        body={"arm":"left","units":"m","frame":"world_root","joint_coordinates":"urdf",
+              "seed":dict(zip(chain.names,q.tolist())),"target":{"position_m":T[:3,3].tolist(),
+              "orientation_xyzw":Rotation.from_matrix(T[:3,:3]).as_quat().tolist()}}
+        status,result=self.request("/ik/analyze",body)
+        self.assertEqual(status,200)
+        self.assertTrue(result["success"])
+        self.assertFalse(result["execution_authorized"])
+        self.assertEqual(self.adapter.journal.all_records(),{})
+        self.assertEqual(self.adapter.driver.transport().submissions,[])
+        self.service.ik_busy.acquire()
+        try:
+            self.assertEqual(self.request("/ik/analyze",body)[0],429)
+        finally:
+            self.service.ik_busy.release()
+        body["frame"]="camera_optical"
+        self.assertEqual(self.request("/ik/analyze",body)[0],400)
+
     def test_conflicting_resubmit_cannot_overwrite_existing_command(self):
         command = self.command("conflict")
         self.request("/commands", command)
