@@ -1,0 +1,15 @@
+{
+  "node.py": {
+    "baseline_sha256": "5bc3233de17e6be9b1d021374c6721e2965a7a55b5cca5b66d78e8d76081f665",
+    "official_commit": "0be6999330e383554560574daef8e5dd85d2cb24"
+  },
+  "runtime.py": {
+    "baseline_sha256": "6a90a4e88720993c23d557cd74bb7fcc85df1cee6c17a17d20743e53d8f3c081",
+    "official_commit": "0be6999330e383554560574daef8e5dd85d2cb24"
+  },
+  "scope": "Overlay only, not a complete ROS package; node/runtime copied from official commit then modified.",
+  "not_available": "User-reported on-robot motion_server_scheduled.py; not published in inspected GitHub branches.",
+  "session_tested_team_commit": "fc27bb4ad50d2e3142468940445f1bf7bfe0bcb6",
+  "session_tested_sha256": "c6a4e92fb452291306b8f6c0637397d413d94782dfd47b418985fdc17fcf0726",
+  "hash_scope": "UTF-8 source with universal-newline LF normalization"
+}

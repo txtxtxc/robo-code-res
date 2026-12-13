@@ -1,0 +1,51 @@
+{
+  "date": "2026-12-13",
+  "timezone": "Asia/Shanghai",
+  "execution_time_note": "Date recorded; exact start time not recorded. Durations from pytest JUnit.",
+  "kind": "offline_automated",
+  "real_robot": false,
+  "ros_node_started": false,
+  "real_model": false,
+  "compiled_files": 6,
+  "runs": [
+    {
+      "batch": "first",
+      "tests": 60,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "duration_s": 1.698,
+      "groups": {
+        "test_scheduling": 18,
+        "tests.test_runtime": 8,
+        "tests.test_session": 23,
+        "tests.test_planner": 11
+      }
+    },
+    {
+      "batch": "final",
+      "tests": 72,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "duration_s": 1.674,
+      "groups": {
+        "test_scheduling": 30,
+        "tests.test_runtime": 8,
+        "tests.test_session": 23,
+        "tests.test_planner": 11
+      }
+    }
+  ],
+  "references": {
+    "official": "0be6999330e383554560574daef8e5dd85d2cb24",
+    "team_session_and_tests": "fc27bb4ad50d2e3142468940445f1bf7bfe0bcb6",
+    "baseline": "lite_ws/src/lite_mcp_server/PATCH_BASELINE.json"
+  },
+  "limitations": [
+    "On-robot scheduled experiment source unavailable; not directly patched.",
+    "Thread isolation test uses GIL-releasing blocking callbacks, not proof against GIL/OS/DDS stalls.",
+    "AST extraction tests node methods; no real ROS import, node construction, CAN or hardware acceptance.",
+    "Existing 310s field failure remains failure."
+  ]
+}
