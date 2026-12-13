@@ -166,6 +166,54 @@ def test_mode_switch_reseeds_hold_in_new_space() -> None:
     assert sample is not None and sample.shape == (14,)
 
 
+def test_set_mode_rejected_while_plan_in_flight() -> None:
+    """在途计划不随切空间推进，切回会按旧时间戳跳到后段/终点 → 必须拒绝。"""
+    session, clock = make_session()
+    session.arm(confirm=True)
+    session.move_joints_linear(JointTarget(tuple([0.1] * 14 + [0.0, 0.0])))
+    with pytest.raises(CommandRejected, match="计划执行中"):
+        session.set_mode("pose")
+    session.set_mode("joints")  # 同空间 pin 不受影响
+    assert session.step_joints(clock.now()) is not None
+
+
+def test_rearm_reseeds_hold_from_fresh_feedback() -> None:
+    """disarm 期间机器人可能被他方移动：re-arm 必须用当前实测重建保持帧。"""
+    session, clock = make_session()
+    session.arm(confirm=True)
+    session.move_pose_linear(PoseTarget("left", (0.32, 0.0, 0.20), HOME_POSE[1]))
+    clock.advance(10.0)
+    assert session.step_pose(clock.now()) is not None  # 完成计划，保持帧停在 0.32
+    session.disarm()
+    session.read_pose = make_read_pose(position=(0.40, 0.10, 0.25))
+    session.arm(confirm=True)
+    sample = session.step_pose(clock.now())
+    assert sample is not None
+    assert sample[0] == pytest.approx(0.40, abs=1e-9)  # 新反馈，不是旧保持帧的 0.32
+    assert sample[1] == pytest.approx(0.10, abs=1e-9)
+
+
+def test_arm_rolls_back_when_seeding_feedback_missing() -> None:
+    session, _ = make_session()
+    session.read_pose = lambda: None
+    with pytest.raises(CommandRejected, match="保持帧"):
+        session.arm(confirm=True)
+    assert session.status()["armed"] is False
+
+
+def test_hold_after_mode_switch_keeps_new_space_dimension() -> None:
+    """切换空间后 hold 不能把旧空间的 14 维样本装回关节通道。"""
+    session, clock = make_session()
+    session.arm(confirm=True)
+    session.move_pose_linear(PoseTarget("left", (0.32, 0.0, 0.20), HOME_POSE[1]))
+    session.step_pose(clock.now())
+    session.hold()
+    session.set_mode("joints")
+    session.hold()
+    sample = session.step_joints(clock.now())
+    assert sample is not None and sample.shape == (16,)
+
+
 # --- ② 位姿直通 -------------------------------------------------------------
 def test_pose_linear_interpolates_position_and_keeps_other_arm() -> None:
     session, clock = make_session()

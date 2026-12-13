@@ -179,6 +179,15 @@ class MotionSession:
             self.rejects += 1
             raise CommandRejected(f"mode 只能是 pose/joints，收到 {space!r}")
         if space != self._space:
+            if self._plan is not None:
+                # 在途计划按"启动时刻"参数化：切走后它不再出帧，切回时会按流逝
+                # 时间直接跳到计划后段甚至终点——等于绕过了新指令的授权。
+                self.rejects += 1
+                raise CommandRejected(
+                    "计划执行中不能切换 pose/joints：旧计划不会随切空间推进，"
+                    "切回时会按旧时间戳直接跳到计划终点。先 hold() 冻结目标流，"
+                    "或等当前计划完成后再切换"
+                )
             # 旧空间的保持帧维度/语义与新通道不符（14 位姿 vs 16 关节），
             # 继续发会被下游当 schema 错位拒掉 → 目标流整段中断。
             self._hold_sample = None
@@ -203,12 +212,18 @@ class MotionSession:
         if missing:
             self.rejects += 1
             raise CommandRejected(f"缺少反馈通道，无法安全起步：{missing}")
-        self.armed = True
+        # arm 后用当前实测重建保持帧。不复用旧样本：disarm 期间机器人可能被
+        # 他方移动或重新上电，旧样本会让保持流持续把目标指回旧位姿。
+        self._hold_sample = None
         self.stopped = False
-        # arm 后立刻播种保持帧：否则从 arm 到首个 plan 之间目标流是断的，
-        # lite_ik_node 的 gap 超时（150 ms）会在新计划首帧触发 RECOVERY，
-        # 把整段计划压缩进 1.2 s 同伦混合（2026-12-12 抓瓶事故路径）。
-        self._ensure_streaming()
+        if not self._ensure_streaming():
+            self.rejects += 1
+            raise CommandRejected(
+                "arm 后无法播种保持帧：当前位姿/关节反馈不可用。目标流会从 arm 到"
+                "首个计划之间断流，下游 gap 超时会在计划首帧触发 RECOVERY；"
+                "请恢复反馈后重试"
+            )
+        self.armed = True
         return self.status()
 
     def disarm(self) -> dict[str, Any]:
@@ -234,7 +249,14 @@ class MotionSession:
         """冻结在当前输出（停止轨迹推进）。"""
         self._require_armed()
         self._cancel_pending_plan()
-        self._hold_sample = self._last_sample.copy() if self._last_sample is not None else None
+        expected = POSE_DIM if self._space == "pose" else JOINT_DIM
+        if self._last_sample is not None and self._last_sample.shape[0] == expected:
+            self._hold_sample = self._last_sample.copy()
+        else:
+            # 上一拍样本属于切换前的另一个空间：跨维度装回会把旧通道的 schema
+            # 塞进新通道（14 位姿混入 16 关节帧）。按当前实测重建保持帧。
+            self._hold_sample = None
+            self._ensure_streaming()
         self._plan = None
         self._plan_started = None
         return self.status()
@@ -650,17 +672,20 @@ class MotionSession:
         self._hold_sample = out.copy() if self._hold_sample is not None else self._hold_sample
         return out
 
-    def _ensure_streaming(self) -> None:
-        """夹爪动作时必须让**臂的目标流继续出帧**。
+    def _ensure_streaming(self) -> bool:
+        """确保保持帧就绪：夹爪动作时臂的目标流必须继续出帧。
 
         夹爪内容走 ``/gripper/command``（gripper_node → 运控），但运控只有在持续
         收到目标（Running）时才会把 16 轴帧发给桥；只改夹爪、不动臂时目标流一停，
         桥 60~200 ms 就判"活跃源超时"进 SAFE_HOLD，夹爪命令**整段不生效**
         （2026-12-02 实机：左手夹爪里放着方块，close/open 全部无位移、无 effort）。
         所以这里用当前位姿/关节填一个 hold 样本，让 step_* 继续返回帧。
+
+        Returns:
+            True 表示已具备可用的保持帧；False 表示反馈不可用、未能播种。
         """
         if self._hold_sample is not None:
-            return
+            return True
         try:
             if self._space == "pose":
                 self._hold_sample = self._pose_vector(self._current_pose_map())
@@ -668,6 +693,7 @@ class MotionSession:
                 self._hold_sample = self._current_joint_values()
         except CommandRejected:
             pass
+        return self._hold_sample is not None
 
     def _advance_gripper(self, now: float) -> None:
         feedback = None
