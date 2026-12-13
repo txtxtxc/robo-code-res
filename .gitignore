@@ -23,6 +23,7 @@ __pycache__/
 /.screenshots/
 /lite_ws/.vision_deps/
 /lite_ws/lite_ws/
+/lite_ws/grasp_runs/
 
 # 以下合并自 robo-code-res 原仓库 .gitignore（虚拟环境/本地依赖/大文档）
 .venv/
