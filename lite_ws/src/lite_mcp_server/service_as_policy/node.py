@@ -1,7 +1,7 @@
 """MCP 运动服务：**一个可被 ros2 launch 拉起的 ROS2 节点**。
 
 职责：
-1. 30 Hz 定时器（``node.create_timer``）推进控制环——tick 内不做任何阻塞调用；
+1. 独占发布线程按单调时钟截止期推进控制环；TF与遥测分别调度，记录实际耗时；
 2. MCP Streamable HTTP 服务跑在独立线程（agent 连 URL），带 Bearer Token 白名单；
 3. ROS 侧暴露 ``/lite_mcp/status``（JSON）与 ``/lite_mcp/enable|stop`` 服务；
 4. ③ 的规划请求交给独立进程的 ``move_group``（MoveGroup action，plan_only），
@@ -33,6 +33,7 @@ from .mcp_http import HttpConfig, start_http_server, tokens_from_param_and_env
 from .ramp import SpeedLimits
 from .ros_io import JointStateBuffer, PoseTracker, RosConfig, RosStateProvider, StatusBuffer, status_json
 from .runtime import AgentRuntime
+from .target_stream import CachedPoseReader, DeadlineLoop, StreamMetrics
 from .session import MotionSession
 
 
@@ -122,6 +123,8 @@ class MotionServerNode(Node):
         self._planner_action_name = planner_launch.action_name_for_namespace(
             self._planner_namespace, self.cfg.move_action
         )
+        self._stream_metrics = StreamMetrics()
+        self._closing = False
         self._mono_clock = MonotonicClock("control")
         self._joints = JointStateBuffer()
         self._status = StatusBuffer()
@@ -136,7 +139,8 @@ class MotionServerNode(Node):
         self._pose_tracker = PoseTracker(
             self, pose_frame=self.cfg.pose_frame, tip_frames=dict(self.cfg.tip_frames or {})
         )
-        self._read_pose = self._pose_tracker.read
+        self._pose_cache = CachedPoseReader(self._pose_tracker.read)
+        self._read_pose = self._pose_cache.read
         self._state_provider = RosStateProvider(self._joints, self._pose_tracker)
         from geometry_msgs.msg import Point, Quaternion
         from move_msgs.msg import MoveTarget, MoveTargetArray
@@ -209,8 +213,8 @@ class MotionServerNode(Node):
         self.sink = MoveControllerSink(
             self.session.pose_schema,
             clock=self._mono_clock,
-            publish_pose=lambda payload: pub_pose.publish(to_msg(payload)),
-            publish_joints=lambda payload: pub_joint.publish(to_msg(payload)),
+            publish_pose=lambda payload: self._publish_target(pub_pose, to_msg, payload),
+            publish_joints=lambda payload: self._publish_target(pub_joint, to_msg, payload),
             read_state=lambda: None,
             frame_id=self.cfg.pose_frame,
             timeout_ms=self.cfg.timeout_ms,
@@ -280,9 +284,15 @@ class MotionServerNode(Node):
             self.create_timer(1.0, self._on_supervise_planner)
 
         # --- 30 Hz tick（非阻塞）----------------------------------------
-        self._timer = self.create_timer(1.0 / self.cfg.rate_hz, self._on_tick)
+        # No target timer in the shared ROS executor. Slow TF, graph or status
+        # work must not sit in front of a target publication callback.
+        self._target_loop = DeadlineLoop(self._on_tick, self.cfg.rate_hz, name="motion-target-publish")
+        self._pose_loop = DeadlineLoop(self._refresh_pose, self.cfg.rate_hz, name="motion-pose-cache")
+        self.runtime.target_stream_diagnostics = self._target_diagnostics
         if self.cfg.status_rate_hz > 0:
-            self.create_timer(1.0 / self.cfg.status_rate_hz, self._on_status)
+            self._telemetry_loop = DeadlineLoop(self._on_status, self.cfg.status_rate_hz, name="motion-telemetry")
+        else:
+            self._telemetry_loop = None
 
         # --- MCP ----------------------------------------------------------
         self._mcp_handle = None
@@ -295,6 +305,17 @@ class MotionServerNode(Node):
             f"interfaces={list(self.session.available_interfaces)} "
             f"planning={self._planner_state_text(planner)}"
         )
+
+        # Start only after all construction (including MCP socket binding) succeeds.
+        # A failed HTTP bind must never leave an orphan target producer alive.
+        try:
+            self._pose_loop.start()
+            if self._telemetry_loop is not None:
+                self._telemetry_loop.start()
+            self._target_loop.start()
+        except Exception:
+            self.destroy_node()
+            raise
 
     # --- 夹爪 -----------------------------------------------------------
     def _gripper_limits(self):
@@ -592,24 +613,41 @@ class MotionServerNode(Node):
         return str(self.get_parameter(name).value)
 
     # --- 定时器 ---------------------------------------------------------
+    def _publish_target(self, publisher, to_msg, payload):
+        if self._closing:
+            return
+        with self._stream_metrics.measure("target_message_and_publish"):
+            publisher.publish(to_msg(payload))
+        self._stream_metrics.published()
+
+    def _refresh_pose(self):
+        if not self._closing:
+            with self._stream_metrics.measure("pose_cache_refresh"):
+                self._pose_cache.refresh()
+
     def _on_tick(self) -> None:
+        if self._closing:
+            return
         try:
-            # 每拍刷新一次末端位姿历史：关节模式下 session 不读 TF，
-            # 但 state provider 的 twist 估计需要连续的采样。
-            self._pose_tracker.read()
-            self.runtime.tick()
-            self._publish_gripper_command()
-        except Exception as exc:  # 单拍异常不能杀掉 30 Hz 流
-            self.session.tick_errors += 1  # 如实计数：别让丢帧无声无息
-            self.get_logger().error(
-                f"tick 失败（累计 {self.session.tick_errors} 次）：{type(exc).__name__}: {exc}",
-                throttle_duration_sec=5.0,
-            )
+            with self._stream_metrics.measure("runtime_tick"):
+                self.runtime.tick()
+            with self._stream_metrics.measure("gripper_publish"):
+                self._publish_gripper_command()
+        except Exception:
+            self.session.tick_errors += 1
+            raise  # latch this producer thread off, do not silently skip forever
+
+    def _target_diagnostics(self):
+        return {"publisher": self._target_loop.snapshot(),"pose_worker":self._pose_loop.snapshot(),
+                "pose_cache":self._pose_cache.snapshot(),"timing":self._stream_metrics.snapshot()}
 
     def _on_status(self) -> None:
-        msg = String()
-        msg.data = status_json(self.runtime.status())
-        self._status_pub.publish(msg)
+        # This method runs only on the low-rate telemetry worker.
+        with self._stream_metrics.measure("status_build"):
+            msg = String()
+            msg.data = status_json(self.runtime.status())
+        if not self._closing:
+            self._status_pub.publish(msg)
 
     # --- 服务 -----------------------------------------------------------
     def _on_enable(self, request, response):
@@ -643,6 +681,12 @@ class MotionServerNode(Node):
         )
 
     def destroy_node(self) -> bool:
+        self._closing = True
+        # Do not destroy publishers while the target worker still uses them.
+        for worker in (getattr(self, "_target_loop", None), getattr(self, "_pose_loop", None),
+                       getattr(self, "_telemetry_loop", None)):
+            if worker is not None and not worker.stop():
+                raise RuntimeError("motion worker has not exited; refusing unsafe restart/teardown")
         try:
             if getattr(self, "policy_tools", None) is not None:
                 self.policy_tools.shutdown()

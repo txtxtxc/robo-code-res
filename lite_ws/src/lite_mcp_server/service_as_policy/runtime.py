@@ -74,6 +74,7 @@ class AgentRuntime:
             clock=self.clock,
             recorder=recorder if recorder is not None else MemoryRecorder(),
         )
+        self.target_stream_diagnostics = None
         self._last_tick: TickResult | None = None
         self._thread: threading.Thread | None = None
         self._running = False
@@ -104,6 +105,8 @@ class AgentRuntime:
 
     # --- 线程 -----------------------------------------------------------
     def start(self) -> None:
+        if self.target_stream_diagnostics is not None:
+            raise RuntimeError("node owns target scheduling; refusing a second publisher loop")
         if self._running:
             return
         self._running = True
@@ -122,6 +125,9 @@ class AgentRuntime:
 
     @property
     def running(self) -> bool:
+        if self.target_stream_diagnostics is not None:
+            publisher = self.target_stream_diagnostics()["publisher"]
+            return bool(publisher["thread_alive"] and not publisher["stop_requested"] and not publisher["error"])
         return self._running
 
     def _loop(self) -> None:
@@ -155,6 +161,8 @@ class AgentRuntime:
     def status(self) -> dict[str, Any]:
         payload = self.session.status()
         payload["downstream"] = self.downstream()
+        if self.target_stream_diagnostics is not None:
+            payload["target_stream"] = self.target_stream_diagnostics()
         payload["runtime"] = {
             "running": self.running,
             "rate_hz": self.rate_hz,
