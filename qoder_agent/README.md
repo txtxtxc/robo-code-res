@@ -1,3 +1,5 @@
+> 当前运动控制顺序见 [运动 Agent 操作与验收指南](MOTION_CONTROL_RUNBOOK.md)。本文以下部署记录为历史版本；现场版本、消息类型和接管状态须重新核对，不直接沿用旧结论。
+
 > 2026-12-12 全链路复查后的行为变更：以下历史验收/示例中的 `completed → done` 不再是默认规则。当前必须为全部绑定步骤显式提供 `placement_verified=true` 与 `safe_for_pickup=true`；控制完成本身只进遥测。显示确认须绑定同一会话/版本/确认ID，并等待 `presented` 回执。所有旧现场记录仅说明当时版本，不能证明当前机器人、相机或网络状态。
 
 # qoder_agent — Agent 作业书与本机部署记录

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-13",
+  "kind": "documentation_static_review",
+  "outcome": "blocked_by_sandbox",
+  "check": "Git Bash -n documentation snippets",
+  "error": "MSYS NtCreateDirectoryObject access denied (0xC0000022)",
+  "robot_access": false,
+  "note": "No syntax verdict obtained; retry only parser with elevated sandbox access."
+}

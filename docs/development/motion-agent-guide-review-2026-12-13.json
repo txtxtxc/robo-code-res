@@ -1,0 +1,56 @@
+{
+  "date": "2026-12-13",
+  "timezone": "Asia/Shanghai",
+  "kind": "documentation_static_review",
+  "outcome": "passed",
+  "guide": "qoder_agent/MOTION_CONTROL_RUNBOOK.md",
+  "relative_links": [
+    {
+      "target": "../TARGET_STREAM_SCHEDULING.md",
+      "exists": true
+    },
+    {
+      "target": "../zhike/execution/MOTION_RELIABILITY.md",
+      "exists": true
+    },
+    {
+      "target": "../zhike/execution/MOTION_COMPLETION.md",
+      "exists": true
+    },
+    {
+      "target": "../zhike/motion_agent/README.md",
+      "exists": true
+    },
+    {
+      "target": "../zhike/kinematics/README.md",
+      "exists": true
+    },
+    {
+      "target": "../voice_console/TASK_CHAIN.md",
+      "exists": true
+    }
+  ],
+  "bash_blocks_syntax_checked": 13,
+  "commands_executed": false,
+  "cli_flags_verified_against_ast": {
+    "scripts/monitor_target_stream.py": [
+      "--duration",
+      "--warmup",
+      "--same-host"
+    ],
+    "scripts/check_target_stream_overlay.py": [
+      "--package"
+    ],
+    "zhike/motion_agent/server.py": [
+      "--config",
+      "--port"
+    ]
+  },
+  "code_changes": false,
+  "robot_access": false,
+  "limitations": [
+    "No ROS node, hardware motion, clear-fault, arm, enable, deployment or 310s test executed.",
+    "legacy support is documented by official reference; installed binary launch must be verified on site.",
+    "Documentation checks are not unit tests or field acceptance."
+  ]
+}

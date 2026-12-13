@@ -61,3 +61,5 @@ python -m pytest tests/target_stream -q
 ```
 
 覆盖慢 TF 不持锁、慢遥测不阻挡目标工作线程、失效缓存、截止期跳过、发布异常锁存、阻塞线程退出、所有权、节点实际 tick 方法、版本拒绝、源/接收间隔与监测空数据。测试的慢回调使用释放 GIL 的阻塞替身，不代表隔离了 CPU/GIL 争抢。ROS 节点接线只做方法/源码检查，未在本机导入 ROS 或启动真实节点。未执行 Linux ROS/CAN、真实模型、310 秒真机热测或抓瓶。结果见 `docs/development/target-stream-offline-2026-12-13.json`。
+
+完整的分阶段操作、接管/停止区别、单臂闭环与面板移交，见 [运动 Agent 操作指南](qoder_agent/MOTION_CONTROL_RUNBOOK.md)。特别注意：当前 node 的 task_target 使用 MoveTargetArray，不能直接匹配 TFMessage 订阅端；先核对现场 task_target_format，见指南 B 阶段。

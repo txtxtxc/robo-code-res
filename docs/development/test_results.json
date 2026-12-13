@@ -294,6 +294,28 @@
       "duration_s": 1.674,
       "evidence": "docs/development/target-stream-offline-2026-12-13.json",
       "note": "ROS node import/launch and on-robot 310s acceptance not executed. Field scheduled source not yet available."
+    },
+    {
+      "id": "RUN-MOTION-GUIDE-DOC-ATTEMPT1",
+      "stage": "DEV-032",
+      "date": "2026-12-13",
+      "executed_at": null,
+      "source_kind": "documentation_static_review",
+      "total_tests": null,
+      "outcome": "blocked_by_sandbox",
+      "evidence": "docs/development/motion-agent-guide-review-attempt-1-2026-12-13.json",
+      "note": "Git Bash MSYS object access denied; no syntax verdict; no robot access."
+    },
+    {
+      "id": "RUN-MOTION-GUIDE-DOC-FINAL",
+      "stage": "DEV-032",
+      "date": "2026-12-13",
+      "executed_at": null,
+      "source_kind": "documentation_static_review",
+      "total_tests": null,
+      "outcome": "passed",
+      "evidence": "docs/development/motion-agent-guide-review-2026-12-13.json",
+      "note": "6 relative links; 13 bash blocks parsed only; 3 CLI entrypoint options checked against AST. Not unit tests or field acceptance; no robot access."
     }
   ],
   "measurements": [
