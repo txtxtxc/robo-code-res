@@ -1,4 +1,4 @@
-# Python 环境
+# ===== Python 环境 =====
 .venv/
 env/
 venv/
@@ -6,18 +6,20 @@ venv/
 .pydeps-linux/
 __pycache__/
 *.pyc
+*.pyd
+*.so
+*.dll
 
-# AI 模型和数据集
+# ===== AI 模型与数据集 =====
 *.pt
 *.pth
 *.onnx
 *.h5
 *.pkl
 *.bin
-*.csv
 *.parquet
 
-# 压缩包和多媒体
+# ===== 压缩包与多媒体 =====
 *.zip
 *.tar.gz
 *.7z
@@ -28,6 +30,43 @@ __pycache__/
 *.mp4
 *.exe
 
-# 其他环境缓存
-node_modules/
-.ipynb_checkpoints/
+# ===== 便携版 / 演示包（自带 Python 运行时，数百 MB）=====
+VisionDemo/
+Vision演示/
+
+# ===== AI 会话记录与交接状态（含本机绝对路径）=====
+.session-import/
+discuss/handoff-state.json
+discuss/session-handoff.md
+
+# ===== 官方资料全文提取（版权）=====
+.pdftext/
+
+# ===== 归档快照（另有 ctl_language 分支承载）=====
+_archive/
+
+# ===== 交付包里的源码副本（真相在 zhike/vision/）=====
+deliver/*/zhike/
+
+# ===== PPT 迭代残骸与中间图（deck 是交付物，走 Release/网盘；.py 生成脚本入库）=====
+ppt/*.pptx
+ppt/_backup_*
+ppt/_旧_*
+ppt/~$*
+ppt/figs/
+ppt/source/
+ppt general/
+
+# ===== Windows 快捷方式 / 系统锁文件 =====
+*.lnk
+Thumbs.db
+desktop.ini
+
+# ===== 手部模型：由 setup_linux.sh / setup_windows.ps1 按 deps.json 的 URL + sha256 下载 =====
+zhike/vision/models/*.task
+
+# ===== 自测产物 =====
+selftest_桌面.png
+
+# ===== 基准结果必须入库，不受上面 *.csv 影响 =====
+!vision-test-data/results-final/report.csv
