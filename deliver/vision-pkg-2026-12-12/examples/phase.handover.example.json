@@ -1,0 +1,6 @@
+{
+  "phase": "HANDOVER",
+  "ts": 0,
+  "ttl_s": 5,
+  "note": "ts 由调度写入当前 unix 秒；ttl_s 过后自动退回 MCP 推断"
+}

@@ -1,0 +1,110 @@
+{
+  "schema": "vision-deps/1",
+  "purpose": "给接手 agent / 人工的依赖安装规格。全部可在无 root 情况下完成，不写系统 python 目录。",
+  "target": {
+    "os": "Ubuntu 24.04 (noble)",
+    "python": "3.12",
+    "arch": "x86_64",
+    "root_required": false,
+    "network_required": true
+  },
+  "one_shot": {
+    "command": "bash zhike/vision/setup_linux.sh",
+    "does": [
+      "确认用的是系统 python3（不是 conda）",
+      "缺 pip 就用 get-pip.py 装到 ~/.local（Ubuntu 24.04 默认无 pip）",
+      "把 numpy / Pillow / mediapipe 装进仓库内 .pydeps-linux/",
+      "检查 zhike/vision/models/hand_landmarker.task（本包已附带，正常不会下载）",
+      "跑一遍 menu_locator.py --check"
+    ]
+  },
+  "steps": [
+    {
+      "id": "python",
+      "check": "/usr/bin/python3 -V",
+      "want": "^Python 3\\.12\\.",
+      "on_fail": "本包只在 Ubuntu 24.04 + python3.12 验证过，其它版本需自行评估"
+    },
+    {
+      "id": "not_conda",
+      "check": "python3 -c 'import sys;print(sys.prefix)'",
+      "want": "^/usr$",
+      "on_fail": "先 conda deactivate；预编译依赖与系统 python 绑定"
+    },
+    {
+      "id": "pip",
+      "check": "python3 -m pip --version",
+      "on_fail": "由 setup_linux.sh 自动装到 ~/.local"
+    },
+    {
+      "id": "packages",
+      "check": "python3 -c 'import numpy, PIL, mediapipe'",
+      "on_fail": "bash zhike/vision/setup_linux.sh"
+    },
+    {
+      "id": "model",
+      "check": "test -f zhike/vision/models/hand_landmarker.task",
+      "on_fail": "用下面 model.url 下载，或直接从本包复制"
+    }
+  ],
+  "pip": {
+    "index_urls": [
+      "https://pypi.tuna.tsinghua.edu.cn/simple",
+      "https://pypi.org/simple"
+    ],
+    "install_dir": ".pydeps-linux",
+    "packages": [
+      "numpy<2",
+      "Pillow",
+      "mediapipe>=0.10.14,<1.0"
+    ],
+    "manual_command": "python3 -m pip install --upgrade --target .pydeps-linux \"numpy<2\" Pillow \"mediapipe>=0.10.14,<1.0\" -i https://pypi.tuna.tsinghua.edu.cn/simple --timeout 60 --retries 5 --break-system-packages",
+    "why_numpy_below_2": "mediapipe 0.10.x 与 numpy 2.x 的 ABI 不稳；锁 <2 更保险",
+    "resolution": "代码里的 _ensure_pydeps() 会按平台自动把 .pydeps-linux（Linux）/ .pydeps（Windows）加到 sys.path 最前；也可用环境变量 MENU_LOCATOR_DEPS 指定别的目录",
+    "seen_on_ubuntu_24_04": {
+      "python": "3.12.3",
+      "installed": {
+        "numpy": "1.26.4",
+        "Pillow": "13.0.0",
+        "mediapipe": "0.10.35",
+        "opencv-contrib-python": "4.11.0.86",
+        "note": "mediapipe 0.10.35 在 Linux 上没有 solutions.hands，只有 Tasks API；本包代码走 Tasks API，已验证可用"
+      }
+    }
+  },
+  "model": {
+    "path": "zhike/vision/models/hand_landmarker.task",
+    "bytes": 7819105,
+    "sha256": "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1",
+    "url": "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+    "note": "本包已附带，正常无需下载；代码遇到中文路径会自动复制到临时英文目录（MediaPipe 的 C++ 层读不了非 ASCII 路径）"
+  },
+  "ros_and_robot": {
+    "needed_for_this_package": false,
+    "note": "本包只吃图片文件，不需要 ROS 2，也不需要 CAN 或机械臂在线；取图由真机侧负责（MCP get_camera_image 或相机节点存盘后把文件路径给本包）"
+  },
+  "verify": {
+    "commands": [
+      "python3 zhike/vision/menu_locator.py --check",
+      "bash scripts/selfcheck_all.sh"
+    ],
+    "expect": "check 里 numpy/Pillow/mediapipe/模型四项都 OK；selfcheck_all 输出 ALL PASS"
+  },
+  "troubleshooting": [
+    {
+      "symptom": "module 'os' has no attribute 'add_dll_directory'",
+      "cause": "在 Linux 上误加载了 Windows 的 .pydeps 目录",
+      "fix": "删掉/移走 .pydeps；Linux 只用 .pydeps-linux"
+    },
+    {
+      "symptom": "No module named 'mediapipe'",
+      "cause": "依赖没装或装到了别的解释器",
+      "fix": "确认 which python3 = /usr/bin/python3 后重跑 setup_linux.sh"
+    },
+    {
+      "symptom": "ModuleNotFoundError: No module named 'pip'",
+      "cause": "Ubuntu 24.04 默认不带 pip",
+      "fix": "setup_linux.sh 会自动用 get-pip.py 装到 ~/.local"
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "ok": true,
+  "status": {
+    "armed": true,
+    "planning": false,
+    "plan": {
+      "progress": 0.42
+    }
+  }
+}

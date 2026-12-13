@@ -1,0 +1,6 @@
+{"id": "a01", "audio_file": "sample_water_two.wav", "transcript": "我要两瓶水", "mode": "replay_simulated", "note": "模拟转写：录音为静音占位，文字来自人工标注，仅用于离线链路测试。"}
+{"id": "a02", "audio_file": "sample_paper_one.wav", "transcript": "纸一份", "mode": "replay_simulated", "note": "模拟转写：录音为静音占位。"}
+{"id": "a03", "audio_file": "sample_water_one.wav", "transcript": "改成一瓶水", "mode": "replay_simulated", "note": "模拟转写：用于检验“两瓶/一瓶”误识别后的复述确认。"}
+{"id": "a04", "audio_file": "sample_remove.wav", "transcript": "水不要了", "mode": "replay_simulated", "note": "模拟转写：用于检验“不要/要”类别的否定识别。"}
+{"id": "a05", "audio_file": "sample_empty.wav", "transcript": "", "mode": "replay_simulated", "note": "空转写用例：明确报错，不得当作有效需求。"}
+{"id": "a06", "audio_file": "sample_stop.wav", "transcript": "停一下", "mode": "replay_simulated", "note": "模拟转写：停止请求必须在调度层原始输入入口处理。"}

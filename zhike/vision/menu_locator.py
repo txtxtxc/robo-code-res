@@ -31,22 +31,75 @@ from typing import Any
 
 
 def _ensure_pydeps() -> None:
-    """把工作区里的 .pydeps 放到 sys.path 最前（隔离安装 mediapipe 这类重依赖用）。
+    """把工作区里的本地依赖目录放到 sys.path 最前（隔离安装 mediapipe 这类重依赖用）。
 
     必须在 import numpy / mediapipe **之前**执行：mediapipe 对 numpy 大版本敏感，
-    如果 .pydeps 里带了自己的 numpy，就要让整个进程统一用那一套，不能混。
+    如果本地依赖目录里带了自己的 numpy，就要让整个进程统一用那一套，不能混。
+
+    目录优先级：
+        1. 环境变量 MENU_LOCATOR_DEPS 指定的目录（覆盖一切）
+        2. Windows：<仓库根>/.pydeps
+        3. Ubuntu/Linux：<仓库根>/.pydeps-linux
+    按平台只认自己那一个：.pydeps 里是 Windows 的 .pyd / .dll，Linux 上加载会立刻炸
+    （典型报错 `module 'os' has no attribute 'add_dll_directory'`），反之亦然。
     """
     here = os.path.dirname(os.path.abspath(__file__))
     root = os.path.dirname(os.path.dirname(here))
-    extra = os.path.join(root, ".pydeps")
-    if os.path.isdir(extra) and extra not in sys.path:
-        sys.path.insert(0, extra)
+    cands: list[str] = []
+    env = os.environ.get("MENU_LOCATOR_DEPS")
+    if env:
+        cands.append(env)
+    cands.append(os.path.join(root, ".pydeps" if os.name == "nt" else ".pydeps-linux"))
+    for extra in reversed([c for c in cands if os.path.isdir(c)]):
+        if extra not in sys.path:
+            sys.path.insert(0, extra)
 
 
 _ensure_pydeps()
 
-import numpy as np
-from PIL import Image, ImageDraw
+# numpy / Pillow 允许缺席：这样在还没装依赖的新机器上，--check 仍能跑起来告诉你缺什么，
+# 而不是直接抛 ModuleNotFoundError 的 traceback。
+_IMPORT_ERROR: str | None = None
+try:
+    import numpy as np
+    from PIL import Image, ImageDraw
+except Exception as _exc:  # pragma: no cover - 只在缺依赖的机器上走到
+    np = None  # type: ignore[assignment]
+    Image = None  # type: ignore[assignment]
+    ImageDraw = None  # type: ignore[assignment]
+    _IMPORT_ERROR = f"{type(_exc).__name__}: {_exc}"
+
+
+def _deps_dirs() -> list[str]:
+    """当前仓库里实际存在的、本平台可用的本地依赖目录（体检与报错提示用）。"""
+    here = os.path.dirname(os.path.abspath(__file__))
+    root = os.path.dirname(os.path.dirname(here))
+    out: list[str] = []
+    env = os.environ.get("MENU_LOCATOR_DEPS")
+    if env and os.path.isdir(env):
+        out.append(env)
+    p = os.path.join(root, ".pydeps" if os.name == "nt" else ".pydeps-linux")
+    if os.path.isdir(p) and p not in out:
+        out.append(p)
+    return out
+
+
+def _install_hint() -> str:
+    """按平台给出补装依赖的命令（只看 numpy + Pillow + mediapipe，不装 ROS）。"""
+    if os.name == "nt":
+        return (
+            "Windows：\n"
+            "  python -m pip install --target .pydeps \"mediapipe>=0.10.14,<1.0\" "
+            "-i https://pypi.tuna.tsinghua.edu.cn/simple\n"
+            "  （mediapipe 会连带装它自己那套 numpy / Pillow，不要和系统里混用）"
+        )
+    return (
+        "Ubuntu：\n"
+        "  bash zhike/vision/setup_linux.sh        # 一键：缺 pip 先装 pip，再把依赖装进 .pydeps-linux\n"
+        "  或手动：\n"
+        "  python3 -m pip install --target .pydeps-linux \"mediapipe>=0.10.14,<1.0\" "
+        "-i https://pypi.tuna.tsinghua.edu.cn/simple"
+    )
 
 # ---------------------------------------------------------------- 配置
 
@@ -250,6 +303,10 @@ DEFAULT_OCCLUSION = {
     "max_width": 1280,      # 处理前先缩到该宽度，速度与面积比一致性都更好
     "hand_diff_min": 0.10,  # 差分判手的绝对下限（0–1）
     "hand_min_area_frac": 0.01,  # 手至少占画面比例，滤掉噪声
+    "mp_min_conf": 0.10,    # MediaPipe 手部检测阈值（0.35 会漏掉手出画的帧）
+    "card_merge_gap_frac": 0.004,  # 位置化识别时"相邻碎块合并"的间距（相对画面宽度）
+    "slot_diff_thr": 0.06,       # 放物区判定：单像素"有变化"的阈值（0–1）
+    "slot_occupancy_frac": 0.12,  # 区内变化像素占比超过它 → 判为被占用
 }
 
 
@@ -616,8 +673,10 @@ def find_fingertip(img_rgb: np.ndarray, tuning: dict[str, Any] | None = None) ->
     try:
         import mediapipe as mp  # noqa: F401
     except Exception as e:
-        return {"found": False, "reason": f"mediapipe 不可用（{type(e).__name__}: {e}）"}
+        return {"found": False, "hard_error": True,
+                "reason": f"mediapipe 不可用（{type(e).__name__}: {e}）"}
 
+    detector_usable = False   # 至少一条检测通道真正跑起来；"没检测到手"≠故障
     notes: list[str] = []
 
     # 途径一：老版 solutions.hands
@@ -627,6 +686,7 @@ def find_fingertip(img_rgb: np.ndarray, tuning: dict[str, Any] | None = None) ->
             r = _fingertip_with_solutions(img_rgb, conf)
             if r.get("found"):
                 return r
+            detector_usable = True
             notes.append(r.get("reason", "solutions 没检测到手"))
         else:
             notes.append("solutions 模块里没有 hands")
@@ -645,11 +705,13 @@ def find_fingertip(img_rgb: np.ndarray, tuning: dict[str, Any] | None = None) ->
             r = _fingertip_with_tasks(img_rgb, conf, model)
             if r.get("found"):
                 return r
+            detector_usable = True
             notes.append(r.get("reason", "tasks 没检测到手"))
     except Exception as e:
         notes.append(f"tasks 不可用（{type(e).__name__}: {e}）")
 
-    return {"found": False, "reason": "；".join(notes)}
+    return {"found": False, "hard_error": not detector_usable,
+            "reason": "；".join(notes)}
 
 
 def judge_by_fingertip(img_now: np.ndarray, calib: dict[str, Any]) -> dict[str, Any]:
@@ -662,7 +724,9 @@ def judge_by_fingertip(img_now: np.ndarray, calib: dict[str, Any]) -> dict[str, 
         return {"status": "error", "reason": "校准数据无效"}
     tip = find_fingertip(img_now, calib["tuning"])
     if not tip.get("found"):
-        return {"status": "unknown", "reason": tip.get("reason", "没找到手")}
+        status = "error" if tip.get("hard_error") else "unknown"
+        return {"status": status, "tip_reliable": False,
+                "reason": tip.get("reason", "没找到手")}
 
     live = calibrate(img_now, calib.get("specs"), calib["tuning"])
     stickers = live["stickers"] if live.get("ok") else calib["stickers"]
@@ -680,7 +744,7 @@ def judge_by_fingertip(img_now: np.ndarray, calib: dict[str, Any]) -> dict[str, 
             return {"hand": tip, "stickers_used": stickers, "card_pos_from": used,
                     "target_id": s["id"], "target_name": s["name"],
                     "hit": "inside_bbox", "tip_px": [u, v],
-                    "status": "unique",
+                    "status": "unique", "tip_reliable": True,
                     "reason": f"食指指尖 ({u},{v}) 落在「{s['name']}」卡框内"}
 
     # 规则二：框外 → 最近卡心，并有距离门限
@@ -834,7 +898,358 @@ def _selftest() -> int:
     return 0 if ok else 1
 
 
-# ---------------------------------------------------------------- 命令行
+# ---------------------------------------------------------------- 放物区（空位判断）
+
+def parse_boxes(spec: str, img_size: tuple[int, int]) -> dict[str, float] | None:
+    """解析一组框：'x0,y0,x1,y1'，全在 0–1 之间按归一化处理，否则按像素。
+
+    归一化写法换分辨率/换机位都还能用，现场推荐用归一化。
+    """
+    try:
+        vals = [float(x) for x in spec.replace(";", ",").split(",") if x.strip()]
+    except Exception:
+        return None
+    if len(vals) != 4:
+        return None
+    W, H = img_size
+    if max(vals) <= 1.0:
+        x0, y0, x1, y1 = vals[0] * W, vals[1] * H, vals[2] * W, vals[3] * H
+    else:
+        x0, y0, x1, y1 = vals
+    if x1 <= x0 or y1 <= y0:
+        return None
+    return {"bbox": [x0, y0, x1, y1]}
+
+
+def slot_states(img_now: np.ndarray, img_blank: np.ndarray,
+                slots: list[dict[str, Any]], tuning: dict[str, Any] | None = None
+                ) -> list[dict[str, Any]]:
+    """判断每个放物区是空还是被占：和空白帧比，区内变化超过阈值就算被占。
+
+    为什么用差分而不是"识别物体"：放物区是固定位置，搬来搬去的只有手和瓶子；
+    "和空画面不一样了"本身就是最直接的判据，不需要知道它是瓶子还是手。
+    """
+    t = {**DEFAULT_OCCLUSION, **(tuning or {})}
+    thr = float(t.get("slot_diff_thr", 0.06))
+    k = 4
+    a = _block_mean(np.abs(img_blank.astype(np.float32) - img_now.astype(np.float32)).mean(axis=2) / 255.0, k)
+    h, w = a.shape
+    out = []
+    for s in slots:
+        x0, y0, x1, y1 = [v / k for v in s["bbox"]]
+        x0i, y0i = int(max(0, x0)), int(max(0, y0))
+        x1i, y1i = int(min(w - 1, x1)), int(min(h - 1, y1))
+        if x1i <= x0i or y1i <= y0i:
+            out.append({**s, "state": "invalid", "changed": None})
+            continue
+        region = a[y0i:y1i + 1, x0i:x1i + 1]
+        changed = float((region > thr).mean())
+        out.append({**s, "changed": round(changed, 3),
+                    "state": "occupied" if changed > float(t.get("slot_occupancy_frac", 0.12)) else "empty"})
+    return out
+
+
+def pick_slot(states: list[dict[str, Any]], prefer: str = "rightmost") -> dict[str, Any] | None:
+    """从空的放物区里挑一个：默认优先最右边，失败再往左退。"""
+    empties = [s for s in states if s.get("state") == "empty"]
+    if not empties:
+        return None
+    return max(empties, key=lambda s: s["bbox"][0]) if prefer == "rightmost" \
+        else min(empties, key=lambda s: s["bbox"][0])
+
+
+def detect_cards(img_rgb: np.ndarray, tuning: dict[str, Any] | None = None,
+                 n_cards: int = 3) -> dict[str, Any]:
+    """不依赖固定色相：把画面里最大的 N 块高饱和区域当作菜单卡，按排列方向编号。
+
+    为什么这样做：换机位 / 换背景 / 换灯光时，**色相阈值会失效，但"卡片是画面里最大的
+    几块彩色矩形"这件事不变**。于是颜色只用来"分块"，不用来"区分是哪张"。
+    """
+    t = {**DEFAULT_TUNING, **DEFAULT_OCCLUSION, **(tuning or {})}
+    k = int(t["downscale"])
+    hsv = rgb_to_hsv(img_rgb)
+    h, w = img_rgb.shape[:2]
+    raw = (hsv[..., 1] >= float(t["pos_s_min"])) & (hsv[..., 2] >= float(t["pos_v_min"]))
+    mask = _downscale(raw, k)
+    comps = [c for c in _components(mask) if c["area"] >= float(t["min_area_frac"]) * mask.size]
+    # 合并间距要小：这里掩膜是"任意高饱和"，间距一大就会把相邻两张卡并成一张
+    merge_gap = max(1.0, float(t.get("card_merge_gap_frac", 0.004)) * (w / k))
+    groups = _group_components(comps, gap=merge_gap)
+    # 约束一：卡片应完整在画面内；背景杂物（书本、柜角）常被画面切边，先剔掉
+    edge = 0.01
+    inside = []
+    for g in groups:
+        x0, y0, x1, y1 = [v * k for v in g["bbox"]]
+        if x0 <= edge * w or y0 <= edge * h or x1 >= (1 - edge) * w or y1 >= (1 - edge) * h:
+            continue
+        inside.append(g)
+    groups = inside or groups
+
+    # 约束二：三张菜单卡在同一水平线（或同一竖线）上；按中心坐标聚类，取最像一行的那簇
+    def _cluster_by_line(gs, axis_key):
+        gs = sorted(gs, key=lambda g: (g["cy"] if axis_key == "row" else g["cx"]))
+        span = (h if axis_key == "row" else w)
+        tol = 0.06 * span / k
+        clusters, cur = [], [gs[0]] if gs else []
+        for prev, nxt in zip(gs, gs[1:]):
+            key_prev = prev["cy"] if axis_key == "row" else prev["cx"]
+            key_next = nxt["cy"] if axis_key == "row" else nxt["cx"]
+            if abs(key_next - key_prev) > tol:
+                clusters.append(cur)
+                cur = []
+            cur.append(nxt)
+        if cur:
+            clusters.append(cur)
+        return clusters
+
+    best_cluster = None
+    for key in ("row", "col"):
+        if not groups:
+            break
+        for cl in _cluster_by_line(groups, key):
+            if len(cl) < 2:
+                continue
+            score = (abs(len(cl) - n_cards), -sum(g["area"] for g in cl))
+            if best_cluster is None or score < best_cluster[0]:
+                best_cluster = (score, cl)
+    if best_cluster:
+        groups = best_cluster[1]
+    groups.sort(key=lambda g: -g["area"])
+
+    cards: list[dict[str, Any]] = []
+    for g in groups[:n_cards]:
+        x0, y0, x1, y1 = [v * k for v in g["bbox"]]
+        y0i, y1i = int(max(0, y0)), int(min(h - 1, y1))
+        x0i, x1i = int(max(0, x0)), int(min(w - 1, x1))
+        m = raw[y0i:y1i + 1, x0i:x1i + 1]
+        hue = float(np.median(hsv[y0i:y1i + 1, x0i:x1i + 1, 0][m])) if m.any() else 0.0
+        cards.append({"cx": (g["cx"] + 0.5) * k, "cy": (g["cy"] + 0.5) * k,
+                      "bbox": [x0, y0, x1, y1], "area": g["area"] * k * k,
+                      "hue": round(hue, 1)})
+    if not cards:
+        return {"ok": False, "reason": "画面里没有足够大的高饱和色块：卡片可能没入镜、被遮挡，或整体太暗"}
+
+    xs, ys = [c["cx"] for c in cards], [c["cy"] for c in cards]
+    axis = "x" if (max(xs) - min(xs)) >= (max(ys) - min(ys)) else "y"
+    cards.sort(key=lambda c: c["cx"] if axis == "x" else c["cy"])
+    for i, c in enumerate(cards, start=1):
+        c["id"] = i
+    return {"ok": True, "axis": axis, "cards": cards, "img_size": [w, h], "tuning": t}
+
+
+def make_session(blank_img: np.ndarray, brands: list[str],
+                 tuning: dict[str, Any] | None = None, n_cards: int = 3,
+                 slots: list[dict[str, Any]] | None = None,
+                 blank_path: str | None = None,
+                 manual_cards: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """用一张空白帧生成会话配置，并给出"这个机位够不够用"的诊断。
+
+    manual_cards 给定时**跳过自动识别**直接用它：平视视角下卡片被透视压扁、
+    面积不可靠，手工框定是确定性的主路径（自动识别仅作兜底）。
+    """
+    import datetime
+    H, W = blank_img.shape[:2]
+    if manual_cards:
+        t = {**DEFAULT_TUNING, **DEFAULT_OCCLUSION, **(tuning or {})}
+        cards: list[dict[str, Any]] = []
+        for b in manual_cards:
+            x0, y0, x1, y1 = b["bbox"]
+            cards.append({"cx": (x0 + x1) / 2, "cy": (y0 + y1) / 2,
+                          "bbox": [x0, y0, x1, y1],
+                          "area": float((x1 - x0) * (y1 - y0)), "hue": 0.0})
+        xs, ys = [c["cx"] for c in cards], [c["cy"] for c in cards]
+        axis = "x" if (max(xs) - min(xs)) >= (max(ys) - min(ys)) else "y"
+        cards.sort(key=lambda c: c["cx"] if axis == "x" else c["cy"])
+        for i, c in enumerate(cards, start=1):
+            c["id"] = i
+        img_size = [W, H]
+        warn: list[str] = ["卡片位置来自手工框定（--manual-cards），未做自动识别；换机位后请重新框定"]
+        cards_from = "manual"
+    else:
+        d = detect_cards(blank_img, tuning, n_cards)
+        if not d["ok"]:
+            return d
+        cards, axis, img_size, t = d["cards"], d["axis"], d["img_size"], d["tuning"]
+        warn = []
+        cards_from = "auto"
+    for i, c in enumerate(cards):
+        c["brand"] = brands[i] if i < len(brands) else f"卡{c['id']}"
+
+    if len(cards) < n_cards:
+        warn.append(f"只找到 {len(cards)} 张卡（期望 {n_cards}）：可能有卡没入镜、被遮挡或颜色太淡")
+    for c in cards:
+        x0, y0, x1, y1 = c["bbox"]
+        if x0 < 0.02 * W or y0 < 0.02 * H or x1 > 0.98 * W or y1 > 0.98 * H:
+            warn.append(f"{c['brand']} 贴到画面边缘，指尖靠近时容易被切掉，建议机位退一点或卡片往里挪")
+    if len(cards) >= 2:
+        vals = sorted(c["cx"] if axis == "x" else c["cy"] for c in cards)
+        gaps = [b - a for a, b in zip(vals, vals[1:])]
+        typical = sorted(gaps)[len(gaps) // 2]
+        span = W if axis == "x" else H
+        if typical < 0.10 * span:
+            warn.append(f"卡片间距仅 {typical / span:.0%} 画面，偏小：指尖落在两卡之间时容易判歧义")
+    areas = [c["area"] for c in cards]
+    if min(areas) > 0 and max(areas) / min(areas) > 4:
+        warn.append(f"三张卡面积差 {max(areas) / min(areas):.1f} 倍，透视过强或有一张被部分遮挡")
+
+    return {"ok": True, "schema": "session/1",
+            "created_at": datetime.datetime.now().isoformat(timespec="seconds"),
+            "axis": axis, "img_size": [W, H], "brands": [c["brand"] for c in cards],
+            "cards": cards, "slots": slots or [], "cards_from": cards_from,
+            "blank_image": blank_path, "tuning": t, "warnings": warn}
+
+
+# ------------------------------------------------------- 会话几何 × 当前分辨率
+
+ASPECT_TOL = 0.02   # 宽高比允许的相对误差：同一相机的不同档位差异远小于 2%
+
+
+def resolve_session_path(path: str | None) -> str | None:
+    """把会话里记的绝对路径换成当前机器上真实存在的那个。
+
+    会话里存的是**录制时那台机器**的绝对路径（Windows 上就是 ``C:\\...``）。
+    换机器/换系统后原路径必然失效，但文件通常还在仓库里，所以按文件名到几个
+    惯用位置找一遍；找不到就原样返回，让调用方去报"不存在"。
+    """
+    if not path:
+        return path
+    if os.path.isfile(path):
+        return path
+    here = os.path.dirname(os.path.abspath(__file__))
+    root = os.path.dirname(os.path.dirname(here))
+    base = os.path.basename(str(path).replace("\\", "/"))
+    for cand in (os.path.join(root, base),
+                 os.path.join(root, "vision-test-data", base),
+                 os.path.join(root, "vision-test-data", "photos-session1", base)):
+        if os.path.isfile(cand):
+            return cand
+    return path
+
+
+def session_for_size(sess: dict[str, Any], size: tuple[int, int]) -> dict[str, Any]:
+    """把会话里的几何（卡片框、放物区框）换算到当前图像的尺寸。
+
+    为什么必须做：session.json 存的是**像素**坐标，只和录制它的那个分辨率配套。
+    现场换档位（1280×960 → 960×540 之类）时若直接混用，"会话框"和"当帧指尖"来自
+    两套坐标系，会**静默判错**——不报错、结果看起来还挺合理，这是最危险的一种错。
+
+    返回：
+        尺寸相同        → 原会话（不拷贝）
+        宽高比一致      → 深拷贝并缩放 bbox/cx/cy/area，附 geometry_scale 与 warning
+        宽高比不一致    → {"ok": False, "reason": ...}，调用方应当报 error，不要猜
+    """
+    if not sess.get("ok"):
+        return {"ok": False, "reason": "会话配置无效"}
+    w, h = int(size[0]), int(size[1])
+    si = sess.get("img_size") or []
+    if len(si) != 2 or not si[0] or not si[1]:
+        return {"ok": False, "reason": "会话缺少 img_size，无法确认是按什么分辨率录的"}
+    sw, sh = float(si[0]), float(si[1])
+    if (int(round(sw)), int(round(sh))) == (w, h):
+        return sess
+    ar_s, ar_i = sw / sh, w / h
+    if abs(ar_s - ar_i) / ar_i > ASPECT_TOL:
+        return {"ok": False, "reason": (
+            f"宽高比不符：会话按 {int(sw)}x{int(sh)}（宽高比 {ar_s:.3f}）录制，"
+            f"当前图 {w}x{h}（宽高比 {ar_i:.3f}）。"
+            "宽高比一变，构图/裁切就变了，缩放旧框必然判错；"
+            "请用当前相机重跑 --init（或是用 --manual-cards 按当前画面重框）")}
+    sx, sy = w / sw, h / sh
+    out = json.loads(json.dumps(sess, ensure_ascii=False))   # 深拷贝，不改调用方手里的会话
+    for c in out.get("cards") or []:
+        x0, y0, x1, y1 = c["bbox"]
+        c["bbox"] = [x0 * sx, y0 * sy, x1 * sx, y1 * sy]
+        c["cx"] = float(c.get("cx", (x0 + x1) / 2)) * sx
+        c["cy"] = float(c.get("cy", (y0 + y1) / 2)) * sy
+        if "area" in c:
+            c["area"] = float(c["area"]) * sx * sy
+    for s in out.get("slots") or []:
+        x0, y0, x1, y1 = s["bbox"]
+        s["bbox"] = [x0 * sx, y0 * sy, x1 * sx, y1 * sy]
+    out["img_size"] = [w, h]
+    out["geometry_scale"] = [round(sx, 4), round(sy, 4)]
+    out["geometry_scaled_from"] = [int(round(sw)), int(round(sh))]
+    out.setdefault("warnings", []).append(
+        f"几何已按 {sx:.3f}×{sy:.3f} 从 {int(round(sw))}x{int(round(sh))} 缩放到 {w}x{h}")
+    return out
+
+
+def judge_with_session(img_now: np.ndarray, sess: dict[str, Any]) -> dict[str, Any]:
+    """用会话配置判定：指尖落在哪张卡框内就是哪张；框外取沿排列方向的最近卡。
+
+    先把会话几何对齐到当前分辨率（见 session_for_size），再做判定。
+    """
+    H, W = img_now.shape[:2]
+    sized = session_for_size(sess, (W, H))
+    if not sized.get("ok"):
+        return {"status": "error", "reason": sized.get("reason", "会话与当前分辨率不匹配")}
+    res = _judge_core_session(img_now, sized)
+    if sized is not sess:   # 发生过缩放，把换算信息透给调用方留痕
+        res["session_geometry"] = {"scaled_from": sized.get("geometry_scaled_from"),
+                                   "scale": sized.get("geometry_scale")}
+    return res
+
+
+def _judge_core_session(img_now: np.ndarray, sess: dict[str, Any]) -> dict[str, Any]:
+    """judge_with_session 的实现体：此时 sess 的几何已经和 img_now 同分辨率。"""
+    if not sess.get("ok"):
+        return {"status": "error", "reason": "会话配置无效"}
+    cards, axis = sess["cards"], sess.get("axis", "x")
+
+    # 每帧重新定位卡片：机位微动/机器人转头时，固定框会把"漂移"算成"指尖在框外"
+    live = detect_cards(img_now, sess.get("tuning"), n_cards=len(cards))
+    cards_live = cards
+    if live.get("ok") and len(live["cards"]) == len(cards):
+        cards_live = live["cards"]
+        for a, b in zip(cards_live, cards):      # 顺序一致（都按排列方向排过），只对齐品牌
+            a["brand"] = b["brand"]
+            a["id"] = b["id"]
+        pos_from = "live"
+    else:
+        pos_from = "session"
+
+    tip = find_fingertip(img_now, sess.get("tuning"))
+    if not tip.get("found"):
+        status = "error" if tip.get("hard_error") else "unknown"
+        return {"status": status, "tip_reliable": False,
+                "reason": tip.get("reason", "没找到手")}
+    u, v = tip["tip"]
+
+    # 框内命中用"当帧位置"（抗漂移）；最近邻用"校准帧位置"（不被手指遮挡污染）
+    for c in cards_live:
+        x0, y0, x1, y1 = c["bbox"]
+        mx, my = (x1 - x0) * 0.02, (y1 - y0) * 0.05
+        if x0 - mx <= u <= x1 + mx and y0 - my <= v <= y1 + my:
+            return {"hand": tip, "status": "unique", "card_id": c["id"],
+                    "brand": c["brand"], "hit": "inside_bbox", "tip_px": [u, v],
+                    "card_pos_from": pos_from, "tip_reliable": True,
+                    "reason": f"指尖 ({u},{v}) 落在「{c['brand']}」卡框内"}
+
+    key = "cx" if axis == "x" else "cy"
+    val = u if axis == "x" else v
+    best = min(cards, key=lambda c: abs(val - c[key]))
+    vals = sorted(c[key] for c in cards)
+    gaps = [b - a for a, b in zip(vals, vals[1:])]
+    typical = sorted(gaps)[len(gaps) // 2] if gaps else (sess["img_size"][0] * 0.3)
+    dist = abs(val - best[key])
+    limit = 0.8 * typical
+    card_edge = min(c["bbox"][1] for c in cards)
+    card_h = max(c["bbox"][3] for c in cards) - card_edge
+    reliable = v >= card_edge - 0.25 * card_h
+
+    base = {"hand": tip, "card_id": best["id"], "brand": best["brand"],
+            "hit": "nearest_axis", "tip_px": [u, v], "tip_reliable": reliable,
+            "card_pos_from": "session", "dist": round(dist), "limit": round(limit)}
+    if not reliable:
+        base["tip_warning"] = f"指尖 {('y=' + str(v)) if axis == 'x' else ('x=' + str(u))} 明显高于卡片带，模型可能切短了手指"
+    if dist > limit:
+        return {**base, "status": "unknown",
+                "reason": f"指尖在卡片框外，沿排列方向离最近卡 {dist:.0f}px 超过门限 {limit:.0f}px"}
+    return {**base, "status": "unique",
+            "reason": f"指尖在卡片框外，沿{axis}方向最近的是「{best['brand']}」（{dist:.0f}px）"}
+
+
+
 
 def _draw_occlusion(pil: Image.Image, calib: dict[str, Any], result: dict[str, Any]) -> Image.Image:
     canvas = pil.convert("RGB").copy()
@@ -959,8 +1374,12 @@ def _check_deps() -> int:
 
     here = os.path.dirname(os.path.abspath(__file__))
     root = os.path.dirname(os.path.dirname(here))
-    pydeps = os.path.join(root, ".pydeps")
-    print(f".pydeps     : {'存在 ' + pydeps if os.path.isdir(pydeps) else '不存在（' + pydeps + '）'}")
+    found = _deps_dirs()
+    if found:
+        for p in found:
+            print(f"本地依赖    : 已加载 {p}")
+    else:
+        print(f"本地依赖    : 无（已查 {root}/.pydeps-linux 与 .pydeps）")
 
     _ensure_pydeps()
     try:
@@ -1000,7 +1419,72 @@ def _check_deps() -> int:
             print("              → 走 Tasks API，但没有模型文件；放一份到 zhike/vision/models/hand_landmarker.task")
     except Exception as e:
         print(f"mediapipe   : 缺失（{type(e).__name__}: {e}）")
-        print("              → 装：pip install \"mediapipe>=0.10.14,<1.0\" -i https://pypi.tuna.tsinghua.edu.cn/simple")
+        print("")
+        print(_install_hint())
+        print("")
+        print("  提示：装完不用改代码，脚本会自动从 .pydeps-linux / .pydeps 加载；")
+        print("        想用别的目录就设环境变量 MENU_LOCATOR_DEPS=/path/to/deps")
+    return 0
+
+
+def _draw_session(pil: Image.Image, sess: dict[str, Any], result: dict[str, Any]) -> Image.Image:
+    canvas = pil.convert("RGB").copy()
+    d = ImageDraw.Draw(canvas)
+    for c in sess["cards"]:
+        x0, y0, x1, y1 = c["bbox"]
+        hit = result.get("card_id") == c["id"] and result.get("status") == "unique"
+        col = (0, 255, 0) if hit else (255, 255, 255)
+        d.rectangle([x0, y0, x1, y1], outline=col, width=4)
+        d.text((x0 + 6, y0 + 4), f"#{c['id']} {c['brand']}", fill=col)
+    hand = result.get("hand") or {}
+    if hand.get("found"):
+        tu, tv = hand["tip"]
+        d.line([tu - 20, tv, tu + 20, tv], fill=(0, 255, 255), width=3)
+        d.line([tu, tv - 20, tu, tv + 20], fill=(0, 255, 255), width=3)
+    d.text((10, 10), f"{result.get('status')} -> {result.get('brand')}", fill=(255, 0, 0))
+    return canvas
+
+
+def _run_batch_session(sess: dict[str, Any], folder: str, out_dir: str | None,
+                       max_width: int) -> int:
+    import csv
+    import os
+    exts = (".jpg", ".jpeg", ".png", ".bmp")
+    files = sorted((f for f in os.listdir(folder) if f.lower().endswith(exts)), key=_natural_key)
+    if not files:
+        print(f"目录里没有图片：{folder}")
+        return 1
+    if out_dir:
+        os.makedirs(out_dir, exist_ok=True)
+
+    rows = []
+    for name in files:
+        try:
+            pil, img = _load_downscaled(os.path.join(folder, name), max_width)
+        except Exception as e:
+            rows.append([name, "error", "", "", f"读取失败: {e}"])
+            continue
+        r = judge_with_session(img, sess)
+        tip = (r.get("hand") or {}).get("tip", ["", ""])
+        rows.append([name, r.get("status", ""), r.get("brand") or "",
+                     tip[0] if tip else "", r.get("reason", "")])
+        if out_dir:
+            _draw_session(pil, sess, r).save(
+                os.path.join(out_dir, f"{os.path.splitext(name)[0]}_judge.png"))
+
+    header = ["文件", "状态", "品牌", "指尖x", "说明"]
+    if out_dir:
+        p = os.path.join(out_dir, "report.csv")
+        with open(p, "w", encoding="utf-8-sig", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(header)
+            w.writerows(rows)
+        print(f"\n明细已写入 {p}")
+    print("\n" + "  ".join(f"{h:<12}" for h in header))
+    for r in rows:
+        print("  ".join(f"{str(x)[:12]:<12}" for x in r))
+    from collections import Counter
+    print("\n统计：" + "，".join(f"{k}={v}" for k, v in Counter(r[1] for r in rows).items()))
     return 0
 
 
@@ -1017,6 +1501,18 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--calib", help="校准帧图片（空白对照：没有手的画面）")
     ap.add_argument("--batch", help="批量模式：对该目录内所有图片判定")
     ap.add_argument("--out", help="批量输出目录（report.csv + 判定图）")
+    ap.add_argument("--init", help="初始化：给一张空白帧，自动识别菜单卡并生成会话配置")
+    ap.add_argument("--brands", help="卡片品牌名，按左→右（或上→下）逗号分隔，默认 可口可乐,雪碧,芬达")
+    ap.add_argument("--save-session", help="与 --init 配合，把会话配置保存为 JSON")
+    ap.add_argument("--session", help="加载会话配置 JSON，用它来判定（配合 --image 或 --batch）")
+    ap.add_argument("--slot", action="append", metavar="x0,y0,x1,y1",
+                    help="与 --init 配合：放物区框，可重复；四值均 ≤1 按归一化（推荐），否则按像素")
+    ap.add_argument("--manual-cards", metavar='"x0,y0,x1,y1;…"',
+                    help="与 --init 配合：手工框定菜单卡（分号分隔多张，均 ≤1 按归一化）；给定时跳过自动识别")
+    ap.add_argument("--check-slots", metavar="图片",
+                    help="放物区空/占检查：给当前帧，配合 --session（会话需含 slots 与 blank_image）")
+    ap.add_argument("--prefer", choices=["rightmost", "leftmost"], default="rightmost",
+                    help="--check-slots 建议方向：默认优先最右边的空位")
     ap.add_argument("--selftest", action="store_true", help="用合成图自测")
     ap.add_argument("--check", action="store_true", help="体检：numpy/Pillow/mediapipe/.pydeps 是否就位")
     ap.add_argument("--mode", choices=["fingertip", "direction", "occlusion"], default="fingertip",
@@ -1025,10 +1521,146 @@ def main(argv: list[str] | None = None) -> int:
                     help="MediaPipe 手部检测置信度阈值（默认 0.10；实测 0.35 会漏掉部分手出画的帧）")
     args = ap.parse_args(argv)
 
-    if args.selftest:
-        return _selftest()
     if args.check:
         return _check_deps()
+    if _IMPORT_ERROR:
+        print(f"✗ 依赖没装齐：{_IMPORT_ERROR}", file=sys.stderr)
+        print("", file=sys.stderr)
+        print(_install_hint(), file=sys.stderr)
+        print("", file=sys.stderr)
+        print("  先跑体检确认缺什么：python3 zhike/vision/menu_locator.py --check", file=sys.stderr)
+        return 3
+    if args.selftest:
+        return _selftest()
+
+    # ---- 现场初始化：一张空白帧 → 会话配置（换机位只需重跑这一条）
+    if args.init:
+        try:
+            pil, img = _load_downscaled(args.init, int(DEFAULT_OCCLUSION["max_width"]))
+        except Exception as e:
+            print(json.dumps({"ok": False, "reason": f"空白帧读取失败: {e}"}, ensure_ascii=False))
+            return 2
+        brands = [b.strip() for b in (args.brands or "可口可乐,雪碧,芬达").split(",") if b.strip()]
+        slots: list[dict[str, Any]] = []
+        for spec in (args.slot or []):
+            box = parse_boxes(spec, (pil.width, pil.height))
+            if box is None:
+                print(json.dumps({"ok": False,
+                                  "reason": f"--slot 格式不对（要 'x0,y0,x1,y1'，均 ≤1 视为归一化）: {spec}"},
+                                 ensure_ascii=False))
+                return 2
+            slots.append(box)
+        slots.sort(key=lambda s: s["bbox"][0])  # 左→右编号，与 --prefer rightmost 同一参照系
+        for i, s in enumerate(slots, start=1):
+            s["id"] = i
+        manual: list[dict[str, Any]] = []
+        if args.manual_cards:
+            for part in args.manual_cards.split(";"):
+                if not part.strip():
+                    continue
+                box = parse_boxes(part, (pil.width, pil.height))
+                if box is None:
+                    print(json.dumps({"ok": False,
+                                      "reason": (f"--manual-cards 格式不对（分号分隔每组 "
+                                                 f"'x0,y0,x1,y1'，均 ≤1 视为归一化）: {part.strip()}")},
+                                     ensure_ascii=False))
+                    return 2
+                manual.append(box)
+            if not manual:
+                print(json.dumps({"ok": False, "reason": "--manual-cards 给定了但解析不出任何框"},
+                                 ensure_ascii=False))
+                return 2
+        sess = make_session(img, brands, slots=slots, manual_cards=manual or None,
+                            blank_path=os.path.abspath(args.init))
+        print(json.dumps(sess, ensure_ascii=False, indent=2))
+        if sess.get("ok") and args.save_session:
+            with open(args.save_session, "w", encoding="utf-8") as f:
+                json.dump(sess, f, ensure_ascii=False, indent=2)
+            print(f"\n会话配置已保存：{args.save_session}")
+        return 0 if sess.get("ok") else 4
+
+    # ---- 放物区检查：当前帧 vs 会话里的空白帧做差分（放物区在 --init 时用 --slot 定义）
+    if args.check_slots:
+        if not args.session:
+            print(json.dumps({"status": "error", "reason": "--check-slots 需要 --session 提供放物区与空白帧"},
+                             ensure_ascii=False))
+            return 2
+        try:
+            with open(args.session, "r", encoding="utf-8") as f:
+                sess = json.load(f)
+        except Exception as e:
+            print(json.dumps({"status": "error", "reason": f"会话配置读取失败: {e}"}, ensure_ascii=False))
+            return 2
+        slots = sess.get("slots") or []
+        if not slots:
+            print(json.dumps({"status": "error", "reason": "会话里没有放物区：--init 时需用 --slot 定义"},
+                             ensure_ascii=False))
+            return 2
+        blank_path = resolve_session_path(sess.get("blank_image"))
+        if not blank_path or not os.path.isfile(blank_path):
+            print(json.dumps({"status": "error",
+                              "reason": (f"会话中的空白帧不存在: {sess.get('blank_image')}"
+                                         "（换机器后绝对路径会失效；可用 --blank 显式指定）")},
+                             ensure_ascii=False))
+            return 2
+        mw = int(DEFAULT_OCCLUSION["max_width"])
+        try:
+            _, img_blank = _load_downscaled(blank_path, mw)
+            _, img_now = _load_downscaled(args.check_slots, mw)
+        except Exception as e:
+            print(json.dumps({"status": "error", "reason": f"图片读取失败: {e}"}, ensure_ascii=False))
+            return 2
+        if img_blank.shape != img_now.shape:
+            print(json.dumps({"status": "error",
+                              "reason": (f"当前帧 {img_now.shape[1]}x{img_now.shape[0]} 与空白帧 "
+                                         f"{img_blank.shape[1]}x{img_blank.shape[0]} 尺寸不一致，"
+                                         "需与 --init 用同一相机、同一分辨率取图")},
+                             ensure_ascii=False))
+            return 2
+        sized = session_for_size(sess, (img_now.shape[1], img_now.shape[0]))
+        if not sized.get("ok"):
+            print(json.dumps({"status": "error", "reason": sized.get("reason")}, ensure_ascii=False))
+            return 2
+        slots = sized.get("slots") or slots
+        states = slot_states(img_now, img_blank, slots, sized.get("tuning"))
+        chosen = pick_slot(states, args.prefer)
+        side = "右" if args.prefer == "rightmost" else "左"
+        print(json.dumps({
+            "ok": True,
+            "slots": states,
+            "suggestion": {**chosen, "side": args.prefer} if chosen else None,
+            "reason": f"优先放最{side}边的空位 {chosen['id']}" if chosen else "没有空位可放",
+            "session_geometry": (None if sized is sess else
+                                 {"scaled_from": sized.get("geometry_scaled_from"),
+                                  "scale": sized.get("geometry_scale")}),
+        }, ensure_ascii=False, indent=2))
+        return 0
+
+    # ---- 用会话配置判定
+    if args.session:
+        try:
+            with open(args.session, "r", encoding="utf-8") as f:
+                sess = json.load(f)
+        except Exception as e:
+            print(json.dumps({"status": "error", "reason": f"会话配置读取失败: {e}"}, ensure_ascii=False))
+            return 2
+        mw = int(DEFAULT_OCCLUSION["max_width"])
+        if args.batch:
+            return _run_batch_session(sess, args.batch, args.out, mw)
+        if not args.image:
+            print(json.dumps({"ok": True, "cards": sess.get("cards"),
+                              "warnings": sess.get("warnings", [])}, ensure_ascii=False, indent=2))
+            return 0
+        try:
+            pil, img = _load_downscaled(args.image, mw)
+        except Exception as e:
+            print(json.dumps({"status": "error", "reason": f"图片读取失败: {e}"}, ensure_ascii=False))
+            return 2
+        result = judge_with_session(img, sess)
+        if args.debug:
+            _draw_session(pil, sess, result).save(args.debug)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
 
     specs = BRAND_SPECS
     if args.config:
@@ -1052,7 +1684,6 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  #{s['id']} {s['name']}  面积={s['area_ref']:.0f}px  中心=({s['cx']:.0f},{s['cy']:.0f})")
 
         if args.batch:
-            import os
             skip = os.path.basename(args.calib)
             return _run_batch(calib, args.batch, args.out,
                               int(DEFAULT_OCCLUSION["max_width"]), skip,

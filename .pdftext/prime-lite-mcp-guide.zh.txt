@@ -1,0 +1,856 @@
+
+===== PAGE 1 =====
+Prime Lite MCP 使⽤指南（⿊客松版）
+版本 1.1 · 2026 年 11 ⽉ · Lite 事业部
+本⽂⾯向参加⿊客松的同学，说明如何在 Prime Lite 上使⽤ MCP 服务。阅读前不需要 ROS 基础，也不需要
+读我们的源码；会写 Python，或者会⽤ Claude Desktop、Cline ⼀类客⼾端即可。
+全⽂分三部分：§0 介绍 MCP 与 Agent 的基本概念；§1 ⾄ §3 说明这台机器⼈的结构与可⽤⼯具；§4 起是
+可直接套⽤的操作⽰例。时间有限时，读「准备」、§2、§4 三节即可上⼿；需要某个⼯具的参数细节时，查
+mcp_usage.md 。
+准备
+现场提供与⾃⾏配置
+机器⼈是现场拼装的，每队⾄少⼀台 Lite（双臂、三路相机）。MCP server 运⾏在⼀台个⼈ PC 上，技术⽅案
+中由它承担机器⼈这⼀侧的主控；你们会拿到这台机器的管理员权限。
+整套软件随开发包⼀次发放：⼀个私有仓库 LiteCommunity-DeepCybo/lite_hackthon_repo ，⾥⾯是⼀份
+ROS 2 ⼯作区快照。
+lite_hackthon_repo/
+├── tools/                      # 安装、构建、选域、安全停⽌等脚本
+├── third_party/                # pinocchio 兼容层（随包交付）
+└── lite_ws/                    # ROS 2 ⼯作区（colcon 在 src/ 上构建）
+    ├── skills/                 # 给 agent 的技能包（抓取、相机标定）
+    └── src/
+        ├── lite_mcp_server/    # ← 本指南讲的 MCP server 在这⾥
+        ├── lite_move_controller/  lite_motor_controller/  lite_moveit2/
+        └── lite_vision_ros2/   # 单帧取图与 RealSense 深度服务
+MCP server 不需要单独克隆：它是这个⼯作区⾥的⼀个包。下⾯三项仍由各队⾃⾏配置，主办⽅不统⼀提
+供：
+项⽬ 负责⽅ 说明
+⽹络 各队 主办⽅不搭建⽹络。需保证运⾏ MCP 服务的 PC 与你们的开发机互通，可⽤ ping  检
+查
+PC 的 IP 各队（有管理员
+权限）
+静态地址或 DHCP 均可。建议记在队内⽩板上，避免重装后找不到设备
+访问
+token
+各队 ⾃⾏设定⼀个字符串，通过 mcp_auth_tokens  参数或 MCP_AUTH_TOKEN  环境变量
+传⼊；主办⽅不统⼀分发
+===== PAGE 2 =====
+在这台 PC 上把服务跑起来
+第⼀步：装依赖、构建、选 DDS 域。 以下命令都在仓库根⽬录执⾏（<repo>  就是解压或克隆出来的
+lite_hackthon_repo ）：
+cd <repo>
+./tools/install_deps.sh --preflight     # 只读预检：缺什么、要下多⼤
+./tools/install_deps.sh                 # 真正安装（缺 ROS 2 Jazzy 时按提⽰加 --install-ros）
+./tools/check_deps.sh                   # 复查：系统包、Python 包、colcon 都要过
+./tools/build.sh                         # colcon 构建整个 lite_ws
+./tools/check_build.sh
+./tools/select_domain.sh                 # ⼀次即可：本组 DDS 域号（组 1..10 → 域 11..20）
+./tools/install_env.sh                   # ⼀次即可：写进 ~/.bashrc，新终端⾃动⽣效
+source tools/env.sh                      # 当前终端⽴即⽣效
+install_deps.sh  会把 MCP server 需要的纯 Python 依赖⼀并装好（mcp 、uvicorn 、pillow  等， 清单在
+lite_ws/src/lite_mcp_server/requirements.txt ），也包括它依赖的策略层抽象
+lite_abstract_policy_source 。 这⼀步不需要你再⼿动 pip install ；也不要另建 venv——开发包统⼀
+⽤系统 Python。
+check_deps.sh  通过、check_build.sh  也通过，说明环境⻬了；任何⼀步报错，按脚本打印的提⽰处理后
+重跑即可。
+第⼆步：起服务。 先起取图服务（相机⼯具依赖它），再起 MCP server：
+source tools/env.sh
+ros2 launch lite_frame_service frame_server.launch.py    # 单帧取图服务（可选，但相机⼯具要⽤）
+export MCP_AUTH_TOKEN='<你们设定的 token>'
+ros2 launch lite_mcp_server motion_server.launch.py mcp_host:=0.0.0.0 mcp_port:=8765
+启动后，MCP 地址为 http://<PC 的 IP>:8765/mcp 。
+需要注意⼏点：
+mcp_host  ⼀旦不是 127.0.0.1 ，服务端要求必须配置 token，否则拒绝启动。这样处理是为了避免出现
+没有鉴权的服务；
+motion_server  的默认 launch 会连带拉起 lite_moveit2  的 move_group （规划后端）。只要关节与位
+姿直通时⽤ planner:=none enable_moveit_planner:=false ；想让节点⾃⼰管理规划进程，加 -p
+planner_autostart:=true ；
+真机上停⽌不要直接 Ctrl-C 或杀进程：⽤ ./tools/safe_stop.sh （先让运动停下、桥降到安全档，再优
+雅关闭）；调试留下的残留栈⽤ ./tools/cleanup_ros_processes.sh --all  清理。
+还有三个前置组件，缺了它们对应功能不可⽤（⼯具会如实返回原因，不会假装可⽤）：
+===== PAGE 3 =====
+组件 缺了会怎样
+lite_frame_service （随
+lite_vision_ros2  提供）
+get_camera_image  不注册；节点⽇志会写明缺少什么，其余⼯具不受
+影响
+lite_realsense （头部 D435i，随包提
+供）
+深度⼯具仍在，但取不到数据：默认 head_camera=usb_cam  时每次调
+⽤返回 not a RealSense ；彩⾊取图照常
+lite_moveit2  + move_group move_pose_global  返回 planner_unavailable ，①② 不受影响
+深度⼯具在启动时就会注册；要让它们真正取到数据，节点必须按 RealSense 头部启动
+（head_camera:=realsense ）， 否则每次调⽤都返回⼀条 not a RealSense  的英⽂报错，说明该改什么：
+ros2 launch lite_realsense realsense_head.launch.py
+ros2 run lite_mcp_server motion_server --ros-args -p head_camera:=realsense
+只读⾃检
+在让机器⼈运动之前，建议先确认它能被读到。lite_mcp_server  包⾥带了⼀个只读探针，不下发任何运动
+指令：
+source tools/env.sh
+python lite_ws/src/lite_mcp_server/examples/hackathon_probe.py \
+    --url http://<PC 的 IP>:8765/mcp --token '<你们设定的 token>'
+脚本会输出当前⽀持的接⼝、各关节⻆度、末端位置，并把头部相机的⼀帧保存为 head.jpg 。这条命令能跑
+通，说明⽹络、token、客⼾端三项配置都正确，后续问题基本不在这三处。若不通，参考 §6。
+三条使⽤约定
+⼀、运动前必须先 arm。 调⽤ arm(confirm=true)  之后，服务端才开始接受运动指令。confirm  参数的作
+⽤是留⼀次⼈⼯确认：确认现场、确认速度、确认机器⼈周围没有⼈和障碍物。
+⼆、同⼀时刻只保留⼀个⽬标。 新的⽬标会⾃动取消上⼀个⽬标，包括正在规划的那⼀个。机器⼈⾝上只应
+有⼀个指令来源，这是设计如此。
+三、stop()  并不能停住⼀切。 它停⽌下发、取消在跑的规划并解除 arm；按协议，下游还会按⾃⼰的超时
+策略保持或 DWELL。
+还有⼀个事实需要明确说明：Lite ⽬前没有急停。 它是 3D 打印的样机，既没有物理急停按钮，软件急停也没
+有实现。真正能⽴刻让它停下来的是断电。因此开始前请注意：speed_scale  从 0.1 ⾄ 0.2 起步；⼈不要站在
+运动范围内；电源开关放在伸⼿可及的位置。
+===== PAGE 4 =====
+0. MCP 与 Agent 的关系
+这⼀章不涉及这台机器⼈，只说明概念。之所以放在前⾯，是因为后⾯会遇到⼏个反复出现的问题：⼯具为什
+么会拒绝指令、动作返回成功是否等于已经到位、模型为什么选错了⼯具。这些都能在这⼀章找到答案。
+本章内容参考开源书 Agentic Design Patterns 第 10 章 “Model Context Protocol (MCP)”
+（https://github.com/evoiz/Agentic-Design-Patterns），按⿊客松的需要做了删减。
+0.1 模型的能⼒边界
+⼤模型的本职⼯作是预测下⼀段⽂字。请它规划“把⽅块放进盒⼦”，它能给出合理的步骤：张开夹⽖、移到
+⽅块上⽅、下降、闭合、抬起。
+但它的能⼒到此为⽌。它没有实时数据，因⽽不清楚⽅块此刻在哪⾥；它没有执⾏能⼒，因⽽按不动夹⽖；它
+也没有反馈，因⽽不知道⾃⼰上⼀步是否成功。
+Agent 与聊天机器⼈的差别并不在模型是否更聪明，⽽在有没有把上⾯三件事补给模型。补法很直接：提供⼀
+组可调⽤的⼯具，并让模型处在⼀个循环中。
+① 观察：把当前状态和上⼀步结果放进上下⽂
+② 决定：模型判断是否调⽤⼯具、调⽤哪个、参数如何填写
+③ 执⾏：由外部程序实际执⾏（查询数据库、发送请求、驱动机器⼈）
+④ 回灌：把执⾏结果（成功、失败或数据）作为新的上下⽂交回模型，回到 ①
+循环建⽴之后，模型才具备影响外部世界的能⼒。MCP 要解决的，正是 ②③④ 三步如何标准化的问题。
+0.2 MCP 的作⽤：统⼀接⼝
+在 MCP 之前，每接⼊⼀个⼯具都要为每个模型单独写⼀层适配代码：3 个模型乘 10 个⼯具，就是 30 份㬵⽔
+代码，换模型还要重写。
+MCP（Model Context Protocol）把这件事变成 N 加 M：⼯具提供⽅按协议暴露⼀次，任何⽀持 MCP 的
+Agent 都可以直接使⽤。常⻅的类⽐是 USB-C：它本⾝不提供设备，但符合规格的设备都能接⼊。
+概括地说，MCP 规定了能⼒如何被发现、如何被调⽤、结果如何返回。
+0.3 MCP 与⼯具调⽤的区别
+这两件事经常被当成同义词，实际层次不同。
+维度 ⼯具调⽤（function calling） MCP
+格式由谁定义 各家模型⼚商⾃定，互不通⽤ 开放标准，与⼚商⽆关
+范围 ⼀次“调⽤某个已写好的函数” ⼀套“发现、调⽤、返回”的框架
+架构 ⼀对⼀：模型与应⽤内的⼯具代码 客⼾端与服务端：⼀个客⼾端可以连多个服务端
+⼯具来源 应⽤启动时全部写进上下⽂ 可由客⼾端动态发现（tools/list ）
+===== PAGE 5 =====
+维度 ⼯具调⽤（function calling） MCP
+复⽤性 与该应⽤、该模型绑定 服务端独⽴存在，任何客⼾端都可接⼊
+区分⽅式可以概括为两句话：
+⼯具调⽤回答的是“模型如何表达要调⽤某个函数”；
+MCP 回答的是“模型如何知道有哪些能⼒、如何连接、结果如何返回”。
+⼆者不冲突。MCP 客⼾端内部仍然依赖模型的⼯具调⽤能⼒来决定⽤哪个⼯具，MCP 负责的是外层连接与发
+现。
+0.4 ⼀次调⽤涉及的⻆⾊
+除了模型和⼯具，中间还有两层。理解它们，排查问题才知道该看哪⾥。
+   模型（决定下⼀步做什么、是否调⽤⼯具）
+        ▲ 上下⽂
+   宿主应⽤（运⾏模型、管理会话）+ 客⼾端（握⼿、列出⼯具、发起调⽤、接收结果）
+        ▲ JSON-RPC（stdio 或 Streamable HTTP）
+   MCP 服务端（封装真实能⼒为 tools / resources / prompts，负责鉴权、校验与执⾏）
+        ▲ 读写
+   真实世界（数据库、⽂件系统、机器⼈本体）
+⻆⾊ 职责
+模型 决策：这⼀步做什么、是否需要调⽤⼯具
+宿主应⽤（Claude Desktop、你们写的脚本） 运⾏模型、管理会话、决定是否允许调⽤
+客⼾端 与某个服务端的连接：握⼿、列出⼯具、发送调⽤、接收结果
+服务端 把真实能⼒封装成接⼝，负责鉴权与执⾏
+后端服务 实际完成⼯作的系统（数据库、API、机器⼈控制器）
+⼀次调⽤分五步。出问题时，先判断卡在其中哪⼀步：
+1. 发现：客⼾端询问服务端有哪些能⼒，服务端返回清单；
+2. 成形：模型从清单中选择⼯具并填写参数；
+3. 发送：客⼾端按协议格式把调⽤发出去；
+4. 执⾏：服务端鉴权、校验并实际执⾏。这⼀步失败是常⻅情况；
+5. 回灌：结果或错误返回客⼾端，进⼊模型上下⽂，开始下⼀轮。
+对应的时序如下（GitHub 会渲染；若看不到图，按上⾯五步阅读）：
+此处在 Markdown 版本中是⼀张 mermaid 图，PDF 中不渲染；请参考本节上⽅的架构图。
+===== PAGE 6 =====
+第 2 步有⼀个容易被忽略的细节：模型是照着清单选的。⼯具名称、描述和参数说明写得是否清楚，直接决定
+它选得对不对。⼯具的 description ⾯向模型，它的内容决定模型如何判断，这⼀点在 §3 会反复出现。
+0.5 服务端提供的三类原语
+原语 由谁决定是否使
+⽤
+含义 ⽰例
+tools 模型 可执⾏的函数：读取实时数据，或改变外部状
+态
+send_email 、
+move_pose_linear
+resources 应⽤（宿主） 只读数据，可被挂进上下⽂ ⼀份⽇志、⼀张表
+prompts ⽤⼾ 预置的指令模板，通常是界⾯上的斜杠命令 /总结这份周报
+可以⽤⼀句话记忆：tools 负责执⾏，resources 负责读取，prompts 负责提问⽅式。
+此外还有两个进阶原语（sampling、elicitation），⽤于服务端反向请求模型或⽤⼾，本次⽤不到。
+0.6 协议格式与传输⽅式
+MCP 使⽤ JSON-RPC 2.0，报⽂就是普通 JSON：
+// 客⼾端：有哪些⼯具？
+{"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}}
+// 服务端：⼯具清单（模型看到的就是这⾥的 name / description / inputSchema）
+{"jsonrpc": "2.0", "id": 2, "result": {"tools": [
+  {"name": "read_temperature",
+   "description": "返回某城市当前温度（摄⽒度）",
+   "inputSchema": {"type": "object",
+                   "properties": {"city": {"type": "string"}},
+                   "required": ["city"]}}
+]}}
+// 客⼾端：执⾏
+{"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+ "params": {"name": "read_temperature", "arguments": {"city": "beijing"}}}
+承载这些报⽂的传输⽅式有两种，业务消息在 initialize  握⼿之后才开始收发：
+传输⽅式 运⾏⽅式 适⽤场景
+stdio 客⼾端把服务端作为⼦进程启动，通过标准输⼊输出
+传递 JSON
+本机、单⽤⼾，配置最简单；多数客⼾端只
+⽀持这⼀种
+Streamable
+HTTP
+服务端常驻，客⼾端通过 HTTP POST 访问⼀个 URL
+（可带 SSE 流）
+跨机器、多客⼾端、需要鉴权；Prime Lite
+采⽤这⼀种
+===== PAGE 7 =====
+0.7 设计⼯具接⼝时的六个常⻅问题
+这⼀节解释这 24 个⼯具为什么⻓成现在这样。你们现在是使⽤者，后续如果要⾃⼰封装服务端，这些问题都
+会遇到。
+⼀、只把已有 API 包⼀层，往往不好⽤。 Agent 的⾏为是⾮确定性的，底层接⼝如果缺少过滤、分⻚、排序
+这类确定性⽀持，数据量⼀⼤就容易出错。因此这⾥提供的是“下发⽬标加轮询进度”，⽽不是⼀次性返回整
+条轨迹。
+⼆、数据格式模型读不懂，等于没有。 ⼀个只返回 PDF 的⽂档服务，对模型⼏乎没有⽤处。因此相机⼯具直
+接把重新编码后的图像交给你（尺⼨可⾃⼰选），⽽不是抛出⼀段原始码流。
+三、安全要在设计时考虑。 能连上就能操作，因此需要鉴权、最⼩权限和审计。这⾥的做法是 Bearer token
+加⽩名单：例如 launch_policy  只能启动注册表内的模型，不能执⾏任意命令。
+四、错误信息要让模型看得懂。 直接抛出堆栈，模型只能道歉；说明原因和下⼀步，模型才可能调整。因此
+所有⼯具统⼀返回 {"ok": false, "reason": "..."} ，不抛异常。
+五、⼯具并⾮越多越好。 每个⼯具的描述都会占⽤上下⽂，数量过多时模型容易选错。因此这 24 个⼯具按⽤
+途分组，每组适⽤范围明确（⻅ §3）。
+六、本地与远程是两种部署形态。 本机 stdio 速度快、隔离好；远程 HTTP 便于共享和扩容，但要处理⽹络与
+鉴权。这⾥选择远程⽅式，因为⼀台机器⼈需要多个客⼾端连接。
+0.8 ⼩结
+真实世界（数据库、⽂件系统、机器⼈本体）
+      ▲ 读写
+MCP 服务端：把能⼒封装为 tools / resources / prompts，负责鉴权、校验与执⾏
+      ▲ JSON-RPC（stdio 或 Streamable HTTP）
+宿主应⽤与客⼾端：发现⼯具、执⾏调⽤、把结果放回上下⽂
+      ▲ 上下⽂
+模型：决定下⼀步是调⽤⼯具、修改参数，还是结束
+三点结论：
+1. Agent 由模型加⼀个“观察、决定、执⾏、回灌”的循环构成；
+2. MCP 把循环中的执⾏环节标准化：能⼒可发现、调⽤有格式、结果有约定；
+3. ⼯具描述是给模型看的说明书，写得好不好直接影响它的选择。
+0.9 落到 Prime Lite
+以上是通⽤知识。对应到 Prime Lite，情况要简单⼀些。
+服务端代码已经写好（就是开发包⾥的 lite_ws/src/lite_mcp_server ），但需要你们⾃⼰在这台 PC 上把它
+跑起来，不是开机就有。启动后它是⼀个名为 motion_server  的节点，把查看状态、获取图像、测量深度、
+下发运动⽬标、切换策略封装成 24 个 tools。你们不需要实现服务端，只需要作为宿主应⽤和客⼾端接⼊。
+===== PAGE 8 =====
+于是⼯作集中在两件事上：
+1. 连上它（§2）；
+2. 在 §0.1 的循环⾥，⽤这 24 个⼯具实现任务逻辑（§4 提供了可直接套⽤的⽰例）。
+接下来两章分别说明系统结构与连接⽅式。
+1. 系统结构
+1.1 概览
+⼀台双臂、带三路相机的移动操作机器⼈。底层是⾃研运控（MIT 与 CSP 两类控制器，100 Hz 插值升频）；上
+层可以接多种策略模型，例如 OpenPI、Diﬀusion Policy（DP）、ACT、GR00T、PhysBrain VLA；同时⽀持
+录制 LeRobot 格式的数据。LeRobot 是开源⼯具链与数据格式标准，本⾝不是某个策略模型。
+MCP server 处在“⼈和 Agent 的指令”与“机器⼈ 30 Hz 动作流”之间。
+⽤ §0.4 的说法：② 层的 Agent 是宿主应⽤与客⼾端，③ 层的 motion_server  是服务端，这条连接是这台机
+器⼈对外的唯⼀⼊⼝。
+1.2 分层结构
+① 交互应⽤层
+各队⾃⾏开发的前端：任务描述、状态展⽰、按钮
+（主办⽅不提供参考实现）
+② 编排调⽤层
+数据算⼒编排（ckpt 管理 / 在线数据）
+本体技能编排：有限状态机 / Agent
+③ 策略⽣成层
+训练与数据⼯具：OpenPI · LeRobot · GR00T · PhysBrain VLA
+裁决器（谁在产⽣指令）· 遥操：ArucoUMI / VR / 同构
+MCP 插值器（≈0.01 Hz 指令 → 30 Hz 动作流）← 本仓库落地
+数据录制：RoboDriver
+④ 运动控制层
+关节透传 · 末端柔顺（阻抗）+ IK（MoveIt → Pinocchio）
+底盘运控 · 插值升频 100 Hz
+⑤ 硬件抽象层
+MIT：zero_torque / hold / tracking 三路相机（头部可选 RealSense，带深度）
+CSP：monitor / hold / tracking 仿真接⼝：RoboTwin2.0、SAPIEN
+MCP tools（20 个⼯具）
+你在这⾥
+图 1 Prime Lite 分层结构
+===== PAGE 9 =====
+图中 ③ 层的 LeRobot 属于训练与数据⼯具链，负责数据格式、采集与训练流程，它本⾝不是某⼀个策略模
+型。 OpenPI、GR00T、PhysBrain VLA 是模型或模型框架；Diﬀusion Policy、ACT 是可以在这⼀⽣态下训练
+的⼩型策略模型。
+mermaid 版本（GitHub 会⾃动渲染）：
+此处在 Markdown 版本中是⼀张 mermaid 图，PDF 中不渲染；请参考本节上⽅的架构图。
+1.3 各层职责与参与范围
+层 职责 是否需要参与
+① 交互
+应⽤层
+⾯向⼈的前端：任务描述、状态展⽰、操作按钮 需要。在 MCP 之上⾃⾏开发（⽹⻚、语⾳、命令⾏
+均可），我们不提供参考实现
+② 编排
+调⽤层
+Agent 或状态机把任务拆成步骤，通过 MCP 调⽤⼯具
+（§0.4 的宿主应⽤与客⼾端在这⼀层）
+需要，这是主要⼯作
+③ 策略
+⽣成层
+训练与加载模型；裁决当前由谁产⽣指令；把低频指
+令插值为 30 Hz（服务端在这⼀层）
+仅通过⼯具间接使⽤，例如 launch_policy
+④ 运动
+控制层
+把⽬标转换为电机指令：限速、逆解、柔顺、100 Hz
+升频
+不需要，但会受其限速约束
+⑤ 硬件
+抽象层
+电机控制器、相机驱动、仿真后端 不需要
+概括地说，需要关⼼的是两件事：② 层下发什么指令，以及 ① ⾄ ⑤ 层中哪些约束会导致指令被拒绝。
+1.4 为什么需要独⽴的服务进程
+原因是频率不匹配。
+Agent 的节奏由事件驱动：⼀次⼯具调⽤之后可能间隔数百毫秒到数秒，约 0.01 ⾄ 1 Hz。运控要求每 33 毫
+秒收到⼀帧⽬标（30 Hz），并且超过 60 毫秒没有新帧就会判定超时并原地保持（DWELL）。
+如果让 Agent 直接产⽣这 30 Hz 的流，⽹络抖动和调⽤延迟会⽴刻反映为动作卡顿：⽇志上看是机器⼈⼀顿
+⼀顿，实际原因是没有进程按时下发⽬标。
+因此中间放了⼀个常驻进程：
+Agent ──MCP──► motion_server（常驻节点）
+                  ├─ 把⼀个⽬标插值为 30 Hz 的⼩步序列
+                  ├─ 每⼀拍只做不阻塞的⼯作（⽹络与规划在别处完成，结果排队等待取⽤）
+                  ├─ 先校验⽬标（越界或超范围时当场拒绝，并说明原因）
+                  └─ 决定这⼀拍的动作来⾃ Agent 指令还是某个学习策略
+最后⼀条就是架构图中的裁决器：同⼀时刻只有⼀个来源在下发指令。因此不需要担⼼⾃⼰的指令和其他策略
+互相冲突，这由服务端统⼀处理。
+===== PAGE 10 =====
+回到 §0.1 的循环：⼯具调⽤⾛到“执⾏”这⼀步就返回了，返回的是⽬标已被接受，不是动作已完成。真正
+的 30 Hz 流在服务端内部继续运⾏。下发⽬标与确认到位是两件事：前者是⼀次⼯具调⽤，后者靠轮询
+get_status （§3.2）。
+1.5 术语表
+术语 说明
+MCP 模型调⽤⼯具的标准协议。这⾥⽤它将机器⼈能⼒封装为 24 个函数
+Tool 可被模型调⽤的函数，包含名称、参数、返回值以及给模型看的说明
+末端 ⼿部：腕部法兰与夹⽖尖。位姿由位置 (x, y, z) 与姿态（四元数）组成
+关节空间、笛卡尔空间 前者直接给出 7 个关节⻆，后者给出⼿部位置与姿态
+逆解 已知⼿部位姿反算关节⻆，由运控层完成
+策略、VLA ⽤数据训练的模型，输⼊画⾯与指令，输出动作。VLA 指 Vision-Language-Action
+遥操 ⼈通过 VR、主从臂或标记带着机器⼈运动，主要⽤于采集数据
+rad、四元数 ⻆度单位，1 rad 约 57 度；qx, qy, qz, qw  表⽰姿态，⻓度必须为 1
+2. 连接与配置
+这⼀节配置的是 §0.4 中的两样东西：你们的客⼾端（宿主应⽤加连接）与传输⽅式。服务端运⾏在这台 PC
+上，采⽤ Streamable HTTP；连接所需的是你们⾃⼰设定的地址与 token。
+2.1 ⽹络
+PC 的 IP 由各队⾃⾏设定，你们的开发机也有⾃⼰的 IP，两者必须互通。最简单的判断是执⾏ ping <PC 的
+IP> 。通了再往下⾛；不通先解决这⼀层，不要急着调代码。
+2.2 使⽤现成客⼾端
+Claude Desktop、Cline、Continue ⼀类客⼾端⼤多只⽀持 stdio，⽽这⾥的服务是 HTTP，中间需要⼀个桥
+接⼯具，常⽤的是 mcp-remote ：
+===== PAGE 11 =====
+{
+  "mcpServers": {
+    "prime-lite": {
+      "command": "npx",
+      "args": [
+        "-y", "mcp-remote",
+        "http://<PC 的 IP>:8765/mcp",
+        "--header", "Authorization: Bearer <你们设定的 token>"
+      ]
+    }
+  }
+}
+Claude Desktop 写⼊ claude_desktop_config.json ，Cline、Continue 写⼊各⾃配置中的
+mcpServers ；
+部分新版客⼾端⽀持直接填写远端地址，那样不需要桥接，填 URL 与 header 即可；
+配置完成后重启客⼾端，确认能列出⼯具。看到 capabilities 、get_camera_image  等名称即表⽰连接
+成功。
+接⼊后建议先调⽤ capabilities() ，⼀次性确认连接状态与当前可⽤能⼒。
+2.3 使⽤ Python 客⼾端
+需要⾃⼰写 Agent 的⾛这条路（开发包已经把 mcp  SDK 装好了，不⽤再装）：
+import asyncio, json
+import httpx2                                    # mcp 2.x 的 HTTP 依赖
+from mcp import ClientSession
+from mcp.client.streamable_http import streamable_http_client
+URL, TOKEN = "http://<PC 的 IP>:8765/mcp", "<你们设定的 token>"
+async def main():
+    headers = {"Authorization": f"Bearer {TOKEN}"}
+    async with httpx2.AsyncClient(headers=headers, timeout=15.0) as http:
+        async with streamable_http_client(URL, http_client=http) as streams:
+            async with ClientSession(streams[0], streams[1]) as s:
+                await s.initialize()
+                print([t.name for t in (await s.list_tools()).tools])
+                # 每个⼯具都返回 JSON ⽂本，json.loads 后即可使⽤
+                caps = json.loads((await s.call_tool("capabilities", {})).content[0].text)
+                print("模式:", caps["available_modes"], "frame:", caps["pose_frame"])
+                await s.call_tool("arm", {"confirm": True})     # 开始接受运动指令
+                await s.call_tool("move_joints_linear",
+                                  {"named": {"left_elbow_pitch": 0.3}, "speed_scale": 0.2})
+asyncio.run(main())
+如果使⽤ mcp 1.x，⼯⼚函数名为 streamablehttp_client(url, headers={...}) ，返回值多⼀个元素，其
+余相同。也可以直接使⽤ examples/hackathon_probe.py ，该脚本兼容两个版本，且只读。
+===== PAGE 12 =====
+2.4 使⽤ curl 检查连接
+排查连接问题时，curl 最直接：
+curl -sS -X POST http://<PC 的 IP>:8765/mcp \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json, text/event-stream' \
+  -H 'Authorization: Bearer <token>' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' -D -
+结果判读：
+返回 200 且响应头含 Mcp-Session-Id ，说明连接正常；
+返回 401 或 403，说明 token 不正确，这是协议层的校验；
+连接失败或超时，检查地址、端⼝与⽹段。
+如果仍然不通，按“地址与端⼝、token、⽹段”三项依次核对。
+3. ⼯具参考
+按 §0.5 的分类，这 24 个全部属于 tools，resources 与 prompts 尚未暴露。capabilities().tools  只列运
+动、状态、相机、深度这四组；策略组的六个⼯具不在其中—— 它们有没有注册，取决于是否配置了
+policy_registry_file 。因此“读取状态”和“让机器⼈运动”在协议层⾯是同⼀件事：⼀次⼯具调⽤。
+每个⼯具的“局限”⼀节请⼀并阅读。按 §0.4 第 2 步，那是模型判断是否可⽤、能否成功的依据，也常常是
+它拒绝指令的原因。
+3.1 总表
+组 ⼯具 说明 备注
+会
+话
+capabilities 本机⽀持的接⼝、维度、frame、限速 建议第⼀个调⽤
+会
+话
+arm 开始接受运动指令 需要 confirm=true
+会
+话
+disarm 停⽌接受新指令，保留会话 不会主动停⽌运动
+会
+话
+stop 停⽌下发、取消规划、解除 arm 之后需重新 arm
+会
+话
+hold 冻结当前输出，保持 arm 之后可以继续下发
+状
+态
+get_joint_state 关节⻆度、速度、⼒矩，附 age_s 单位 rad 与 m
+===== PAGE 13 =====
+组 ⼯具 说明 备注
+状
+态
+get_ee_state 末端位姿与差分估计的速度 数据来⾃ TF
+状
+态
+get_gripper_state 夹⽖开度 抓取后⽤于确认
+状
+态
+get_status arming、轨迹进度、规划状态、下游状
+态
+最常使⽤
+视
+觉
+get_camera_image 头部、左腕、右腕最新⼀帧 ⻅ §3.2
+深
+度
+get_depth_image 头部 RealSense 触发⼀帧深度，可附带
+点云
+需 RealSense 头部，⻅ §3.4
+深
+度
+get_point_at_pixel ⼀个 RGB 像素 → 相机坐标系下的三维
+点
+需 RealSense 头部，⻅ §3.4
+运
+动
+move_joints_linear 关节空间等速插值 最稳定，建议先⽤它
+运
+动
+move_pose_linear 位置直线与姿态 slerp 仅限⼩范围
+运
+动
+move_pose_global MoveIt 规划后重定时 异步执⾏，适合⼤范围
+夹
+⽖
+set_gripper 把夹⽖开到指定开度（⽶） 限速斜坡；接触会停，但⾛ abort（⽆预
+载）
+夹
+⽖
+open_gripper 全开 不⽤记 0.047 这个常量
+夹
+⽖
+close_gripper 闭合到接触即停，留亚毫⽶预载 抓取⽤它
+策
+略
+list_policies ⽩名单、进程状态、当前 prompt ⻅ §3.5
+策
+略
+policy_health 探测推理服务是否存活 启动后轮询
+策
+略
+launch_policy 启动⼀个已注册的策略服务 需要 confirm=true
+策
+略
+stop_policy 停⽌该服务 会先交还控制权
+策
+略
+set_active_policy 交出或收回关节通道 需要 confirm=true
+策
+略
+set_policy_prompt 下发⼦任务描述 下⼀个动作块⽣效
+===== PAGE 14 =====
+返回值只有两种形态：成功为 {"ok": true, ...} ，被拒为 {"ok": false, "reason": "..."} 。reason
+是英⽂句⼦，写明原因与建议的下⼀步。⼯具不会抛出异常。
+3.2 状态与图像
+capabilities() ：先确认它能做什么。 关键字段：
+rate_hz 、available_modes （pose  或 joints ）、pose_frame 、limits 、armed ；
+interfaces ：当前真的能⽤的运动接⼝。pose_global  只在规划后端就绪时出现，后端没起来就不列出
+来；
+planning ：{backend, state, ready, detail, checked_at} ，state  取 ready 、starting 、
+unavailable 、unknown ；
+cameras ：每路相机⼀个条⽬，外加 service_available （视觉服务是否连上）与 detail （不可⽤原
+因）。 视觉服务没接上时是 service_available: false  加原因，不是空对象；
+tools ：运动、状态、相机、深度四组的实际⼯具名。不含策略组六个，那组看
+policy_registry_file 。
+get_status() ：确认当前在执⾏什么。 常⽤字段如下：
+{"ok": true, "status": {
+  "armed": true, "stopped": false, "mode": "joints",
+  "plan":      {"progress": 0.42, "remaining_s": 1.8},   // 当前轨迹
+  "planning":  {"arm": "left", "elapsed_s": 2.1},        // ⾮空表⽰正在规划
+  "last_plan_error": null,                                // 规划失败的原因
+  "downstream": {"available": true, "state": "TRACKING"} // 运控层状态
+}}
+轮询该接⼝⽐猜测动作是否完成更可靠：plan.progress  到 1.0 表⽰已到位。
+get_joint_state()  与 get_ee_state() ：两种视⻆的当前状态。 前者返回关节量（rad 与 m），后者返回末
+端位姿（world_root  坐标系下）以及⼀个差分估计的速度。注意“估计”⼆字：它由相邻两帧 TF 相减得
+到，抖动明显，不宜当作标定后的传感器数据使⽤。
+get_camera_image() ：获取图像。
+{"camera": "head",          // 也可取 all / left / right / wrist_left / wrist_right
+ "max_width": 1280,         // 默认按原始 720p 返回，不缩放；想省上下⽂传 640，0 也等于不缩放
+ "quality": 75,             // 30 ⾄ 95
+ "wait_s": null,            // 最多等多久拿到⼀帧“够新”的；默认取节点配置（约 2 秒）
+ "rotate_deg": 0,           // 腕部相机为侧装，需要摆正时填 90
+ "save_path": ""}           // 可选：同时保存到磁盘
+返回内容为⽂本加⼀张图像。⽂本⾥有三个不同的时间⼝径：age_s （这⼀帧离现在多久）、 latency_ms
+（这⼀次服务往返）、waited_s （整个调⽤实际耗时，失败时也会带上）， 外加原始尺⼨与返回尺⼨；图像直
+接交给模型。
+===== PAGE 15 =====
+这⼀版取图是按需请求-应答：每次调⽤向视觉服务发⼀次抓帧请求，服务端只缓存相机流的最新⼀帧，不在
+MCP 侧推流。由此有四条使⽤要点：
+拿到的是“服务端缓存的最新帧”，不是零延迟画⾯；age_s  超过 0.5 秒就要谨慎，场景可能已经变了；
+服务不可达或画⾯停了，调⽤直接失败并给出原因，不会拿⼀张旧图充数；
+默认不缩放（原⽣ 720p 原样返回），只有 quality  会重新编码。想省上下⽂传 max_width=640 ；要最⾼
+细节⽤ max_width=0  配 quality=95 ；
+camera="all"  会依次抓三路，三张之间相差⼏百毫秒，属于正常；服务报某路不可⽤时，该路出现在
+errors  ⾥，不会返回⿊图。
+get_gripper_state() ：抓取后确认结果。
+{"ok": true,
+ "travel_m": 0.047,
+ "grippers": {"left": {"opening_m": 0.0123, "opening_fraction": 0.26}}}
+opening_m  为单指位移，单位⽶；gap_m  是两指之间的净开⼝。除此之外还会返回指令侧的状态：
+"command": {"left": {"mode": "contact", "phase": "contact", "target_m": 0.0,
+                     "commanded_m": 0.0126, "measured_m": 0.012, "effort": 0.08,
+                     "contact_m": 0.012, "contact_gap_m": 0.024,
+                     "contact_cause": "no-follow", "held": true,
+                     "preload_released": false, "aborted": null}}
+phase  的取值：
+phase 含义 你该做什么
+idle 还没收到过指令 正常
+moving 斜坡还在⾛（张开约 5 mm/s，闭合约 3
+mm/s，全开约 9 秒）
+等，别急着发下⼀条
+contact 判定接触，退回并只留约 0.6 mm 预载 看 contact_m  与 held  判断是否
+夹到
+done 到达⽬标开度，没有碰到东西 空夹，或已张开到位
+aborted 守护触发（位移不跟随或⼒矩越界） 看 aborted  的原因，多半是夹空了
+或卡住
+no_feedback  /
+stale_feedback
+没有夹⽖反馈，或反馈超龄，斜坡冻结 查 /joint_states ，别反复重试
+held  是“接触开度超过 4 mm”的启发式（空夹时两指互抵，终点约 1 mm），⽤来区分“夹到东西”和“夹
+空”。 其余⼏个字段：contact_cause  说明接触是怎么判出来的（no-follow  指位移不跟随），
+contact_gap_m  是接触时的净开⼝，preload_released  为 true 表⽰预载因⼒矩越界被撤掉了。 读数仍然是
+位置，不是⼒：接触⼒由运控层的 gripper_torque_limit  兜底。
+===== PAGE 16 =====
+3.3 运动与夹⽖
+⼏条共同规则：同⼀时刻只保留⼀个⽬标；速度只能降低（speed_scale  取 0.05 ⾄ 1.0）；单条轨迹最⻓ 30
+秒；expires_s  到点会冻结并计数。动作到位后仍按 30 Hz 重发最后⼀个⽬标，否则下游 60 毫秒即判定超
+时。
+move_joints_linear() ：最稳定的⽅式。
+{"named": {"left_shoulder_pitch": -0.3, "left_elbow_pitch": 0.6},  // 推荐按名称传⼊
+ // 也可以 "positions": [16 个数]（顺序错误会导致碰撞，⻅ §3.6）
+ "speed_scale": 0.3,     // 0.05 ⾄ 1.0，只能更慢
+ "duration_s": null,     // 可选：最短时⻓
+ "expires_s": null}      // 可选：到该时刻仍未⾛完则冻结
+返回 {"ok": true, "status": {...}} 。该调⽤不等待动作完成，进度通过 get_status  查看。
+move_pose_linear() ：⼩范围调整。 位置⾛直线、姿态做 slerp，逆解由运控完成。
+{"arm": "left", "x": 0.32, "y": 0.02, "z": 0.19,
+ "qx": 0, "qy": 0, "qz": 0, "qw": 1,   // 单位四元数
+ "speed_scale": 0.2}
+该接⼝有⼀条硬限制：⽬标与当前末端的距离超过 0.15 ⽶或姿态偏差超过 0.60 弧度（约 34 度）时会被拒
+绝。原因是这条路径是笛卡尔直线，没有路径规划，跨度⼤时可能碰撞或⽆法到达。更远的⽬标请使⽤
+move_pose_global 。
+move_pose_global() ：⼤范围移动，异步执⾏。
+{"arm": "right", "x": 0.55, "y": -0.20, "z": 0.30, "qx": 0, "qy": 0, "qz": 0, "qw": 1,
+ "speed_scale": 0.5}
+调⽤会⽴即返回 {"ok": true, "status": {"planning": {...}}} ，之后在后台进⾏：
+规划中（旧轨迹冻结，机器⼈保持不动）
+   ├─ 成功：按限速⾃动下发，plan.progress 从 0 增⻓到 1
+   ├─ 失败或超时（10 秒）：写⼊ get_status().last_plan_error，机器⼈不动
+   └─ ⼜下发了新⽬标：旧请求按 request_id 丢弃
+因此不要在调⽤后⽴即下发下⼀个⽬标，应先轮询 get_status 。该接⼝只⽀持单臂。
+夹⽖：三个⼊⼝，按⽤途选。
+{"arm": "left", "opening_m": 0.045}   // set_gripper：⽶，单指；0 为闭合，0.047 为全开
+{"arm": "left"}                        // open_gripper：全开，不⽤记常量
+{"arm": "left", "min_opening_m": 0.0}  // close_gripper：闭到接触即停，可设下限
+三个⼯具都是限速斜坡 + 守护，调⽤⽴刻返回，动作在 30 Hz 流⾥推进，进度看 get_gripper_state ：
+===== PAGE 17 =====
+open_gripper ：张开速度约 5 mm/s，全⾏程约 9 秒。急不得，别⽤循环反复重发；
+close_gripper ：闭合更慢（约 3 mm/s），靠“指令继续推进但实测位移跟不上”这个机械事实判接
+触， 命中后⽴刻退回并只保留 0.6 mm 预载；min_opening_m  可以设⼀个下限，避免夹坏薄⽚；
+set_gripper ：你明确知道要多⼤开度时⽤（按物体宽度半开、预先张开）。它也会在接触时停， 但⾛的
+是 abort 分⽀：不保留预载、held  恒为 false。适合“把⽖停在⼀个已知开度”，不适合抓取。
+抓取请⽤ close_gripper ，不要⽤ set_gripper(arm, 0.0)  代替：后者会把⽬标设成完全闭合， ⼀直顶着
+物体直到守护触发。
+还有两点容易忽略：
+夹持⼒不在这⼀层。它由运控的 gripper_torque_limit  兜底，这⾥没有⼒度参数；
+斜坡需要新鲜的夹⽖反馈。反馈缺失或超龄时斜坡会冻结（stale_feedback ），宁可不夹也不闭眼压，
+这时该去查反馈链路，⽽不是重试。
+3.4 深度测距（需 RealSense 头部）
+这两个⼯具在启动时就注册，capabilities().tools  ⾥能看到；但要真正取到数据，节点必须按 RealSense
+头部启动 （head_camera:=realsense ）。头部是普通 USB 相机时，每次调⽤都会返回⼀条 not a
+RealSense  的英⽂报错， 写明该怎么改（不是把⼯具藏起来）。
+get_depth_image(include_points=False, voxel_m=0.0, timeout_s=0.0, inline_preview=True) ：⼀帧
+深度。
+深度图的原始数值对模型没有意义，所以返回的是“统计 + 彩⾊化预览图 + 落盘路径”： min_m  / max_m  /
+mean_m  / median_m 、valid_ratio 、png_path 、preview_path 。 include_points=true  时再触发⼀次点
+云，额外给 points （点数）、pcd_path 、bbox_m  与 centroid_m  （点云在链路上有⼏ MB，默认关闭）。
+get_point_at_pixel(u, v, window_px=1, search_radius_px=0, timeout_s=0.0,
+inline_preview=True) ：⼀个像素的三维位置。
+给彩⾊图上的像素坐标（u  列、v  ⾏，从 0 开始、左上⻆为原点），返回的是平铺的字段： x 、y 、z  是该
+点在相机光学坐标系下的位置（单位⽶，x 向右、y 向下、z 向前）， depth_m  是实测深度，valid_pixels  是
+参与计算的有效像素数，spread_m  是窗⼝内的深度离散度， used_u  / used_v  是实际取⽤的像素（开了
+search_radius_px  时可能偏离你给的点）， marker_path  是带⼗字标记的预览图。window_px  取⼀⼩块做
+中值，可以降噪。
+两条限制值得记住：
+它依赖主动红外⽴体，玻璃、镜⾯、纯⿊和强反光表⾯测不到深度；读数低于约 0.3 ⽶会标记为可疑；
+⼀个像素只是⼀次测量。窗⼝跨过物体边缘时会把两个⾯混在⼀起，此时 spread_m  会明显变⼤，应该换
+点或缩⼩窗⼝。
+典型⽤法：先⽤ get_camera_image  找到物体在图像⾥的位置，再⽤ get_point_at_pixel  拿到它的三维坐
+标， 把“往下 3 厘⽶”换成“降到物体上⽅ 2 厘⽶”。
+===== PAGE 18 =====
+3.5 策略接管（进阶）
+先明确预期：两天内从头训练⼀个 VLA 并不现实。这⼀量级的模型需要⼏⼗到上百⼩时的⽰教数据，覆盖多
+视⻆与多种物体，训练通常需要多块数据中⼼级显卡排队数⼩时以上，不是靠熬夜能弥补的差距。
+两天内更可⾏的是⼩⼀号的模仿学习模型，例如 Diﬀusion Policy（DP）或 ACT：⼏⼗条⽰教、单张消费级显
+卡、数⼩时训练，配合“粗定位交给模型、最后 2 厘⽶⽤⼿写代码”的混合⽅式，是这类⽐赛中较常⻅的⽅
+案。
+在决定做策略之前，建议先⾃评三个维度。任⼀维度明显不⾜，就不宜把两天押在上⾯。
+维度 需要回答的问题 不⾜的表现
+算⼒ 有⼏张什么型号的卡、能独占多久、排队需要多久 ⼀张卡还要与其他训练任务争⽤
+数据 能采集多少条⽰教、同⼀任务的⼀致性如何、相机视⻆是否⾜够 只有⼗⼏条，且每次摆位都不同
+验证时间 训练之外留了多少时间在真机上调试 训练完直接上场，没有调参与失败预案
+如果已经有可⽤的 checkpoint，或者只想接⼊⼀个现成服务，⼯具⽤法如下：
+list_policies() ：列出已注册的 checkpoint 及其状态（stopped 、running 、external ）和当前
+prompt；
+launch_policy(name, confirm=true) ：启动推理进程，不等待就绪；
+policy_health(name) ：轮询到 ok: true  才算启动完成；
+set_policy_prompt("抓起红块") ：下发⼦任务描述，下⼀个动作块⽣效；
+set_active_policy(name, confirm=true) ：把关节通道交给模型；set_active_policy("")  收回。
+策略⽣效期间，6 个动作⼯具（三条运动接⼝与三个夹⽖⼯具）都会被拒绝，返回信息会提⽰先调⽤
+set_active_policy('') 。这是设计如此：⼀条通道只允许⼀个写⼊⽅。stop 、hold 、disarm  始终可⽤。
+3.6 单位、顺序与坐标系
+项⽬ 正确做法
+关节顺序 16 维顺序为左臂 7 个、右臂 7 个、左⽖、右⽖（附录 A）；不确定时使⽤ named  传⼊
+单位 关节⽤ rad，夹⽖与位移⽤ m。夹⽖使⽤⽶，不是 0 ⾄ 1 的归⼀化值（0 为闭合，0.047 为全开）
+坐标系 位姿均在 world_root  下；qx, qy, qz, qw  为单位四元数，需要归⼀化
+速度上限（本机默认值）：线速度 0.05 ⽶每秒，⻆速度 0.5 弧度每秒，关节 0.5 弧度每秒。speed_scale  只能
+在此基础上降低。
+===== PAGE 19 =====
+4. 常⽤操作⽰例
+以下⽰例都是 §0.1 循环的⼀次具体展开：观察、决定、执⾏、再次观察。把这些 call(...)  换成由模型决
+定，就得到⼀个完整的 Agent。
+⽰例假设已经调⽤过 arm(confirm=True) ，且 capabilities()  中存在对应接⼝。
+⽰例 1：只读⾃检
+caps   = call("capabilities")
+status = call("get_status")
+joints = call("get_joint_state")
+ee     = call("get_ee_state")
+img    = call("get_camera_image", camera="head", max_width=480)
+判断标准：age_s  均较⼩（⼩于 0.2 秒）；cameras  中头部 available  为 true；interfaces  包含计划使⽤
+的接⼝。
+⽰例 2：关节预位
+call("arm", confirm=True)
+call("move_joints_linear",
+     named={"left_shoulder_pitch": -0.2, "left_elbow_pitch": 0.5,
+            "right_shoulder_pitch": -0.2, "right_elbow_pitch": 0.5},
+     speed_scale=0.2)
+wait_until_done()          # 轮询 get_status，直到 status.plan.progress 为 1.0
+⽰例 3：⼩范围微调
+ee = call("get_ee_state", arm="left")["arms"]["left"]
+x, y, z = ee["position"]
+call("move_pose_linear", arm="left", x=x, y=y, z=z - 0.03,        # 向下 3 厘⽶
+     qx=ee["orientation"][0], qy=ee["orientation"][1],
+     qz=ee["orientation"][2], qw=ee["orientation"][3],
+     speed_scale=0.15)
+要点是使⽤当前位姿加⼩偏移，不要凭空写绝对坐标。
+⽰例 4：⼤范围移动
+call("move_pose_global", arm="right", x=0.55, y=-0.2, z=0.3,
+     qx=0, qy=0, qz=0, qw=1, speed_scale=0.5)
+while True:
+    st = call("get_status")["status"]
+    if st["planning"]:          time.sleep(0.2); continue
+    if st["last_plan_error"]:   raise RuntimeError(st["last_plan_error"])
+    if (st["plan"] or {}).get("progress", 0) >= 1.0: break
+    time.sleep(0.2)
+===== PAGE 20 =====
+⽰例 5：抓取⼀次（闭合交给 close_gripper ）
+call("open_gripper", arm="left")                     # 全开，约 9 秒⾛完
+call("move_pose_linear", arm="left", ...)            # 移到物体上⽅
+call("move_pose_linear", arm="left", ...)            # 下降 2 ⾄ 3 厘⽶
+call("close_gripper", arm="left")                    # 接触即停，只留 0.6 mm 预载
+time.sleep(2.0)                                       # 闭合是斜坡，不是瞬间
+g = call("get_gripper_state")["command"]["left"]
+print("阶段:", g["phase"], "接触开度:", g.get("contact_m"), "夹到了吗:", g.get("held"))
+call("move_pose_linear", arm="left", ...)            # 抬起
+判断⽅式：phase  变成 contact  且 held  为 true，说明两指之间确实有东西；phase  是 done  且开度接近
+0， 说明夹空了。要保证不夹坏薄⽚，传 min_opening_m 。
+⽰例 6：⽤深度把"往下 3 厘⽶"换成"到物体上⽅ 2 厘⽶"
+# 先看图，确定物体在彩⾊图上的像素坐标 (u, v)
+img = call("get_camera_image", camera="head", max_width=640)
+pt  = call("get_point_at_pixel", u=320, v=240, window_px=3)   # 取 3x3 窗⼝做中值
+print("深度:", pt["depth_m"], "离散度:", pt["spread_m"], "有效像素:", pt["valid_pixels"])
+z_cam = pt["z"]                                               # 相机光学坐标系下的 z（沿光轴，⽶）
+ee = call("get_ee_state", arm="left")["arms"]["left"]
+call("move_pose_linear", arm="left", x=ee["position"][0], y=ee["position"][1],
+     z=ee["position"][2] - (z_cam - 0.02),                     # 到物体上⽅ 2 厘⽶
+     qx=ee["orientation"][0], qy=ee["orientation"][1],
+     qz=ee["orientation"][2], qw=ee["orientation"][3], speed_scale=0.15)
+注意坐标系的区别：get_point_at_pixel  给的是相机光学坐标系（x 右、y 下、z 前）， move_pose_linear
+要的位姿在 world_root  下。上⾯的写法只⽤它的 z 分量（沿光轴的深度距离）， 在头部正对⼯作区时⾜够；
+需要严格换算时应先做坐标变换，不要直接把相机坐标当世界坐标⽤。
+⽰例 7：接⼊学习策略
+call("launch_policy", name="pi05_lite", confirm=True)
+while not call("policy_health", name="pi05_lite")["ok"]:
+    time.sleep(2)
+call("set_policy_prompt", "pick up the red block")          # ⼦任务描述
+call("set_active_policy", name="pi05_lite", confirm=True)   # 交出关节通道
+...                                                         # 观察执⾏情况
+call("set_active_policy", "")                               # 收回控制权
+call("stop_policy", name="pi05_lite")                       # 释放显存
+5. 安全与多机隔离
+5.1 安全边界
+1. 不 arm 不动。arm(confirm=true)  是服务端的开关，它保证的是有⼈确认过，不能保证安全。
+===== PAGE 21 =====
+2. 服务端只做平滑，不做兜底。限幅与关节限位在运控层；MCP 这⼀层只负责插值、限速与超时冻结。不
+要把它当作安全装置。
+3. 被拒是保护机制。超范围、缺少反馈、模式不匹配时，服务端会当场拒绝并说明原因，不会勉强执⾏。
+4. 没有急停兜底。Lite 是 3D 打印样机，⽬前既没有物理急停按钮，也没有实现软件急停。能⽴刻停⽌它的
+是断电。因此速度要从⼩开始，⼈不要站在运动范围内，电源开关放在⼿边。
+5. stop()  不等于停住。它停⽌下发、取消规划并解除 arm；下游会按⾃⼰的超时策略保持或 DWELL。
+5.2 DDS 域号：多队同⽹时的隔离
+每队⾄少⼀台 Lite，不是共⽤。但各队的机器⼈、PC、开发机与路由器都在同⼀张局域⽹内，⽽ ROS 2 默认
+通过 DDS 组播⾃动发现节点：同⼀⽹段、同⼀ domain 下的所有节点会互相可⻅。
+后果是"串台"：ros2 node list  中出现其他队伍的节点，ros2 topic list  中出现其他机器⼈的话题。轻
+则⽇志被⼲扰、调试时连错对象；重则当两队使⽤同名话题时（例如
+/lite_move_controller/joint_target 、/lite_move_controller/enable 、/lite_mcp/stop ），⼀条指令
+可能被发送到其他队伍的机器⼈上，或者⾃⼰的 stop  停掉了别⼈正在执⾏的动作。这属于安全问题，不能当
+作⼩⿇烦处理。
+开发包已经把这件事做成了脚本，不要⾃⼰ export  ⼀个随⼿挑的数字。 约定是⼀个组⼀个域：
+组 1 2 3 4 5 6 7 8 9 10
+域 11 12 13 14 15 16 17 18 19 20
+./tools/select_domain.sh      # 只需⼀次：选本组域号，结果写进 tools/domain.env
+./tools/install_env.sh        # 只需⼀次：写进 ~/.bashrc，之后新终端⾃动⽣效
+source tools/env.sh           # 当前终端⽴即⽣效
+echo $ROS_DOMAIN_ID           # ⾃检：应当是本组约定的 11..20 之⼀
+tools/env.sh  会把 ROS_DOMAIN_ID （优先读 tools/domain.env ）、ROS_HOME 、⼯作区与 ROS 环境⼀并配
+好；域号没设它会直接报错并退出，⽽不是默默挤在域 0 上——这是有意为之。
+⼏条经验：
+同⼀组的 PC 与开发机⽤同⼀个域号；不同组必须不同；
+改域号后重启所有 ROS 进程，包括 MCP server、运控与相机。中途改会出现⼀半节点在旧域的情况；
+⾃检：ros2 node list  只应显⽰本队的节点。出现陌⽣名称时先怀疑域号冲突；
+不想改 shell 配置的话，每个终端⼿动 source tools/env.sh  也可以；./tools/install_env.sh --
+remove  可撤销写⼊；
+ROS_LOCALHOST_ONLY=1  能让节点只在本机发现，但那样开发机就连不到 PC，除⾮全部程序都跑在 PC
+上。
+5.3 拒绝原因的常⻅形式
+reason  中出现下列内容时，基本可以判断原因：
+===== PAGE 22 =====
+reason  中的关键词 含义 处理⽅式
+requires confirm=true 未显式确认 补上 confirm: true
+no ... channel wired 本机未开启该接⼝ 查看 capabilities().available_modes
+farther than 0.15 m  或
+0.6 rad
+触发位姿直通的⼩范围限制 改⽤ move_pose_global ，或拆成两步
+policy '...' drives the
+joint channel
+策略正在占⽤通道 先调⽤ set_active_policy("")
+not answering  或 is not
+running
+推理服务未启动 调⽤ launch_policy  并轮询
+policy_health
+no frame  或 reach the
+node first
+相机没有数据 查看 capabilities().cameras
+no state provider 本机未接⼊状态源 联系⼯程师，与你们的代码⽆关
+planner_unavailable 规划后端没起来（缺
+lite_moveit2  或
+move_group  未启动）
+起规划，或⽤
+planner_autostart:=true ；①② 仍然可
+⽤
+not a RealSense 头部不是 D435i，深度⼯具拿不
+到数据
+换真实感头部，或改⽤ get_camera_image
+frame service  相关报错 单帧视觉服务没起来或超时 确认 lite_frame_service  在跑、服务名与
+参数⼀致
+6. 故障排查
+遇到问题时，先做三件事：
+1. 读 reason 。被拒时它写明了原因与建议的下⼀步，这不是异常，是专⻔返回给模型的信息；
+2. 调⽤ get_status() ，确认当前在执⾏什么、卡在哪⼀步、last_plan_error  是什么；
+3. 取⼀张图像。get_camera_image  通常⽐任何推测都直接。
+这三步不⾜时，使⽤ ROS 2 的常规⼿段：ros2 node list 、ros2 topic list 、ros2 topic echo 、ros2
+topic hz ，以及节点⽇志。仍⽆法定位再联系维护者，并附上这三步的结果，⽐只描述“它不动”更有帮
+助。
+7. 选题建议
+⽤ §0.1 的循环来拆题⽐先想题⽬更有效：先确定观察⼿段（状态还是图像）、再确定决策者（模型还是规
+则）、最后确定收尾与失败处理（超时怎么办、被拒怎么办）。
+===== PAGE 23 =====
+⽐较可⾏的⽅向：
+1. ⾃然语⾔任务编排：把“把⽅块放进盒⼦”拆成预位、对准、夹取、抬起、放置，全过程⽤状态与图像闭
+环；
+2. 基于图像的决策：⽤ get_camera_image  判断物体在左还是右、是否被遮挡，据此选择⼿臂；
+3. 抓取策略对⽐：对同⼀物体⽐较⼀步闭合与分两步逼近的成功率，并记录每次的最终开度；
+4. 安全监督器：监控 get_status  与图像，发现异常时调⽤ hold()  或 stop() 。这对应设计模式中的
+guardrail 或 supervisor：决策与执⾏分离，⻛险动作由监督⽅处理；
+5. 语⾳或⽂本驱动的技能库：把常⻅动作封装为带校验的技能函数（预位、抓取、放置、递送），通过语⾔
+调⽤；
+6. 深度辅助定位：⽤ get_point_at_pixel  测出物体三维位置，把固定偏移换成按实测距离下落，抓空率会
+明显下降；
+7. 策略与⼿写编排混合：模型负责粗定位，⼿写代码负责最后 2 厘⽶的精细对准。
+不建议的⽅向：
+修改运控参数、修改限幅、绕过 arm ；
+要求 5 厘⽶每秒以上的速度，或超出范围的⼤跨度运动；
+让模型在⽆⼈看管时⻓时间连续运⾏；
+追求开环的毫⽶级精度，应先做闭环再谈精度。
+8. 延伸阅读
+想了解 参考
+24 个⼯具的完整参数、返回值、局限
+与适⽤场景
+mcp_usage.md
+设计取舍（仲裁、异步规划、失败语
+义）
+DESIGN.md
+与其他包（运控、MoveIt、策略、视
+觉）的关系
+lite_ws/src/lite_mcp_server/README.md
+策略层抽象，⽤于接⼊其他模型 dcpolicy （lite_abstract_policy_source ）
+MCP 协议规范 https://modelcontextprotocol.io
+Agent 设计模式（§0 的来源） Agentic Design Patterns 第 10 章，https://github.com/evoiz/Agentic-
+Design-Patterns
+===== PAGE 24 =====
+附录 A：16 维关节顺序
+序号 名称 单位 说明
+1 left_shoulder_pitch rad 左肩前抬
+2 left_shoulder_roll rad 左肩外展
+3 left_shoulder_yaw rad 左肩旋转
+4 left_elbow_pitch rad 左肘
+5 left_wrist_yaw rad 左腕偏航
+6 left_wrist_roll rad 左腕翻滚
+7 left_wrist_pitch rad 左腕俯仰
+8 ⾄ 14 right_* rad 与左侧对应
+15 left_gripper m 左夹⽖单指位移（0 ⾄ 0.047）
+16 right_gripper m 右夹⽖单指位移（0 ⾄ 0.047）
+附录 B：不经过 MCP 的两条通道
+/lite_mcp/status ：ROS 话题，JSON，2 Hz，与 get_status()  同源，可⽤ ros2 topic echo  查看；
+/lite_mcp/enable 、/lite_mcp/stop ：ROS 服务，等价于 arm(confirm=true)  与 stop() 。
+联系维护者时直接说明这两个名称，可以省去⼀半沟通成本。
+本⽂档由 Lite 事业部维护，版本 1.1（2026 年 11 ⽉）。英⽂版⻅ hackathon_guide.en.md ，PDF 按线下（邮
+件附件）分发。 如需修改，建议先 fork 后⾃⾏调整，再把结果发给维护者；不建议直接向本仓库提交。

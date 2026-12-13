@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "_note": "D1-D3 尚未现场标定：坐标保持 null 且全部 disabled，禁止直接用于真实规划。标定后填入 world_root 米制坐标、放置区域与 calibration_revision。",
+  "frame": "world_root",
+  "units": "m",
+  "calibration_revision": null,
+  "stations": [
+    {
+      "drop_id": "D1",
+      "label": "交付区 D1",
+      "priority": 1,
+      "enabled": false,
+      "center_xy_m": null,
+      "drop_region_m": null,
+      "station_pose_m": null,
+      "reachable": null,
+      "occupancy": "unknown",
+      "capacity": 1
+    },
+    {
+      "drop_id": "D2",
+      "label": "交付区 D2",
+      "priority": 2,
+      "enabled": false,
+      "center_xy_m": null,
+      "drop_region_m": null,
+      "station_pose_m": null,
+      "reachable": null,
+      "occupancy": "unknown",
+      "capacity": 1
+    },
+    {
+      "drop_id": "D3",
+      "label": "交付区 D3",
+      "priority": 3,
+      "enabled": false,
+      "center_xy_m": null,
+      "drop_region_m": null,
+      "station_pose_m": null,
+      "reachable": null,
+      "occupancy": "unknown",
+      "capacity": 1
+    }
+  ]
+}

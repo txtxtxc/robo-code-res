@@ -1,0 +1,84 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "zones/1 —— 阶段 → 走廊（安全门的区域配置）",
+  "type": "object",
+  "required": [
+    "phases"
+  ],
+  "properties": {
+    "schema": {
+      "const": "zones/1"
+    },
+    "source": {
+      "type": "string"
+    },
+    "note": {
+      "type": "string"
+    },
+    "phases": {
+      "type": "object",
+      "description": "PICK/CARRY/PLACE 给 corridor（机器人要扫过的带）；HANDOVER 给 allowed（人允许伸手的区域）",
+      "properties": {
+        "PICK": {
+          "type": "object",
+          "properties": {
+            "corridor": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "minItems": 4,
+                "maxItems": 4
+              }
+            }
+          }
+        },
+        "CARRY": {
+          "type": "object",
+          "properties": {
+            "corridor": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "minItems": 4,
+                "maxItems": 4
+              }
+            }
+          }
+        },
+        "PLACE": {
+          "type": "object",
+          "properties": {
+            "corridor": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "minItems": 4,
+                "maxItems": 4
+              }
+            }
+          }
+        },
+        "HANDOVER": {
+          "type": "object",
+          "properties": {
+            "allowed": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "minItems": 4,
+                "maxItems": 4
+              }
+            },
+            "require_robot_still": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
+    "cfg": {
+      "type": "object"
+    }
+  },
+  "description": "所有矩形都是归一化坐标 [x0,y0,x1,y1]，与分辨率无关。cfg 可覆盖 confirm_frames/release_frames/cooldown_s/dwell_escalate_s/caution_frac/block_frac。"
+}

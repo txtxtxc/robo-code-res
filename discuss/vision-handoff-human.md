@@ -1,151 +1,148 @@
-# 视觉模块交接说明（给语音组 / 调度组）
+# 视觉模块交接说明（给语言模块 / 调度 / 执行）
 
-> 版本 v0.1　更新 2026-12-10 23:20　作者：视觉组
-> 目的：让你知道**视觉模块现在能做到什么、做到什么程度、需要你配合什么**，方便你提协作方案。
-> 一句话：**视觉负责回答"访客用手指的是哪一项饮料"，不负责回答"要几瓶"。**
+> 版本 v0.2　更新 2026-12-11　作者：视觉组
+> 目的：让语言模块及其 agent 在不读源码的前提下，准确知道**视觉现在能做什么、接口怎么调、边界在哪**。
+> 机器可读版：[vision-handoff-agent.json](vision-handoff-agent.json)（v0.2，内容与本文同源）。
 
----
-
-## 1. 模块做什么
-
-访客用手指桌面上三张饮料商标卡中的一张 → 视觉给出"哪一张" → 调度把它和语音的"数量/修改/取消"合并。
-
-```
-访客：说"这个来两份" + 手指向绿色卡
-语音：utterance="这个来两份"，Intent{kind:pointing, quantity:2}
-视觉：status=unique, brand=雪碧, evidence{指尖=(686,361), 卡心=(736,403)}
-调度：合并 → 复述"您要两份雪碧，对吗？"
-```
-
-**分工红线**：视觉从不修改数量、从不确认订单、从不发起追问；它只输出"哪一项 + 有多确定"。
+**一句话**：视觉负责"**供帧**"和"回答这一帧里指尖指的是哪张饮料卡、证据有多可靠"，外加"放物区哪格空"。**不碰数量、订单、复述、PhysBrain 请求和机械臂运动。**
 
 ---
 
-## 2. 已经做完并且验证过的（可以当作事实）
+## 0. 与 v0.1 的差异（12-10 → 12-11）
 
-| # | 能力 | 证据 |
-|---|---|---|
-| 1 | 三张固定饮料卡（可口可乐/雪碧/芬达）稳定定位 | 三次运行结果完全一致：面积 9024 / 10176 / 15712，中心 (355,412)(736,403)(998,406) |
-| 2 | 校准机制：每组数据先给一张**空白对照帧**（无手），记录卡片完整面积与位置 | `--calib` 参数，已用于 24 张实测 |
-| 3 | 指尖检测：MediaPipe HandLandmarker，21 个手部关键点，取 **8 号点（食指指尖）** | 装了 `mediapipe 0.10.35` + `hand_landmarker.task`（7.5MB） |
-| 4 | 判定：**指尖落在卡片框内 → 直接判那张**；框外才用"最近卡心 + 距离门限" | 四态输出见第 3 节 |
-| 5 | 24 张手持样张实测 | **23 张 unique，1 张 unknown**（test14 手被画面上沿切断）；人工核对后 test15 由雪碧修正为芬达 |
-| 6 | 离线可跑、无网络依赖 | 24 张判定耗时 **9.1 秒**（单核 CPU） |
-| 7 | 证据可靠性标记 | 指尖 y 明显高于卡片带时置 `tip_reliable=false` 并给 `tip_warning`，表示"答案可能是猜的" |
-
-**四态**（`status`）：
-
-| 值 | 含义 | 调度该怎么反应 |
-|---|---|---|
-| `unique` | 明确指到某一张 | 采用该品牌 |
-| `ambiguous` | 两张卡太接近/证据冲突 | 追问用户 |
-| `unknown` | 看不到手 / 指在卡片区外 | **不要猜**，让用户重指或复述 |
-| `error` | 图片读不了、校准无效等硬故障 | 报警，**不能**当成"没识别到物品" |
+| 变化 | 说明 |
+|---|---|
+| 新增联动入口 `VisionLink` | `zhike/vision/link.py`，语言模块直接函数调用，不再解析 CLI 文本 |
+| 帧有身份证 | frame_id / image_sha256 / 宽高 / 不可变文件；错帧、错哈希会被你们的 Agent 自动拒收 |
+| `tip_reliable` 全分支必带 | 框内命中=true；越界/没手=false；不再存在"缺字段"的返回 |
+| 错误语义拆分 | 没手/指太偏 = `unknown`；模型缺失/图片坏/分辨率不符/会话无效 = `error` |
+| 新增会话与放物区 | `--init`（自动识别或 `--manual-cards` 手工框卡）+ `--session` 判定 + `--check-slots` 空占检查 |
+| 字段对齐语言侧 | 联动输出统一为 `target_name` / `target_id`（target_id = 菜单卡号，不是实物瓶） |
 
 ---
 
-## 3. 还没做 / 没验证的（重要，别当成已有能力）
+## 1. 现在能做什么（已实现并验证）
 
-1. **真机头部相机没接过**。现在跑的是手机拍的照片。真机的图要走 MCP `get_camera_image`，返回的是 0–1000 归一化坐标，需要一个换算适配层（按推断已准备好思路，未实测）。
-2. **PhysBrain 没接入**。它可能给"某个物体的 2D 点"，但坐标编码（原图像素 / 0–1000）**尚未确认**，不能拿它当稳定输入。
-3. **只支持"指尖指向"**，不识别挥手、点头、摇头、身体朝向。
-4. **菜单最多验证到 3 项**。4 项以上没压测过，逻辑上支持（最近邻），但精度未测。
-5. **不支持"从我左边第二个"这类相对描述**，那属于访客视角解析，当前没有做。
-6. **手必须基本完整地出现在画面里**。手腕在画外、只剩几根手指时（样张 test14），关键点模型认不出，只能返回 `unknown`——这是正确行为，不是缺陷。
-7. **指尖标记偶发偏移**：手在极端角度时，模型可能把手指中段当成指尖（样张 test16，偏了约 120px）。此时结果仍给出，但 `tip_reliable=false`，下游应结合复述确认使用。
+| # | 能力 | 用法 | 证据 |
+|---|---|---|---|
+| 1 | 会话初始化：空白帧 → session.json（三张卡位置/品牌映射/放物区/调参），自动识别失败可手工框定，附机位健康 warnings | `--init 空白.jpg --save-session session.json [--slot …] [--manual-cards "…"]` | SETUP.md §3b/3c；机位换景只需重跑一次 |
+| 2 | 单帧/批量指向判定：逐帧重新定位卡片（抗机位漂移），框内优先 + 最近卡心 + 距离门限 | `--session session.json --image 单张.jpg` 或 `--batch 目录 --out 目录` | 24 张样张：23 unique / 1 unknown（test14 手被画面切断，属正确弃权） |
+| 3 | 放物区空/占检查：与空白帧差分，返回每格状态与建议位 | `--session session.json --check-slots 当前帧.jpg [--prefer leftmost]` | 合成用例：空→全 empty；占用→建议下一个空位；全占→null |
+| 4 | 联动入口 `VisionLink`：登记不可变帧、按时间窗取帧、单帧判定并输出 Agent 契约字典 | `zhike/vision/link.py`（见 §2） | 与语言 Agent 端到端测试 5 项全过 |
+| 5 | 错误语义：硬故障不伪装成"没手" | 判定函数与 VisionLink 统一执行 | 分辨率不符→`error`；无手→`unknown`（测试覆盖） |
+| 6 | 自测与回归：`--selftest`；24 张基准批次 | 见 §6 | 基准 report.csv 复跑与 `results-final` 字节级一致 |
+
+**实测口径**：24 张手持样张约 9 秒（模型只加载一次）；会话模式与校准模式逐张一致（品牌+状态 24/24 相同）。
+**不宣称准确率**：缺少完整人工真值，只陈述"23 unique / 1 unknown"与已知修正记录。
 
 ---
 
-## 4. 请你确认的接口约定（需要你回答）
+## 2. 联动怎么调（语言 Agent 视角）
 
-### 4.1 你给视觉什么
+```python
+from zhike.vision.link import VisionLink
+from visual_language_agent import observation_from_ml   # 你们已有
 
-```json
-{
-  "utterance": "这个来两份",
-  "turn_id": "t_01",
-  "reference": {"kind": "pointing", "raw_text": "这个", "rank": null},
-  "audio_start_ms": 4200,
-  "audio_end_ms": 6100
-}
+link = VisionLink("session.json")          # 也可直接传 make_session 生成的字典
+frame = link.ingest("一帧图片路径", captured_at_ms=采集毫秒)   # 相机接入后由采集循环调用
+raw = link.resolve(frame, reference=None)  # 只判这一帧；reference 暂不参与判定
+obs = observation_from_ml(raw, frame, pending)
+agent.provide_vision(obs, frame=frame, image_bytes=link.frame_bytes(frame))
 ```
 
-- `utterance`：**完整原话**，不要被提示词改写。
-- `reference.kind`：`pointing`（这个/那个）或 `item`（明确说品牌）。
-- `audio_start_ms / audio_end_ms`：录音起止时间（毫秒，同一单调时钟）。**这是时间对齐的前提**，没有它我们只能拿"最新一帧"，容易拍到你收手之后。
+- **帧**（视觉给出）：`frame_id / camera_id / captured_at_ms / image_path / image_sha256 / width / height`。
+  文件不可变（唯一文件名落盘），不要用 `latest.jpg` 这类覆盖式路径。
+- **坐标**：`tip_px` 属于该帧**原生像素坐标**，视觉不做缩放；帧分辨率必须等于会话 `img_size`，不等时 `resolve` 直接返回 `error`。
+- **你们的保险照旧**：Agent 核对 request_id/session_id/turn_id/order_version 和 frame_id/image_sha256，旧轮次/错帧自动拒收。
+- **谁采帧**：视觉。相机接入后提供 `frames_between(人声开始ms, 人声结束ms)` 取同期帧，语言侧只需给出录音时间区间。
 
-### 4.2 视觉回你什么
+`resolve` 返回的 raw 结果字段：
 
-```json
-{
-  "schema_version": "0.1",
-  "turn_id": "t_01",
-  "status": "unique",
-  "brand": "雪碧",
-  "card_id": 2,
-  "evidence": {"tip_px": [686, 361], "card_center_px": [736, 403], "dist_px": 50},
-  "reason": "食指指尖在「雪碧」附近 50px"
-}
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `status` | unique / ambiguous / unknown / error | 四态；会话链路当前不产生 ambiguous（两卡难分时归 unknown 澄清），字段保留 |
+| `tip_reliable` | bool，**必有** | 只有 `true` 才表示证据可靠；`false` 时你们应澄清 |
+| `target_name` | str/null | 品牌名（可口可乐/雪碧/芬达），对不上你们词典时澄清 |
+| `target_id` | int/null | **菜单卡号**，不是实物瓶子 ID |
+| `tip_px` | [u, v]/null | 帧原生像素坐标 |
+| `reason` | str | 人类可读原因 |
+| `tip_warning` | str/缺省 | 可靠性告警（如"模型可能切短了手指"） |
+| `evidence` | dict/缺省 | hit（inside_bbox / nearest_axis）、card_pos_from、dist、limit 等 |
+
+四态与你们的 Agent 行为对齐：
+
+| 组合 | 你们应做的 |
+|---|---|
+| unique + tip_reliable=true | 采用该品牌 |
+| unique + tip_reliable=false | 澄清（证据是猜的） |
+| unknown | 澄清（重指或说名称） |
+| error | 报故障，不能当成"访客没指" |
+
+---
+
+## 3. 单独运行（不依赖语言模块）
+
+- 初始化：`--init 空白帧 --save-session session.json [--slot …] [--manual-cards "…"]`
+- 判定：`--session session.json --image 单张.jpg` 或 `--batch 目录 --out 目录`
+- 放物区：`--session session.json --check-slots 当前帧.jpg [--prefer leftmost]`
+- 自测：`--selftest`；基准回归：24 张批次与 `results-final/report.csv` 比对
+
+以上命令不需要语言模块、网络或机器人，可独立排错。
+
+---
+
+## 4. 还没做 / 未验证（别当成已有能力）
+
+1. **真机相机取图循环未接**（联调中）。接入后只新增采集循环，`resolve` 与契约不变。
+2. **0–1000 归一化坐标**：官方 `get_camera_image` 口径的换算未实测，换算归适配层。
+3. **实体瓶定位 / 深度 / 抓取位姿 / 交付点 D1–D3**：未实现；菜单卡号 ≠ 实物 ID。
+4. **放物区检查目前只在 CLI**，尚未并入 `VisionLink`；调度/执行需要就加。
+5. **多手、连续指向、"左边第二个"、4+ 张卡、挥手点头**：未验证。
+6. **PhysBrain 由语言侧统一调用**，视觉不碰。
+
+---
+
+## 5. 两个跨模块注意
+
+- **`.pydeps` 注入**：视觉模块导入时会向 `sys.path` 注入工作区依赖（mediapipe/numpy）。若与语言模块**同进程**运行，需要对齐依赖版本；或视觉独立进程，双方交流全部为可 JSON 序列化字典。
+- **中文路径**：MediaPipe 的 C++ 层读不了中文路径；代码已内置把模型复制到 ASCII 临时目录，调用方无需处理。
+
+---
+
+## 6. 复现命令
+
+```powershell
+# 自测（不依赖任何照片）
+python zhike/vision/menu_locator.py --selftest
+
+# 与语言模块的端到端测试（需要 transitions==0.9.3，见 visual_language_agent/requirements.txt）
+python -m unittest discover -s tests -v
+
+# 24 张基准回归
+python zhike/vision/menu_locator.py --calib vision-test-data/photos-session1/test0.jpg --batch vision-test-data/photos-session1 --out <输出目录>
 ```
-
-失败时 `brand` 为 `null`，`status` 取 `unknown` / `ambiguous` / `error`，并在 `reason` 里写原因。
-
----
-
-## 5. 我这边需要的协作项（按优先级）
-
-| # | 需要你做的 | 为什么 |
-|---|---|---|
-| 1 | **确认品类词典是这 3 个品牌，且说法唯一**（"雪碧"不会同时被说成"雪碧汽水/绿色的"） | 视觉按品牌名回报，说法不统一就对不上 |
-| 2 | **提供录音起止时间戳**（毫秒） | 决定我们用哪一帧，避免"你收手后才拍照" |
-| 3 | 告诉我 **ASR 典型延迟**（秒） | 决定我们做"边说边拍 + 缓存"还是"说完再拍" |
-| 4 | 确认 **数量与指向分离**成立：一句话里数量和指向各自独立，不要合并成一个字段 | 否则"两份"没法落在两个不同物品上 |
-| 5 | 提供**复述/追问的文案模板**（例如"您要两份雪碧，对吗？"） | 我们只回品牌，文案由你和调度定 |
-| 6 | 是否会出 **"不要两瓶，改成一瓶"** 这类修改句 | 决定我们要不要支持同一轮多次解析 |
-
----
-
-## 6. 时间表（2026-12-11 ~ 12-13）
-
-| 时间 | 里程碑 | 视觉侧交付 |
-|---|---|---|
-| 12/11 白天 | 组装、接线、基础调试 | 无（等机器通电） |
-| 12/11 晚 | 真机探针 + 采第一组真实帧 | 同一套命令跑通真图；给出标定记录 |
-| 12/12 上午 | 与语音联调接口（文字 + 图片，先不接麦克风） | 返回四态结果 |
-| 12/12 下午 | 真实录音 + 同期画面 | 时间对齐生效 |
-| 12/12 晚 | 联调闭环（不动机器人） | 目标解析 → 复述 → 确认 |
-| 12/13 11:30 | 材料提交（代码 + 说明 + 开发记录） | 测试报告与数据目录 |
-| 12/13 14:15 | 路演 8 分钟 | 真机演示 |
 
 ---
 
 ## 7. 产物位置
 
-| 路径 | 内容 | 在 GitHub 上？ |
+| 路径 | 内容 | 在仓库？ |
 |---|---|---|
-| `zhike/vision/menu_locator.py` | 全部代码（定位 + 校准 + 指尖 + 判定 + 批量） | ✅ 有 |
-| `zhike/vision/SETUP.md` | 安装/自检/跑判定的逐条说明，含已踩过的坑 | ✅ 有 |
-| `vision-test-data/results-final/report.csv` | 24 张判定明细（状态/判定/指尖坐标） | ✅ 有 |
-| `vision-test-data/photos-session1/` | 第一组样张 25 张（1 张空白对照 + 24 张指向） | ❌ 无（被 `*.jpg` 屏蔽） |
-| `vision-test-data/results-final/*.png` | 24 张判定叠加图（绿框 = 判定的目标） | ❌ 无（被 `*.png` 屏蔽） |
-| `vision-test-data/reference-standard-logos.jpg` | 三张商标的原始对照图 | ❌ 无 |
-| `zhike/vision/models/hand_landmarker.task` | 手部模型 7.5MB | ❌ 无（按 SETUP.md 自行下载） |
-
-> ⚠️ **图片不在仓库里**：队里的 `.gitignore` 屏蔽了 `*.jpg / *.png / *.pdf`。
-> 所以你 clone 下来只能看到代码和 `report.csv`，**看不到样张和判定图**。
-> 需要看图直接找视觉组要，或者让我们单独打包发你。
-
-跑一次判定（供你复现）：
-
-```
-python zhike/vision/menu_locator.py --calib vision-test-data/photos-session1/test0.jpg --batch vision-test-data/photos-session1 --out vision-test-data/results-new
-```
+| `zhike/vision/link.py` | **联动入口 VisionLink**（帧登记/时间窗取帧/单帧判定） | ✅ 有（未提交） |
+| `zhike/vision/menu_locator.py` | 视觉本体（定位/校准/指尖/判定/会话/放物区/批量） | ✅ 有 |
+| `tests/test_vision_link.py` | 与语言 Agent 的端到端测试（5 项） | ✅ 有（未提交） |
+| `zhike/vision/SETUP.md` | 安装/自检/排错/已踩过的坑 | ✅ 有 |
+| `vision-test-data/session-demo.json` | 会话文件示例（1280×960） | ✅ 本地 |
+| `vision-test-data/results-final/report.csv` | 24 张判定基准结果 | ✅ 有 |
+| `vision-test-data/photos-session1/` | 样张 25 张（1 空白 + 24 指向） | ❌ 被 .gitignore 屏蔽 |
+| `vision-test-data/results-final/*.png` | 判定叠加图 | ❌ 被 .gitignore 屏蔽 |
+| `zhike/vision/models/hand_landmarker.task` | 手部模型 7.5MB | ❌ 按 SETUP.md 自行下载 |
 
 ---
 
-## 8. 请你给我们的建议（欢迎直接反驳）
+## 8. 待语言侧确认（问完就收敛）
 
-1. 你会怎么描述"这个"和"那个"的差别？我们目前两种都按 pointing 处理。
-2. 如果视觉说 `unknown`，你希望提醒用户说什么？（"请再指一下"还是"您要哪一款"）
-3. 数量在 3 份以上时，你希望我们只解析一次指向、还是每次都要求指向？
-4. 你那边有没有已经在用的公共字段命名？我们按你的来，避免各写一套。
+1. 录音的**人声起止毫秒**由你们提供（同一单调时钟，Windows 同机）？
+2. 联调时**是否同进程**运行语言与视觉？（同进程需对齐 numpy/mediapipe 版本）
+3. **放物区空/占**是否需要并入 `VisionLink`（供调度选落点）？
+4. `target_name` / `target_id` 是否就是最终公共字段命名？

@@ -1,0 +1,327 @@
+{
+  "schema": "dsh-handoff/1",
+  "generated_at": "2026-12-12T14:05:10+08:00",
+  "session_id": "session-eb696703-2c31-47e5-aa45-0d2f1d7460a2",
+  "session_source": {
+    "note": "该 id 是上一轮（Windows 机器）的 DSH 会话；原始记录已核验存在，可离线重放。",
+    "windows_record": "C:\\Users\\35653\\AppData\\Roaming\\tokenworks-desktop-harness\\sessions\\--C-Users-35653-Desktop-12月参赛-Mycode_Vision-robo-code-res--\\session-eb696703-2c31-47e5-aa45-0d2f1d7460a2\\session.v4.jsonl.zstd",
+    "ubuntu_record": "/media/byr812/2A04E5BB04E58A61/Users/35653/AppData/Roaming/tokenworks-desktop-harness/sessions/--C-Users-35653-Desktop-12~6708~53C2~8D5B-Mycode_Vision-robo-code-res--/session-eb696703-2c31-47e5-aa45-0d2f1d7460a2/session.v4.jsonl.zstd",
+    "decode": "zstd -d -c <上面路径> > sess.jsonl（1753 条事件，27 轮、66 条用户消息、256 次工具调用）",
+    "transcript_copy": ".session-import/transcript.md（已转成可读 md，362 KB：用户/助手原文 + 工具调用 + 结果摘要）",
+    "statistics": "会话创建 2026-12-09T22:03，末条 2026-12-12；跨 3 天、27 个 turn"
+  },
+  "repo_root": "C:\\Users\\35653\\Desktop\\12月参赛\\Mycode_Vision\\robo-code-res（Windows）＝ /media/byr812/2A04E5BB04E58A61/Users/35653/Desktop/12月参赛/Mycode_Vision/robo-code-res（Ubuntu 上同一块磁盘的挂载点）",
+  "how_to_use_this_file": [
+    "这是交接用的唯一权威状态文件；聊天记录不可依赖（session id 只能作线索）。",
+    "先读 design_intent 与 decisions，再读 code 与 commands；不要重新设计流程。",
+    "动手前先跑 commands.check 与 commands.selftest，确认环境与逻辑都完好。",
+    "改完代码必须能复现 results.expected，否则视为回归。"
+  ],
+  "project": {
+    "name": "知客具身前台机器人（Prime Lite）",
+    "event": "PHYSICAL AI · OPEN HACKATHON 2026",
+    "schedule": {
+      "2026-12-11": "组装、接线、基础调试",
+      "2026-12-12": "自主开发与调试",
+      "2026-12-13_1130": "材料提交截止",
+      "2026-12-13_1415": "路演 8 分钟展示 + 4 分钟问答"
+    },
+    "robot": "Prime Lite 双臂（左7+右7关节+2夹爪），三路相机（头部+左右腕），底盘不可移动，单臂 0.6m",
+    "control_channel": "官方 MCP motion_server：24 个工具，Streamable HTTP，arm(confirm=true) 才接受运动指令，没有物理急停",
+    "user_role": "视觉；语音/ASR 由另一位同学负责；调度与协议由第四位同学负责",
+    "user_constraints": [
+      "每轮对话只提一个问题（复杂时用问卷式多选）",
+      "只接受“一张空白帧 + 一条命令”的现场流程，拒绝每次现场调参",
+      "接下来只有 3 个环境：装机现场、答辩初审、路演现场"
+    ]
+  },
+  "design_intent": {
+    "one_liner": "视觉只回答“访客指尖指向三张饮料卡中的哪一张”，以及“三个放物区哪些是空的”；不碰数量、不碰订单、不发起追问。",
+    "pipeline": [
+      "① 空白帧 → --init → session.json（三张卡几何 + 三个放物区 + 阈值 + 空白帧路径）",
+      "② 取帧（手机照片或真机 get_camera_image）",
+      "③ MediaPipe 手部 21 关键点 → 第 8 号点=食指指尖",
+      "④ 指尖落在某卡外接框内 → 判该卡；否则取“沿排列方向的最近卡心”，超过门限则 unknown",
+      "⑤ 放物区：与空白帧做差分，区内变化率超阈值判 occupied，否则 empty；默认建议最右侧空位"
+    ],
+    "why_this_shape": [
+      "把“猜用户意图”降级为“2D 落区命中”，风险从模型能力变成阈值调参",
+      "指尖关键点与颜色/形状无关，绕开“大衣与手指同色”的死结",
+      "菜单卡用位置编号（左→右）而非色相身份，换灯光不需要重标定",
+      "放物区用差分而非物体识别，不需要知道放的是瓶子还是手"
+    ],
+    "non_goals": [
+      "不做手势语义（挥手/点头/摇头/身体朝向）",
+      "不做“从我左边第二个”这类访客视角解析",
+      "不做手眼标定、不输出 3D 抓取位姿",
+      "不复刻厂家 SDK；运动一律走 MCP"
+    ]
+  },
+  "code": {
+    "primary_file": "zhike/vision/menu_locator.py",
+    "line_count": 1567,
+    "dependencies": [
+      "numpy",
+      "Pillow",
+      "mediapipe(Tasks API, 0.10.35)"
+    ],
+    "cli_arguments": [
+      "image",
+      "point",
+      "debug",
+      "config",
+      "calib",
+      "batch",
+      "out",
+      "init",
+      "brands",
+      "save-session",
+      "session",
+      "selftest",
+      "check",
+      "mode",
+      "mp-conf",
+      "manual-cards",
+      "check-slots",
+      "slot",
+      "prefer"
+    ],
+    "key_functions": {
+      "rgb_to_hsv / color_mask": "HSV 掩膜，色相区间用度数",
+      "_components / _group_components": "连通域 + 按外接框相邻合并（商标白字会把卡片切碎）",
+      "calibrate / judge": "旧的按品牌色相校准与遮挡判定（保留可用）",
+      "find_fingertip": "solutions→tasks 双路探测；模型缓存；中文路径自动复制到 %TEMP%/dsh_models",
+      "detect_cards": "位置化识别：最大 3 块高饱和 + 完整入画 + 同一水平线，左→右编号",
+      "make_session": "生成 session.json，含 warnings 诊断",
+      "judge_with_session": "框内命中用当帧位置，最近邻用校准帧位置",
+      "parse_boxes / slot_states / pick_slot": "放物区解析、空占判定、优选最右空位"
+    },
+    "status": "全部实现并实测（含 --manual-cards 与 --check-slots）"
+  },
+  "commands": {
+    "check": "python zhike/vision/menu_locator.py --check",
+    "selftest": "python zhike/vision/menu_locator.py --selftest",
+    "init_auto": "python zhike/vision/menu_locator.py --init 空白.jpg --save-session session.json",
+    "init_manual_cards": "python zhike/vision/menu_locator.py --init 空白.jpg --manual-cards \"x0,y0,x1,y1;...\" --slot \"x0,y0,x1,y1\" --slot ... --save-session session.json",
+    "batch": "python zhike/vision/menu_locator.py --session session.json --batch 照片目录 --out 结果目录",
+    "single": "python zhike/vision/menu_locator.py --session session.json --image 单张.jpg --debug 看这张.png",
+    "slots": "python zhike/vision/menu_locator.py --session session.json --check-slots 当前帧.jpg",
+    "coords_note": "--manual-cards 与 --slot 都支持 0–1 归一化写法（换分辨率/换机位仍可用），推荐用归一化"
+  },
+  "session_schema": {
+    "keys": [
+      "ok",
+      "schema",
+      "created_at",
+      "axis",
+      "img_size",
+      "brands",
+      "cards",
+      "slots",
+      "cards_from",
+      "blank_image",
+      "tuning",
+      "warnings"
+    ],
+    "cards_item": "id / brand / bbox[4] / cx / cy / area / hue",
+    "slots_item": "id / bbox[4] / name"
+  },
+  "output_contract": {
+    "card_judgement": "{status, brand, card_id, hit(inside_bbox|nearest_axis), tip_px, tip_reliable, tip_warning?, card_pos_from, dist?, limit?, reason}",
+    "status_enum": {
+      "unique": "明确指到某卡，调度可采用",
+      "ambiguous": "两张证据接近，调度应追问",
+      "unknown": "没手/指在卡区外/手不完整，调度不得猜测",
+      "error": "读图失败或会话无效，调度应报警"
+    },
+    "slot_judgement": "{slots:[{id, bbox, changed, state(empty|occupied|invalid)}], suggest:{id, bbox}}",
+    "red_line": "视觉不改数量、不发起追问、不确认订单"
+  },
+  "environment": {
+    "windows_current": {
+      "python": "C:\\Users\\35653\\AppData\\Roaming\\tokenworks-desktop-harness\\dsh-runtimes\\dsh-primary-runtime\\dependencies\\python\\python.exe (3.12.16)",
+      "pydeps": ".pydeps/（mediapipe 0.10.35 + opencv-contrib + matplotlib）",
+      "model": "zhike/vision/models/hand_landmarker.task 7,819,105 字节",
+      "install_cmd": "python -m pip install --target .pydeps \"mediapipe>=0.10.14,<1.0\" -i https://pypi.tuna.tsinghua.edu.cn/simple --timeout 60 --retries 5",
+      "note": "必须在普通（非管理员）cmd 里装，否则其他进程读不到该目录"
+    },
+    "ubuntu_target": {
+      "install": "python3 -m pip install \"mediapipe>=0.10.14,<1.0\" -i https://pypi.tuna.tsinghua.edu.cn/simple --break-system-packages",
+      "no_venv": "按要求统一用系统 Python（MCP 指南明确不要另建 venv）",
+      "model": "7.5MB 模型被 .gitignore 屏蔽，需单独下载到 zhike/vision/models/hand_landmarker.task",
+      "model_url": "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+      "path_note": "仓库路径含中文时 MediaPipe 读不了模型，代码会自动复制到临时英文目录（已内置）",
+      "ubuntu_probe_2026_12_12": {
+        "python": "/usr/bin/python3 = 3.12.3",
+        "present": [
+          "Pillow 10.2.0",
+          "PyYAML 6.0.1"
+        ],
+        "missing": [
+          "numpy",
+          "cv2",
+          "mediapipe"
+        ],
+        "model_ok": "zhike/vision/models/hand_landmarker.task 已存在，7,819,105 字节（校验通过，无需重新下载）",
+        "conclusion": "Ubuntu 上当前跑不了 --check/--selftest，必须先装 numpy+mediapipe；模型不用再下"
+      }
+    }
+  },
+  "data": {
+    "vision-test-data/photos-session1": "25 张：test0 空白对照 + test1..24 指向（手机手持，机位各不相同）",
+    "vision-test-data/results-final": "25 个：report.csv + 24 张判定叠加图（绿框=判定目标），唯一有效基准",
+    "vision-test-data/reference-standard-logos.jpg": "三张商标原图",
+    "vision-test-data/session-demo.json": "自动 --init 产物（样例）",
+    "vision-test-data/session-manual.json": "手工框定 + 三个放物区的产物（样例，可直接复用）"
+  },
+  "results": {
+    "expected": "24 张判定：unique=23，unknown=1（test14）；--calib 与 --session 两条路径逐条一致",
+    "timing": "24 张约 9 秒（模型只加载一次）",
+    "slot_verification": [
+      "空白帧自身：三区全部 empty，suggest=3（最右）",
+      "合成一张“3 号位有瓶子”：3 号 changed=0.418 → occupied，suggest=2"
+    ],
+    "accuracy": "未评估：缺少完整人工地面真值，不要给出百分比"
+  },
+  "ground_truth_facts": [
+    "test15 真值=芬达；曾判雪碧，根因是“最近卡心”规则，已改“框内优先”修正",
+    "test16 真值=芬达；结论正确但指尖标记偏移约 120px（模型把手指中段当指尖），已加 tip_reliable=false",
+    "test11 原 unknown；--mp-conf 默认降到 0.10 后可检出，判雪碧",
+    "test14 手在画面上沿被切断（手腕在画外），unknown 是正确弃权"
+  ],
+  "decisions": [
+    "D1 双臂都用，左右分工；但 MCP“同一时刻一个目标”可能导致只能串行（未实测）",
+    "D2 用菜单卡指向代替自由手势",
+    "D3 指尖用 MediaPipe 关键点，不用差分/肤色/形状",
+    "D4 菜单卡=饮料商标，备货在下层架子",
+    "D5 视觉只输出“哪一张”，不碰数量/订单/追问",
+    "D6 先垂直切片跑通（假执行器），再换真机",
+    "D7 计划加抓取记录 + 最小安全监督器（hold() 而非 stop()）",
+    "D8 菜单卡位置化识别（最大 3 块高饱和 + 同线 + 完整入画，左→右编号）",
+    "D9 每帧重新定位卡片：框内命中用当帧，最近邻用校准帧",
+    "D10 平视视角下面积不可靠 → 面积只作兜底，主路径支持 --manual-cards 手工框定",
+    "D11 放物区用与空白帧的差分判断空占",
+    "D12 三个环境各存一份 session.json，换环境重跑 --init，不写通用自适应"
+  ],
+  "completed": [
+    "卡片定位（位置化）+ 会话初始化 + 诊断 warnings",
+    "MediaPipe 指尖（双 API 探测、模型缓存、中文路径处理、置信度可调）",
+    "框内优先 + 最近卡心兜底 + tip_reliable 可靠性标记",
+    "手工框定 --manual-cards（平视兜底）",
+    "放物区解析/空占判定/优选最右 --check-slots",
+    "24 张实测 + 人工核对后的三处修正",
+    "文档：SETUP.md、discuss/ 三份交接、决策台账",
+    "Ubuntu 适配（2026-12-12）：依赖目录按平台分（.pydeps / .pydeps-linux）、numpy/Pillow 可缺席使 --check 在裸机可用、setup_linux.sh 免 sudo 装依赖；Ubuntu 上 24 张回归与 Windows 基准逐条一致",
+    "放物区独立入口 zhike/vision/slots.py（schema slots/1，像素+归一化坐标，--selfcheck 7 项全过）",
+    "会话几何 × 分辨率加固：同宽高比自动缩放、宽高比不符直接报 error 不再静默判错；会话里的 Windows 绝对路径可按文件名重定位",
+    "备货区定位 zhike/vision/stock.py（schema stock/1）：纯视觉高饱和块+连通域+色相猜牌子（可乐2.5°/雪碧112°/芬达27.5°，色相接近时拒绝下结论），支持 --roi/--columns/--blank 差分/--selfcheck",
+    "手部关键点图 zhike/vision/hand_vis.py（schema hand/1）：21 点全量输出（归一化+像素）+ 骨架叠加图，--selfcheck 5 项通过，实测 24 张照片里的手都能画出正确骨架",
+    "安全门 zhike/vision/guard.py（schema guard/1，C 方案）：三道门=运动门(MCP get_status)×阶段门(IDLE/PREFLIGHT/MOVING/HOLD/HANDOVER/FAULT)×走廊门；PREFLIGHT 一帧即拦、MOVING 连续 3 帧才 hold、BLOCK 不自动恢复、驻留 3s 升 disarm、检测失败一律 FAULT+BLOCK；默认不发任何指令，--exec-cmd 才执行；--selfcheck 10 项通过",
+    "zones/1 契约：阶段→走廊（归一化矩形），可由 --session 自动推导，也可用 --zones 覆盖（给全流程测试标定用）；--phase-file 是调度侧可选接口，--decision-file 原子写决策供调度轮询"
+  ],
+  "pending": [
+    "真机取图接线：MCP get_camera_image → 存盘 → 同一套 --session 流程；注意推断的 0–1000 归一化坐标换算",
+    "与语音/调度联调：utterance / reference.kind / audio_start_ms / audio_end_ms → 视觉四态",
+    "安全监督器（500ms 轮询 get_status，异常 hold()）+ 抓取记录表",
+    "平视机位实测：三张卡能否同框；若不能，需支持“只认当前可见的两张”或分两次看"
+  ],
+  "pitfalls": [
+    "MediaPipe C++ 层读不了中文路径 → 自动复制模型到临时英文目录",
+    "每帧重建 Landmarker 会慢 60 倍 → 全局缓存",
+    "mediapipe 0.10.3x 没有 solutions.hands，只有 Tasks API（需 7.5MB 模型）",
+    "校准与判定统计口径必须一致（最大块 vs 区域求和会差 2 倍）",
+    "商标白字把卡片切碎且外接框重叠 → 必须按框相邻合并",
+    "面板合并间距过大会把相邻两张卡并成一张（card_merge_gap_frac=0.004）",
+    "按面积挑 3 块会选中背景杂志 → 需“完整入画 + 同一水平线”约束",
+    "管理员 cmd 装的 .pydeps 其他进程读不到 → 用普通 cmd 或用完全权限会话",
+    "命令粘成一行会让 --retries 吞掉下一个参数（invalid integer value: '5cd'）"
+  ],
+  "open_questions": [
+    "tip_reliable=false 时：照给答案加标记（A），还是直接 unknown（B）？",
+    "三个环境是否共用同一套归一化放物区坐标（可复用），还是各自一套？",
+    "平视机位下三张卡能否同框？不能的话按什么策略降级？"
+  ],
+  "workspace_state": {
+    "kept": [
+      "zhike/vision/（menu_locator.py、SETUP.md、models/hand_landmarker.task）",
+      "vision-test-data/（照片、结果、两个 session 样例、参考图）",
+      "discuss/（session-handoff.md、vision-handoff-human.md、vision-handoff-agent.json、本文件）",
+      "demo效果图/（5 张 PhysBrain 演示截图）",
+      "视觉方案探讨记录_01_事实核对与待确认.md（资料核对与决策台账）",
+      "6 份官方 PDF、README.md、.gitignore"
+    ],
+    "archived": {
+      "path": "_archive/qoder-2026-12-11/",
+      "items": [
+        "zhike/language/（整套语音模块）",
+        "visual_language_agent/（qoder 的视觉-语言 agent）",
+        "zhike/vision/link.py（联动层）",
+        "tests/（联动层测试）",
+        "robo-code-res-ctl_language.zip",
+        "语言与视觉模块联动说明.md（语音组草案，已判定不可作为依据）"
+      ],
+      "reason": "用户对昨日新增的语音/联动内容不满意，要求回到原有视觉设计；归档而非删除，可随时移回",
+      "restore": "Move-Item _archive/qoder-2026-12-11/* 回仓库根目录对应位置"
+    },
+    "large_unmanaged": [
+      "lite_hackthon_repo-main.zip：官方开发包（127MB，含 Linux 二进制）；已解压副本已删除，Ubuntu 上解压使用",
+      ".session-import/：会话导入产物（transcript.md 362KB + sess.jsonl 8.9MB），保留备用",
+      ".pydeps/：Windows 本地依赖 332MB，已在 .gitignore；.pydeps_old 已删除",
+      "工作区总体积约 795MB（.pydeps 332 + .git 172 + zip 127 + 测试数据 98 + 官方 PDF 45）"
+    ],
+    "git": {
+      "available": "git 2.56.1.windows.2（Windows）；Ubuntu 上为系统 git",
+      "head": "38a8106 整理工作区：归档语音/联动内容，补交付 JSON",
+      "head_parent": "3db9927 discuss: 标注图片与大文件不在仓库内（.gitignore 屏蔽），补充获取方式",
+      "dirty": "README.md、discuss/vision-handoff-agent.json、vision-test-data/{results-final/report.csv, session-demo.json, session-manual.json}（均未提交）",
+      "ignore_note": ".gitignore 忽略了 *.png *.jpg *.pdf .pydeps*/ models/*.task —— 换机器必须按 environment 说明重新下载模型与依赖"
+    },
+    "verified_at": "2026-12-12T14:05+08:00（Ubuntu，逐条 stat 核对：_archive/、_archive/qoder-2026-12-11/、session-manual.json、模型 7,819,105 B、menu_locator.py 1,567 行 均与本文一致；.pydeps_old 已不存在）"
+  },
+  "language_contract": {
+    "status": "仅为口径约定，具体实现已归档（_archive/qoder-2026-12-11/）",
+    "input_from_language": [
+      "utterance 完整原话",
+      "reference.kind = pointing | item",
+      "turn_id",
+      "audio_start_ms / audio_end_ms（时间对齐的前提）"
+    ],
+    "output_to_scheduler": [
+      "status（四态）",
+      "brand",
+      "card_id",
+      "evidence.tip_px / dist",
+      "tip_reliable",
+      "reason"
+    ],
+    "reason_for_timestamps": "没有录音起止时间，只能拿最新帧，容易拍到手已收回的画面"
+  },
+  "next_session_checklist": [
+    "① 跑 --check：确认 mediapipe=tasks 可用且模型 7.5MB 就位",
+    "② 跑 --selftest：必须“全部通过”",
+    "③ 跑 --session vision-test-data/session-manual.json --batch vision-test-data/photos-session1：必须 unique=23、unknown=1",
+    "④ 读 discuss/session-handoff.md 了解演化史，避免走回头路",
+    "⑤ 只做 pending 里的事，不要重构现有流程"
+  ],
+  "delivery_package": {
+    "path": "deliver/vision-pkg-2026-12-12/",
+    "zip": "deliver/vision-pkg-2026-12-12.zip（5.7 MB）",
+    "for": "接手在真机上跑图的 agent / 人工",
+    "contains": [
+      "README.md（一页速览 + 安装 + 五模块用法 + 标定 + 坑 + 报错对照）",
+      "deps.json（机器可读安装规格：步骤/源/包/模型 sha256/排错）",
+      "MANIFEST.json（20 个文件的大小与 sha256 + 入口 + 红线）",
+      "contracts/（hand-1 / slots-1 / stock-1 / guard-1 / zones-1 的 JSON Schema）",
+      "examples/（zones/status/phase 示例）",
+      "scripts/selfcheck_all.sh（五个模块一键自测）",
+      "zhike/vision/（5 个模块 + setup_linux.sh + 手部模型 7.5 MB）"
+    ],
+    "excluded_on_purpose": [
+      "vision-test-data/（98 MB 历史照片，对方有真机图）",
+      ".pydeps-linux/（依赖由 setup_linux.sh 现装）",
+      ".pydeps/（Windows 专用）",
+      "ROS 相关一切"
+    ],
+    "verified": "解压到干净目录后 selfcheck_all.sh = ALL PASS；零会话配置下 guard.py 也能出判定"
+  }
+}
