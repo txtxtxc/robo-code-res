@@ -104,6 +104,15 @@ class MockTransport(ToolTransport):
         elapsed = self._now() - target["started_ms"]
         return max(0.0, min(1.0, elapsed / float(target["duration_ms"])))
 
+    def _settle_target(self) -> None:
+        # 模拟实测位置只在模拟动作结束后到位，不用“受理”冒充物理完成。
+        if not self._target or self._target_progress() < 1.0:
+            return
+        self._joints.update(self._target.get("named") or {})
+        pose = self._target.get("pose")
+        if pose:
+            self._ee[self._target["arm"]] = dict(pose)
+
     def _settle_gripper(self, arm: str) -> None:
         entry = self._gripper_cmd[arm]
         if entry.get("phase") != "moving":
@@ -208,11 +217,13 @@ class MockTransport(ToolTransport):
             status["plan"] = None
         status["downstream"] = {
             "available": True,
-            "state": "DWELL" if self._stopped else "TRACKING",
+            "state": "DWELL" if self._stopped else "RUNNING",
+            "authorized": self._armed and not self._stopped,
         }
         return _ok({"status": status})
 
     def _tool_get_joint_state(self, args: dict, stage) -> dict:
+        self._settle_target()
         positions = [self._joints[name] for name in cm.JOINT_NAMES]
         positions.extend([self._gripper_cmd["left"].get("opening_m") or 0.0,
                           self._gripper_cmd["right"].get("opening_m") or 0.0])
@@ -227,6 +238,7 @@ class MockTransport(ToolTransport):
         )
 
     def _tool_get_ee_state(self, args: dict, stage) -> dict:
+        self._settle_target()
         arm = args.get("arm")
         arms = {arm: dict(self._ee[arm])} if arm in ("left", "right") else {
             key: dict(value) for key, value in self._ee.items()
@@ -323,11 +335,11 @@ class MockTransport(ToolTransport):
         for name, value in named.items():
             if name not in cm.JOINT_INDEX:
                 return _fail(f"未知关节名 {name}")
-            self._joints[name] = float(value)
         duration = int((stage or {}).get("sim_duration_ms") or self._timings["joint_ms"])
         failure = self._begin_target("joint", stage, duration)
         if failure:
             return failure
+        self._target["named"] = {name: float(value) for name, value in named.items()}
         self._submissions.append(
             {
                 "tool": "move_joints_linear",
@@ -356,7 +368,9 @@ class MockTransport(ToolTransport):
         failure = self._begin_target("pose_linear", stage, duration)
         if failure:
             return failure
-        self._ee[arm]["position"] = target
+        self._target.update(arm=arm, pose={"position": target,
+            "orientation": [float(args.get(k, default)) for k, default in
+                            zip(("qx", "qy", "qz", "qw"), (0, 0, 0, 1))]})
         return _ok({"status": {"accepted": True}})
 
     def _tool_move_pose_global(self, args: dict, stage) -> dict:
@@ -380,7 +394,10 @@ class MockTransport(ToolTransport):
         failure = self._begin_target("pose_global", stage, duration)
         if failure:
             return failure
-        self._ee[arm]["position"] = [float(args.get(k, 0.0)) for k in ("x", "y", "z")]
+        self._target.update(arm=arm, pose={
+            "position": [float(args.get(k, 0.0)) for k in ("x", "y", "z")],
+            "orientation": [float(args.get(k, default)) for k, default in
+                            zip(("qx", "qy", "qz", "qw"), (0, 0, 0, 1))]})
         return _ok({"status": {"accepted": True}})
 
     # ---- 夹爪工具 -------------------------------------------------------

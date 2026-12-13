@@ -44,7 +44,7 @@ def _normalize(name: str, result) -> dict:
 
     if isinstance(result, dict) and set(result) >= {"ok", "data"}:
         return {
-            "ok": bool(result.get("ok")),
+            "ok": result.get("ok") is True,
             "data": result.get("data") if isinstance(result.get("data"), dict) else None,
             "images": list(result.get("images") or []),
             "raw_content": list(result.get("raw_content") or []),
@@ -194,11 +194,15 @@ class McpDriver(DriverBase):
 
     @property
     def armed(self) -> bool | None:
-        if self._armed is None:
+        # 现场可由另一客户端 disarm/stop 或重启服务；缓存不构成当前授权。
+        self._armed = None
+        try:
             status = self.status()
             inner = status.get("status") or {}
-            if inner.get("armed") in (True, False):
-                self._armed = bool(inner["armed"])
+            if status.get("available") and type(inner.get("armed")) is bool:
+                self._armed = inner["armed"]
+        except Exception:  # noqa: BLE001 - 读不到当前授权必须拒绝派发
+            return None
         return self._armed
 
     def arm(self, confirm: bool) -> dict:

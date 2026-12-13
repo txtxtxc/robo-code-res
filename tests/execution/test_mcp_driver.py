@@ -44,6 +44,7 @@ class FakeGateway:
         self.armed = True
         self.gripper_phase = {"left": "idle", "right": "idle"}
         self.reject_motion = reject_motion
+        self.joints = {"left_elbow_pitch": 0.0, "right_elbow_pitch": 0.0}
 
     def list_tools(self):
         return [{"name": name} for name in self.tools]
@@ -57,8 +58,11 @@ class FakeGateway:
                 "armed": self.armed, "stopped": False, "mode": "joints", "planning": {},
                 "last_plan_error": None,
                 "plan": {"progress": 1.0, "remaining_s": 0.0},
-                "downstream": {"available": True, "state": "TRACKING"},
+                "downstream": {"available": True, "state": "RUNNING", "authorized": self.armed},
             }}}
+        if name == "get_joint_state":
+            return {"ok": True, "data": {"names": list(self.joints),
+                    "positions": list(self.joints.values()), "age_s": 0.01}}
         if name == "get_gripper_state":
             command = {}
             for arm in ("left", "right"):
@@ -77,7 +81,7 @@ class FakeGateway:
                 "left": {"position": [0.32, 0.10, 0.22], "orientation": [0.0, 0.0, 0.0, 1.0]},
                 "right": {"position": [0.32, -0.10, 0.22],
                           "orientation": [0.0, 0.0, 0.0, 1.0]},
-            }}}
+            }, "age_s": 0.01}}
         if name == "arm":
             if arguments.get("confirm") is not True:
                 return {"ok": False, "data": {"ok": False, "reason": "requires confirm=true"},
@@ -95,6 +99,8 @@ class FakeGateway:
             if self.reject_motion:
                 return {"ok": False, "data": {"ok": False, "reason": self.reject_motion},
                         "images": [], "raw_content": [], "error": None}
+            if name == "move_joints_linear":
+                self.joints.update(arguments["named"])
             return {"ok": True, "data": {"status": {"accepted": True}}}
         return {"ok": True, "data": {"ok": True}}
 

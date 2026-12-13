@@ -199,6 +199,12 @@ class RobotAdapter:
 
         return [dict(item) for item in self._recovered]
 
+    def confirm_dispatch_recovery(self, *, confirm: bool = False, command_ids: list[str],
+                                  review_note: str) -> dict:
+        """全新实例上的人工派发复核；不触发 arm、运动或未知命令重放。"""
+        return self.executor.confirm_dispatch_recovery(confirm=confirm, command_ids=command_ids,
+                                                      review_note=review_note)
+
     def close(self) -> None:
         if self._closed:
             return

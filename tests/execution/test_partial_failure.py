@@ -70,7 +70,7 @@ class PartialFailureTest(unittest.TestCase):
         finally:
             adapter.close()
 
-    def test_unknown_stage_marks_only_affected_task(self):
+    def test_unknown_stage_freezes_shared_target_stream(self):
         adapter, clock, config = helpers.make_adapter(
             mock={"injections": [
                 {"effect": "stall", "stage_kind": "gripper_close", "task_id": "task_green"},
@@ -82,7 +82,11 @@ class PartialFailureTest(unittest.TestCase):
             results = {item["task_id"]: item for item in final["task_results"]}
             self.assertEqual(results["task_green"]["state"], "unknown")
             self.assertEqual(results["task_green"]["error_code"], "STAGE_TIMEOUT")
-            self.assertEqual(results["task_red"]["state"], "completed")
+            self.assertEqual(results["task_red"]["state"], "unknown")
+            self.assertEqual(results["task_red"]["error_code"], "MOTION_CHANNEL_BLOCKED")
+            stages = adapter.driver.transport().submissions
+            self.assertFalse(any("lift" in str(stage["stage"]) for stage in stages),
+                             "一个夹爪状态未知时，不可继续发联合抬升或另一臂的新目标")
             self.assertEqual(final["state"], "unknown")
         finally:
             adapter.close()
