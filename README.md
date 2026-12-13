@@ -4,7 +4,7 @@
 >
 > **本仓库只包含视觉模块**（`zhike/vision/`）。语言交互、机械臂执行、调度集成由队友的分支维护，不在本仓库内。
 >
-> 一套 Python 代码同时支持 **Windows 10/11** 与 **Ubuntu 24.04**，两平台差异只有"依赖装进哪个目录"和"用哪个启动脚本"，见 §6。
+> 一套 Python 代码同时支持 **Windows 10/11** 与 **Ubuntu 24.04**，两平台差异只有"依赖装进哪个目录"和"用哪个安装脚本"，见 §6。
 
 ---
 
@@ -301,8 +301,7 @@ python3 zhike/vision/menu_locator.py --calib 空白.jpg --batch 目录 --out 输
 | :--- | :--- | :--- |
 | 依赖目录 | `.pydeps/` | `.pydeps-linux/` |
 | 安装方式 | `powershell -ExecutionPolicy Bypass -File zhike\vision\setup_windows.ps1`（§2.2） | `bash zhike/vision/setup_linux.sh`（§2.1） |
-| 启动脚本 | 根目录 `运行_标注界面.bat` / `运行_标注一张图.bat` | 命令行直接用 |
-| 交互 | 可双击 `.bat`（图形界面 / 拖图处理） | 纯命令行 |
+| 图形界面演示 | `python zhike\vision\hand_sketch_gui.py` | `python3 zhike/vision/hand_sketch_gui.py` |
 
 代码里的 `_ensure_pydeps()` 会在 `import numpy` **之前**把本地依赖目录插到 `sys.path` 最前：
 Windows 认 `.pydeps`，Linux 认 `.pydeps-linux`，**按平台只认自己那一个**。
