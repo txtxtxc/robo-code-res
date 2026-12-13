@@ -31,6 +31,8 @@ observation_ttl_ms=5000, max_tasks=20)`；客户端只需 `submit(command)`、
   task 为 `{item_id, quantity, operation}`；操作支持 `set_quantity`、`add_quantity`、
   `remove_item`。先合成为完整当前订单，再为每份物料独立生成一条 `execute_task` 命令。
   未带 operation 时视为该物品数量设定，保留其他物品。新会话从空订单开始。
+  一个周期一旦 dispatch，进入终态后下一轮新输入也从空订单开始，避免已发放物品
+  混入追加需求而重复投递；仅尚未 dispatch 的候选计划之间增删改继承整单。
 - frame：`frame_id`、64 位小写十六进制 `image_sha256`；若含 `_image: bytes` 则再次核验内容。
   本层不重复采图，也不调用视觉模型。上游 provider 必须已经验证这些元数据对应真实图像。
 - observations：列表；每条必须携带 `item_id`、`source_id`、非空字符串 `target_id`、

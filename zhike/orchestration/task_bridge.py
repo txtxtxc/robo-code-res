@@ -101,6 +101,10 @@ class TaskCoordinator:
             if isinstance(f.get("_image"), bytes) and hashlib.sha256(f["_image"]).hexdigest() != sha:
                 raise TaskBridgeError("FRAME_CONTENT_MISMATCH")
             base = self._base_order if key == self._input_key else self._order
+            # A sent cycle is never implicitly included in a new cycle: some
+            # units may already have been delivered, even after stop/failure.
+            if self._input_key in self._dispatched_inputs:
+                base = {}
             if self._session is not None and session != self._session:
                 base = {}
             order = deepcopy(base)

@@ -160,6 +160,17 @@ class TaskBridgeTests(unittest.TestCase):
         with self.assertRaises(TaskBridgeError): self.prepare()
         self.assertEqual(3, len(self.motion.sent))
 
+    def test_new_cycle_does_not_redispatch_old_items_after_control_completion(self):
+        self.motion.mode = "completed"
+        self.start(); self.c.poll(); self.c.poll()
+        self.u.update(turn_id="t2", input_revision=2, tasks=[
+            {"item_id": "water", "operation": "add_quantity", "quantity": 1}])
+        for obs in self.obs: obs["turn_id"] = "t2"
+        plan = self.prepare()
+        self.assertEqual(1, len(plan["commands"]))
+        self.assertEqual("water", plan["commands"][0]["tasks"][0]["item_id"])
+        self.assertEqual(1, plan["order"][0]["quantity"])
+
     def test_failed_reprepare_revokes_previously_confirmed_plan(self):
         plan = self.prepare(); self.c.confirm(plan["confirmation"])
         self.u["tasks"][0]["quantity"] = True
