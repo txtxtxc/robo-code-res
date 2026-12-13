@@ -204,6 +204,16 @@
       "outcome": "passed",
       "evidence": "tests/orchestration (test_state.py, test_server.py, test_links.py, test_face.py)",
       "note": "Window-placement self-check for the front screen: monitor pick priority, pin alignment with 2px tolerance, and the rule that a dropped external screen never relocates the customer UI onto the laptop panel. Reproduces the real defect where mutter re-centres the mapped 800x800 window at 880,400 on the 2560x1600 primary. Second round pins the window with fullscreen_on_monitor, drops keep_above and sends only the missing half of the correction so the fix stops provoking a new WM re-placement. Hot test on HDMI-1-0: forced windowmove recovered within 0.2s, 96s position poll showed zero drift, 60s timer tick observed (placement.source=timer), manual POST /api/placement roundtrip, demo keys still work in fullscreen, serve-only reports no-window. Offline suites are stdlib only, no robot motion, no real capture device."
+    },
+    {
+      "id": "RUN-LANGUAGE-INTEGRATION-20261213",
+      "stage": "DEV-028-L",
+      "date": "2026-12-13",
+      "kind": "offline_unit_mock",
+      "total_tests": 190,
+      "outcome": "passed",
+      "scope": "team_ctl_language",
+      "note": "Understanding122 + Ubuntu59 in personal; team expected122+68 checked separately. No real model or hardware."
     }
   ],
   "measurements": [

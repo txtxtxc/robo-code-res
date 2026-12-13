@@ -200,10 +200,16 @@ class UnderstandingAgent:
                     raise ValueError("INVALID_REMOVAL_QUANTITY")
             elif type(quantity) is not int or not 1 <= quantity <= 20:
                 raise ValueError("INVALID_QUANTITY")
-            tasks.append({"item_id": item_id, "display_name": info["display_name"],
+            task = {"item_id": item_id, "display_name": info["display_name"],
                           "quantity": quantity, "operation": change["operation"],
                           "skill": "deliver", "reference_kind": reference["kind"],
-                          "semantic_only": True})
+                          "semantic_only": True}
+            # Conditions remain part of the semantic task contract. Their presence
+            # never skips the vision checks above or grants execution permission.
+            for key in ("visual_attributes", "spatial_constraint"):
+                if key in reference:
+                    task[key] = deepcopy(reference[key])
+            tasks.append(task)
         if not tasks:
             self._ask("请明确说出需要什么物品。")
             return

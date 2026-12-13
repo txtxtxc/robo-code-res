@@ -309,6 +309,19 @@ def parse_utterance(text: str) -> Dict[str, Any]:
     if guard_problem is not None:
         return _result(text, "clarify", [], guard_problem)
 
+    # Do this before the legacy parser's item merging can collapse two instances
+    # of a category into one, or attach all colours to a single reference.
+    compound = _compound_visual_request(normalized, aliases)
+    if compound is not None:
+        return _result(text, "clarify", compound,
+                       "已保留各项需求；多个带外观或指代条件的目标需要逐项确认。")
+
+    # The current catalog has bottled water but no cups. Substring matching 水
+    # inside 水杯 must never turn an unsupported object into bottled water.
+    if re.search(r"水杯|杯子|马克杯|玻璃杯|纸杯|保温杯", lexical_text):
+        return _result(text, "clarify", [_unresolved_request(normalized, visual_attributes)],
+                       "目前物品目录不支持杯子，请先确认物品类别；已保留原始需求，不会按瓶装水处理。")
+
     if (not catalog.match_items(normalized) and not re.search(r"这个|那个|这瓶|那瓶", normalized)
             and re.search(r"太.*(?:垃圾|差)|性能|不好用|显示|识别.*(?:错|不好)", normalized)):
         return _result(text, "ignore", [], "未检测到物品任务，本句作为非任务语句忽略。")
@@ -364,6 +377,35 @@ def parse_utterance(text: str) -> Dict[str, Any]:
         return _result(text, "task", kept, "")
 
     return _result(text, "clarify", [], "没有识别到领取任务，请直接说物品名称和数量。")
+
+
+def _unresolved_request(text, attributes):
+    amounts = list(_NUMERAL_UNIT_RE.finditer(text))
+    quantity = chinese_number(amounts[0].group("num")) if len(amounts) == 1 else None
+    reference = {"kind": "unresolved", "raw_text": text}
+    if attributes:
+        reference["visual_attributes"] = attributes
+    return {"operation": "set_quantity", "quantity": quantity, "reference": reference}
+
+
+def _compound_visual_request(text, aliases):
+    # Corrections are a sequence of edits, not two requested objects.
+    if re.search(r"改成|改为|不对|取消|不要", text):
+        return None
+    clauses = [part.strip() for part in re.split(r"以及|还有|另外|和|[、，,；;]", text) if part.strip()]
+    if len(clauses) < 2:
+        return None
+    described = [bool(_extract_visual_descriptions(part, aliases)[1])
+                 or bool(re.search(r"这个|那个|这瓶|那瓶|这款|那款|这些|那些", part))
+                 for part in clauses]
+    if not any(described):
+        return None
+    changes = []
+    for clause in clauses:
+        parsed = parse_utterance(clause)
+        changes.extend(parsed["changes"] or
+                       [_unresolved_request(clause, _extract_visual_descriptions(clause, aliases)[1])])
+    return changes
 
 
 def _result(

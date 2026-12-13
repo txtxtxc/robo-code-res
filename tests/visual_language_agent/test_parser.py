@@ -175,6 +175,44 @@ class CancelAndConfirmationTests(unittest.TestCase):
 
 
 class ClarificationTests(unittest.TestCase):
+    def test_two_coloured_cups_are_preserved_without_water_inference(self):
+        result = parse_utterance("我要一个红色水杯和一个绿色水杯")
+        self.assertEqual(result["kind"], "clarify")
+        self.assertEqual(len(result["changes"]), 2)
+        for change, color in zip(result["changes"], ("红色", "绿色")):
+            self.assertEqual(change["quantity"], 1)
+            reference = change["reference"]
+            self.assertEqual(reference["kind"], "unresolved")
+            self.assertNotIn("item_id", reference)
+            self.assertNotIn("item_id_hint", reference)
+            self.assertIn("水杯", reference["raw_text"])
+            self.assertEqual(reference["visual_attributes"], {"color": [color]})
+
+    def test_same_catalog_item_with_distinct_colours_is_not_merged(self):
+        result = parse_utterance("两瓶红色的水和一瓶绿色的水")
+        self.assertEqual(result["kind"], "clarify")
+        self.assertEqual([c["quantity"] for c in result["changes"]], [2, 1])
+        self.assertEqual([c["reference"]["visual_attributes"]["color"]
+                          for c in result["changes"]], [["红色"], ["绿色"]])
+
+    def test_separate_pointing_references_remain_separate(self):
+        result = parse_utterance("我要这个和那个")
+        self.assertEqual(result["kind"], "clarify")
+        self.assertEqual(len(result["changes"]), 2)
+
+    def test_one_described_item_does_not_colour_the_other_request(self):
+        result = parse_utterance("一瓶红色的水和一份资料")
+        self.assertEqual(result["kind"], "clarify")
+        self.assertEqual(len(result["changes"]), 2)
+        self.assertEqual(result["changes"][0]["reference"]["visual_attributes"],
+                         {"color": ["红色"]})
+        self.assertNotIn("visual_attributes", result["changes"][1]["reference"])
+
+    def test_single_cup_is_not_bottled_water(self):
+        result = parse_utterance("一个红色水杯")
+        self.assertEqual(result["kind"], "clarify")
+        self.assertEqual(result["changes"][0]["reference"]["kind"], "unresolved")
+
     def assert_clarifies(self, text, keyword=None):
         result = parse_utterance(text)
         self.assertEqual(result["kind"], "clarify", msg=text)

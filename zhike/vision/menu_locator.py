@@ -679,7 +679,7 @@ def judge_by_fingertip(img_now: np.ndarray, calib: dict[str, Any]) -> dict[str, 
         if x0 - mx <= u <= x1 + mx and y0 - my <= v <= y1 + my:
             return {"hand": tip, "stickers_used": stickers, "card_pos_from": used,
                     "target_id": s["id"], "target_name": s["name"],
-                    "hit": "inside_bbox", "tip_px": [u, v],
+                    "hit": "inside_bbox", "tip_px": [u, v], "tip_reliable": True,
                     "status": "unique",
                     "reason": f"食指指尖 ({u},{v}) 落在「{s['name']}」卡框内"}
 

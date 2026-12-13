@@ -409,8 +409,8 @@ def _plan(understanding, target_observations, visitor_observation, stations_conf
             "item_id": task.get("item_id"),
             "display_name": task.get("display_name") or task.get("item_id"),
             "english_name": task.get("english_name"),
-            "visual_attributes": list(task.get("visual_attributes") or []),
-            "spatial_constraint": task.get("spatial_constraint"),
+            "visual_attributes": deepcopy(task.get("visual_attributes") or []),
+            "spatial_constraint": deepcopy(task.get("spatial_constraint")),
             "reference_kind": task.get("reference_kind") or "item",
         }
         for unit_index in range(1, quantity + 1):
@@ -425,6 +425,7 @@ def _plan(understanding, target_observations, visitor_observation, stations_conf
                                "交付点配置缺少标定版本，禁止规划。", ["calibration_revision"]))
             else:
                 observation = None
+                candidate_issue = None
                 for candidate in target_observations:
                     if not isinstance(candidate, dict):
                         continue
@@ -434,19 +435,22 @@ def _plan(understanding, target_observations, visitor_observation, stations_conf
                         continue
                     if candidate.get("unique") is not True:
                         continue
-                    observation = candidate
+                    issue, info = _evaluate_target(
+                        candidate, item, frame, config_revision, now_dt,
+                        max_observation_age_s, max_future_skew_s)
+                    if issue is not None:
+                        if candidate_issue is None:
+                            candidate_issue = issue
+                        continue
+                    observation, target_info = candidate, info
                     break
                 if observation is None:
-                    issues.append(("waiting_target", "TARGET_MISSING",
+                    issues.append(candidate_issue or
+                                  ("waiting_target", "TARGET_MISSING",
                                    f"缺少第 {unit_index} 件物品的可用唯一目标观察。",
                                    [f"target_unit_{unit_index}"]))
                 else:
                     used_targets.add(observation.get("target_id"))
-                    target_issue, target_info = _evaluate_target(
-                        observation, item, frame, config_revision, now_dt,
-                        max_observation_age_s, max_future_skew_s)
-                    if target_issue is not None:
-                        issues.append(target_issue)
                 if visitor_issue is not None:
                     issues.append(visitor_issue)
                 if not issues and target_info and visitor_info:
