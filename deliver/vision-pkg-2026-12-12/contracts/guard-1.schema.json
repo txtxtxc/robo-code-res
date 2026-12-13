@@ -1,0 +1,79 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "guard/1 —— 安全门判定",
+  "type": "object",
+  "required": [
+    "ok",
+    "schema"
+  ],
+  "properties": {
+    "ok": {
+      "type": "boolean"
+    },
+    "schema": {
+      "const": "guard/1"
+    },
+    "ts": {
+      "type": "number"
+    },
+    "phase": {
+      "enum": [
+        "IDLE",
+        "PREFLIGHT",
+        "MOVING",
+        "HOLD",
+        "HANDOVER",
+        "FAULT"
+      ]
+    },
+    "phase_source": {
+      "enum": [
+        "mcp",
+        "override",
+        "default"
+      ]
+    },
+    "gate": {
+      "enum": [
+        "CLEAR",
+        "CAUTION",
+        "BLOCK"
+      ]
+    },
+    "action": {
+      "enum": [
+        "none",
+        "slow",
+        "hold",
+        "disarm"
+      ]
+    },
+    "speed_scale": {
+      "type": "number",
+      "minimum": 0.05,
+      "maximum": 1.0
+    },
+    "reason": {
+      "type": "string"
+    },
+    "evidence": {
+      "type": "object"
+    },
+    "counters": {
+      "type": "object"
+    },
+    "zones_source": {
+      "type": "string"
+    },
+    "image": {
+      "type": "string"
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "description": "调度应按 gate 决策：CLEAR 可发指令；CAUTION 用 speed_scale 降速并且不发新的长距离指令；BLOCK 不发任何运动指令（action=hold 时要执行冻结）。action=disarm 表示升级交人。"
+}

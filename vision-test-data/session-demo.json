@@ -1,0 +1,78 @@
+{
+  "ok": true,
+  "schema": "session/1",
+  "created_at": "2026-12-11T13:27:25",
+  "axis": "x",
+  "img_size": [
+    1280,
+    960
+  ],
+  "brands": [
+    "可口可乐",
+    "雪碧",
+    "芬达"
+  ],
+  "cards": [
+    {
+      "cx": 382.246719160105,
+      "cy": 411.9002624671916,
+      "bbox": [
+        272.0,
+        368.0,
+        548.0,
+        460.0
+      ],
+      "area": 12192.0,
+      "hue": 356.8,
+      "id": 1,
+      "brand": "可口可乐"
+    },
+    {
+      "cx": 738.0345572354212,
+      "cy": 410.34557235421164,
+      "bbox": [
+        576.0,
+        364.0,
+        840.0,
+        456.0
+      ],
+      "area": 14816.0,
+      "hue": 101.7,
+      "id": 2,
+      "brand": "雪碧"
+    },
+    {
+      "cx": 997.7073170731708,
+      "cy": 404.49881982690795,
+      "bbox": [
+        852.0,
+        356.0,
+        1152.0,
+        452.0
+      ],
+      "area": 20336.0,
+      "hue": 27.3,
+      "id": 3,
+      "brand": "芬达"
+    }
+  ],
+  "tuning": {
+    "min_area_frac": 0.002,
+    "downscale": 4,
+    "dilate_iters": 2,
+    "pos_s_min": 0.45,
+    "pos_v_min": 0.25,
+    "bbox_margin_frac": 0.06,
+    "max_dist_frac": 0.6,
+    "ambiguity_band_frac": 0.15,
+    "expand_frac": 0.35,
+    "drop_min": 0.12,
+    "separation": 0.08,
+    "max_width": 1280,
+    "hand_diff_min": 0.1,
+    "hand_min_area_frac": 0.01,
+    "mp_min_conf": 0.1,
+    "card_merge_gap_frac": 0.004
+  },
+  "warnings": []
+}

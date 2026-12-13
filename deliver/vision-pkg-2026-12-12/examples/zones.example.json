@@ -1,0 +1,62 @@
+{
+  "schema": "zones/1",
+  "source": "example-derived-from-session",
+  "phases": {
+    "PICK": {
+      "corridor": [
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.2732
+        ]
+      ]
+    },
+    "CARRY": {
+      "corridor": [
+        [
+          0.0,
+          0.2732,
+          1.0,
+          0.3708
+        ]
+      ]
+    },
+    "PLACE": {
+      "corridor": [
+        [
+          0.15,
+          0.5,
+          0.86,
+          0.58
+        ]
+      ]
+    },
+    "HANDOVER": {
+      "allowed": [
+        [
+          0.0,
+          0.4955,
+          1.0,
+          1.0
+        ],
+        [
+          0.15,
+          0.5,
+          0.86,
+          0.58
+        ]
+      ],
+      "require_robot_still": true
+    }
+  },
+  "cfg": {
+    "confirm_frames": 3,
+    "release_frames": 15,
+    "cooldown_s": 2.0,
+    "dwell_escalate_s": 3.0,
+    "caution_frac": 0.01,
+    "block_frac": 0.03
+  },
+  "note": "示例：由 1280x960 的会话推导。真机请用全流程测试标定后覆盖"
+}

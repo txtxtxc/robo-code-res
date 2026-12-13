@@ -1,0 +1,103 @@
+{
+  "version": 1,
+  "default_quantity": 1,
+  "max_quantity_per_item": 20,
+  "items": [
+    {
+      "item_id": "water",
+      "display_name": "水",
+      "english_name": "water",
+      "names": [
+        "瓶装水",
+        "矿泉水",
+        "纯净水",
+        "瓶水",
+        "水"
+      ],
+      "unit": "瓶",
+      "unit_aliases": [
+        "瓶"
+      ]
+    },
+    {
+      "item_id": "paper",
+      "display_name": "纸",
+      "english_name": "paper",
+      "names": [
+        "纸质资料",
+        "资料",
+        "宣传册",
+        "传单",
+        "单页",
+        "纸"
+      ],
+      "unit": "份",
+      "unit_aliases": [
+        "份",
+        "张",
+        "套",
+        "本"
+      ]
+    },
+    {
+      "item_id": "souvenir",
+      "display_name": "纪念品",
+      "english_name": "souvenir",
+      "names": [
+        "小纪念品",
+        "纪念品",
+        "礼物",
+        "小礼品"
+      ],
+      "unit": "个",
+      "unit_aliases": [
+        "个",
+        "只",
+        "件"
+      ]
+    },
+    {
+      "item_id": "coke",
+      "display_name": "可口可乐",
+      "english_name": "coke",
+      "names": [
+        "可口可乐",
+        "可乐"
+      ],
+      "unit": "瓶",
+      "unit_aliases": [
+        "瓶",
+        "罐",
+        "听"
+      ]
+    },
+    {
+      "item_id": "sprite",
+      "display_name": "雪碧",
+      "english_name": "sprite",
+      "names": [
+        "雪碧"
+      ],
+      "unit": "瓶",
+      "unit_aliases": [
+        "瓶",
+        "罐",
+        "听"
+      ]
+    },
+    {
+      "item_id": "fanta",
+      "display_name": "芬达",
+      "english_name": "fanta",
+      "names": [
+        "芬达"
+      ],
+      "unit": "瓶",
+      "unit_aliases": [
+        "瓶",
+        "罐",
+        "听"
+      ]
+    }
+  ]
+}

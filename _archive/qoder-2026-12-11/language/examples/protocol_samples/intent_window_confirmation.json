@@ -1,0 +1,14 @@
+{
+  "schema_version": "1.0",
+  "session_id": "s_demo",
+  "turn_id": "t_demo_3",
+  "order_version": 1,
+  "ts_ms": 3000,
+  "changes": [],
+  "confirmation": "accept",
+  "confirmation_id": "confirm_1",
+  "cancel_order": false,
+  "question": null,
+  "needs_clarification": false,
+  "clarification_text": null
+}

@@ -1,0 +1,119 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "stock/1 —— 备货区物体定位",
+  "type": "object",
+  "required": [
+    "ok",
+    "schema"
+  ],
+  "properties": {
+    "ok": {
+      "type": "boolean"
+    },
+    "schema": {
+      "const": "stock/1"
+    },
+    "status": {
+      "enum": [
+        "ok",
+        "error"
+      ]
+    },
+    "img_size": {
+      "type": "array",
+      "items": {
+        "type": "integer"
+      },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "roi": {
+      "type": "object"
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "cx",
+          "cy",
+          "bbox",
+          "bbox_norm"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "cx": {
+            "type": "number"
+          },
+          "cy": {
+            "type": "number"
+          },
+          "bbox": {
+            "type": "array",
+            "minItems": 4,
+            "maxItems": 4,
+            "items": {
+              "type": "number"
+            }
+          },
+          "bbox_norm": {
+            "type": "array",
+            "minItems": 4,
+            "maxItems": 4,
+            "items": {
+              "type": "number"
+            }
+          },
+          "hue": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "label_hint": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "label_hue_dist": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "label_note": {
+            "type": "string"
+          },
+          "area": {
+            "type": "integer"
+          },
+          "from": {
+            "enum": [
+              "color",
+              "diff"
+            ]
+          }
+        }
+      }
+    },
+    "columns": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "counts": {
+      "type": "object"
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

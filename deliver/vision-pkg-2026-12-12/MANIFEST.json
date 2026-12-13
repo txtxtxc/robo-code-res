@@ -1,0 +1,190 @@
+{
+  "schema": "vision-pkg/1",
+  "name": "知客具身前台机器人 · 视觉模块交付包",
+  "version": "2026-12-12",
+  "built_from": "robo-code-res@38a8106 + 本日改动（未提交）",
+  "target": {
+    "os": "Ubuntu 24.04 x86-64",
+    "python": "3.12",
+    "camera": "头部单路 960x540"
+  },
+  "entry_points": {
+    "quick_start": "bash zhike/vision/setup_linux.sh",
+    "health_check": "python3 zhike/vision/menu_locator.py --check",
+    "selfcheck_all": "bash scripts/selfcheck_all.sh",
+    "menu_card": "python3 zhike/vision/menu_locator.py --session S --image I --debug out.png",
+    "empty_slots": "python3 zhike/vision/slots.py --session S --image I --compact",
+    "stock_shelf": "python3 zhike/vision/stock.py --image I --roi 0,0.55,1,1 --columns 3 --compact",
+    "hand_points": "python3 zhike/vision/hand_vis.py --image I --debug hand.png --compact",
+    "safety_gate": "python3 zhike/vision/guard.py --session S --image I --status status.json --compact"
+  },
+  "modules": {
+    "menu_locator.py": {
+      "schema": "menu card judgement（见 README §4）",
+      "needs": [
+        "numpy",
+        "Pillow",
+        "mediapipe"
+      ],
+      "role": "菜单卡指向判定 + 会话初始化 + 放物区（兼容旧入口）"
+    },
+    "slots.py": {
+      "schema": "slots/1",
+      "needs": [
+        "numpy",
+        "Pillow"
+      ],
+      "role": "放物区空/占判定，返回像素+归一化坐标"
+    },
+    "stock.py": {
+      "schema": "stock/1",
+      "needs": [
+        "numpy",
+        "Pillow"
+      ],
+      "role": "备货区物体定位（纯视觉，色相猜牌子）"
+    },
+    "hand_vis.py": {
+      "schema": "hand/1",
+      "needs": [
+        "numpy",
+        "Pillow",
+        "mediapipe"
+      ],
+      "role": "手部 21 关键点 + 骨架图"
+    },
+    "guard.py": {
+      "schema": "guard/1",
+      "needs": [
+        "numpy",
+        "Pillow",
+        "mediapipe"
+      ],
+      "role": "安全门：三道门 + 迟滞 + fail-safe，默认不发指令"
+    }
+  },
+  "contracts": [
+    "contracts/hand-1.schema.json",
+    "contracts/slots-1.schema.json",
+    "contracts/stock-1.schema.json",
+    "contracts/guard-1.schema.json",
+    "contracts/zones-1.schema.json"
+  ],
+  "model": {
+    "path": "zhike/vision/models/hand_landmarker.task",
+    "bytes": 7819105,
+    "sha256": "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1",
+    "note": "已随包附带，无需联网下载；若丢失可按 deps.json 里的 URL 重下"
+  },
+  "files": [
+    {
+      "path": "README.md",
+      "bytes": 16489,
+      "sha256": "0d3ee8524b464d41315271bfc133d1ec6a3496d5ddcd33690f350f63dc1b1e7b"
+    },
+    {
+      "path": "contracts/guard-1.schema.json",
+      "bytes": 1462,
+      "sha256": "8310d9c0958ef820a236fd2e09a753be7c2112b03631cce3a8b85e805878f259"
+    },
+    {
+      "path": "contracts/hand-1.schema.json",
+      "bytes": 2231,
+      "sha256": "c926e6e58b0b85f0bee5759048937a035377e13702564827419d82e432c2e87a"
+    },
+    {
+      "path": "contracts/slots-1.schema.json",
+      "bytes": 2701,
+      "sha256": "4f17db768c68c8716da308708334c5d18ff0bf1ccc5e14e55772991e2205168c"
+    },
+    {
+      "path": "contracts/stock-1.schema.json",
+      "bytes": 2193,
+      "sha256": "7787d7f351f1e0762368964a2cadca7168b5adcb5878e4cd16f24438c23ea2bd"
+    },
+    {
+      "path": "contracts/zones-1.schema.json",
+      "bytes": 2088,
+      "sha256": "996aeaae779d245264048c4e332cda43255ec600a332b70eef3ae68db6ad3606"
+    },
+    {
+      "path": "deps.json",
+      "bytes": 4380,
+      "sha256": "f340872cf8e6b3cfc3db82ee6fcf011cac2acf15262fa1019061f54f050506bc"
+    },
+    {
+      "path": "examples/phase.handover.example.json",
+      "bytes": 135,
+      "sha256": "8a1c45ac4c845384e59ce9a71d188f5396540646dcad375c671e062453e05e74"
+    },
+    {
+      "path": "examples/status.idle.example.json",
+      "bytes": 54,
+      "sha256": "b2993ae27261369036313f0c40a780b927c3fa2c78f063f359e59ba2c6014b90"
+    },
+    {
+      "path": "examples/status.moving.example.json",
+      "bytes": 120,
+      "sha256": "62846bcaa31c1c5cc46deb90f593454754fc791a94d2e6f98716dbaea3a3d1a3"
+    },
+    {
+      "path": "examples/zones.example.json",
+      "bytes": 1001,
+      "sha256": "c4356c17f5b2a6aece7805f76fcabe742df1cedaf957ece720a4ec7a9d5d6316"
+    },
+    {
+      "path": "scripts/selfcheck_all.sh",
+      "bytes": 2013,
+      "sha256": "876ccc5b0360f1a8e37746e44857567d7548296f40e10deadb54fade1a1fa045"
+    },
+    {
+      "path": "zhike/vision/__init__.py",
+      "bytes": 49,
+      "sha256": "5b9997ac1bff348e10c912eff76d645b7382efb12e00d9f65a9cd0fdd30baeda"
+    },
+    {
+      "path": "zhike/vision/guard.py",
+      "bytes": 30640,
+      "sha256": "64e80b4f100492879b3078ecaa368075247ef480b1edbd1b55cad2819928ccda"
+    },
+    {
+      "path": "zhike/vision/hand_vis.py",
+      "bytes": 13260,
+      "sha256": "18b0147ce5defaff8a6d59221dc2f6a6d7fb765c9dcee651c039012e5474ae7e"
+    },
+    {
+      "path": "zhike/vision/menu_locator.py",
+      "bytes": 79254,
+      "sha256": "905bb4274b5d8edb50aca69da447c46974fcc36f9991347a676a546d7680f61c"
+    },
+    {
+      "path": "zhike/vision/models/hand_landmarker.task",
+      "bytes": 7819105,
+      "sha256": "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1"
+    },
+    {
+      "path": "zhike/vision/setup_linux.sh",
+      "bytes": 4276,
+      "sha256": "5b5f78c0a84d703ea5adfb57a0f6d4c3f0eeae79f0153198dc479b9768d39c3e"
+    },
+    {
+      "path": "zhike/vision/slots.py",
+      "bytes": 15495,
+      "sha256": "49a87f5663d1725c88ac4e011ea1d38d920bae3accc9b8230d226fce976ecace"
+    },
+    {
+      "path": "zhike/vision/stock.py",
+      "bytes": 18671,
+      "sha256": "5b5910da02977e8a94dcc692bbaffd4deace087ed870c859e7e98072bf80b3c3"
+    }
+  ],
+  "file_count": 20,
+  "total_bytes": 8015617,
+  "red_lines": [
+    "视觉不碰运动：除 guard.py 显式 --exec-cmd 外，任何模块都不发机器人指令",
+    "永不调用 MCP stop()：它解除 armed，无刹车时关节因重力下垂（实测 ±1.5 rad）",
+    "看不见 ≠ 安全：检测失败一律按危险处理",
+    "没人工地面真值时不要宣称准确率百分比"
+  ],
+  "install_manifest": "deps.json"
+}

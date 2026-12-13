@@ -1,302 +1,240 @@
 {
-  "schema_version": "0.1",
+  "schema_version": "0.2",
   "kind": "module_handoff",
   "module": "zhike.vision",
-  "display_name": "视觉感知：菜单卡指向识别",
-  "updated_at": "2026-12-10T23:20:00+08:00",
+  "display_name": "视觉感知：菜单卡指向识别 + 帧服务",
+  "updated_at": "2026-12-11",
   "owner": "视觉组",
   "audience": [
-    "语音组",
+    "语言模块 ctl_language / UnderstandingAgent",
     "调度组",
+    "执行组",
     "其他 AI agent"
   ],
-  "purpose": "让读者在不读源码的前提下，准确知道视觉模块能回答什么问题、不能回答什么问题、以及需要对方提供什么输入。",
-  "one_liner": "视觉只回答“访客指尖指向三张饮料卡中的哪一张”，不回答数量，不修改订单，不发起追问。",
+  "purpose": "让读者在不读源码的前提下，准确知道视觉模块能回答什么问题、不能回答什么问题、接口怎么调、以及需要对方提供什么输入。",
+  "one_liner": "视觉负责供帧，并回答“这一帧里指尖指向三张饮料卡中的哪一张、证据有多可靠”，以及“放物区哪格空”；不碰数量、订单、复述、PhysBrain 请求和机械臂运动。",
   "responsibility_boundary": {
     "owns": [
-      "卡片定位",
-      "空白帧校准",
-      "指尖检测",
-      "指向判定",
-      "不确定性与失败上报"
+      "取图与不可变帧登记（frame_id/sha256/宽高/时间）",
+      "历史帧缓存接口（按时间窗取帧）",
+      "卡片定位（逐帧重定位，抗机位漂移）",
+      "指尖检测（MediaPipe 21 关键点第 8 号）",
+      "指向判定与不确定性上报（tip_reliable 全分支必带）",
+      "错误语义（硬故障与“没手”严格区分）",
+      "放物区空/占检查"
     ],
     "does_not_own": [
       "数量解析",
-      "订单版本",
-      "复述文案",
-      "追问策略",
+      "订单版本与确认",
+      "复述与追问文案",
+      "PhysBrain 请求（由语言侧统一调用）",
       "机械臂运动",
-      "物品是否还有货"
+      "实体瓶定位 / 深度 / 抓取位姿 / 交付点（尚未实现）"
     ]
   },
   "capabilities_done": [
     {
-      "id": "card_localize",
-      "what": "三张固定饮料卡（可口可乐 / 雪碧 / 芬达）位置与面积稳定检出",
-      "evidence": "三次独立运行结果一致：面积 9024 / 10176 / 15712；卡心 (355,412) (736,403) (998,406)",
-      "method": "HSV 色相区间 + 连通域 + 相邻碎块合并（商标白字会把卡片切碎）",
-      "file": "zhike/vision/menu_locator.py"
+      "id": "vision_link",
+      "what": "语言 Agent 直接调用的同帧接口，替代解析 CLI 文本",
+      "entry": "zhike/vision/link.py",
+      "class": "VisionLink",
+      "methods": {
+        "ingest": "读入图片，登记为不可变帧（唯一文件名 + sha256 + 宽高 + captured_at_ms），返回 frame 字典",
+        "frame_bytes": "返回该帧原始字节并复核 sha256（被篡改则抛错）",
+        "frames_between": "按拍摄时间窗取帧（相机接入后的主入口）",
+        "latest_frame": "最近一帧",
+        "resolve": "在该帧上跑菜单定位+指尖判定，返回契约字典",
+        "close": "释放索引"
+      },
+      "accepts_session": "session.json 路径或其字典内容；会话分辨率必须等于帧分辨率",
+      "verified_by": "tests/test_vision_link.py（5 项端到端，与语言 Agent 真实联跑，全过）"
     },
     {
-      "id": "calibration",
-      "what": "每组数据先给一张无手的空白对照帧，记录各卡完整面积与位置",
-      "how": "CLI 参数 --calib <image>",
-      "why": "没有基线就无法区分“被手遮住”和“相机移动”"
+      "id": "session_init",
+      "what": "空白帧生成会话配置：三张卡位置/品牌映射/放物区/调参，附机位诊断 warnings",
+      "how": "CLI --init <空白.jpg> --save-session session.json [--slot x0,y0,x1,y1 ...] [--manual-cards \"…;…;…\"]",
+      "notes": "自动识别失败（平视透视）时用手工框定；换机位只需重跑一次",
+      "evidence": "SETUP.md §3b/3c"
     },
     {
-      "id": "fingertip_detect",
-      "what": "检出食指指尖像素坐标（MediaPipe 手部 21 关键点中的第 8 号）",
-      "dependency": "mediapipe 0.10.35（仅 Tasks API）+ hand_landmarker.task 7.5MB",
-      "fallback_chain": [
-        "mediapipe solutions.hands",
-        "mediapipe tasks.HandLandmarker",
-        "显式报错，不静默降级"
-      ]
+      "id": "pointing_judge",
+      "what": "指尖 → 卡片判定：框内优先，框外用最近卡心 + 距离门限",
+      "how": "CLI --session session.json --image/--batch；库调用 judge_with_session(img, sess)",
+      "outputs": "unique / ambiguous / unknown / error + tip_reliable（所有分支必有）",
+      "evidence": "24 张样张 23 unique / 1 unknown（test14 手被画面切断，属正确弃权）；会话模式与校准模式 24/24 品牌+状态一致"
     },
     {
-      "id": "pointing_decide",
-      "what": "指尖横坐标 → 最近卡片；带距离门限与歧义判断",
-      "outputs": "unique / ambiguous / unknown / error"
+      "id": "slots_check",
+      "what": "放物区空/占检查：当前帧与空白帧差分，返回每格状态与建议位",
+      "how": "CLI --session session.json --check-slots 当前帧.jpg [--prefer leftmost]",
+      "outputs": "slots[].state(empty/occupied) / slots[].changed / suggestion / reason",
+      "notes": "目前只在 CLI，尚未并入 VisionLink",
+      "evidence": "合成用例：空白→全 empty；贴块→occupied 且建议下一个空位；全占→suggestion=null"
     },
     {
-      "id": "batch_eval",
-      "what": "批量跑目录并输出 CSV + 每张判定叠加图",
-      "how": "CLI --batch <dir> --out <dir>",
-      "measured": "24 张 9.1 秒（CPU，模型只加载一次）"
+      "id": "error_semantics",
+      "what": "硬故障与没手严格区分",
+      "rules": {
+        "unknown": "检测器正常工作但没检测到手 / 指尖离所有卡都太远",
+        "error": "mediapipe 不可用、模型缺失、图片损坏、帧分辨率与会话不符、会话配置无效"
+      },
+      "verified_by": "tests/test_vision_link.py：分辨率不符→error；空白帧→unknown"
+    },
+    {
+      "id": "regression",
+      "what": "自测与基准回归",
+      "how": "python zhike/vision/menu_locator.py --selftest；24 张基准批次",
+      "evidence": "selftest 全过；基准 report.csv 复跑与 vision-test-data/results-final/report.csv 字节级一致（23 unique / 1 unknown）"
     }
   ],
   "capabilities_not_verified": [
     {
       "id": "real_robot_camera",
-      "what": "真机头部相机取图",
-      "why_not": "比赛前无真机；当前全部基于手机照片"
+      "what": "真机头部相机取图循环",
+      "why_not": "尚未接；当前联调用本地照片，ingest 接口已就绪"
     },
     {
       "id": "mcp_coord_mapping",
-      "what": "MCP get_camera_image 的 0–1000 归一化坐标换算",
-      "why_not": "推断已定，未实测"
+      "what": "官方 get_camera_image 的 0–1000 归一化坐标换算",
+      "why_not": "坐标编码未实测；换算放在适配层，不进入判定核心"
     },
     {
-      "id": "physbrain",
-      "what": "PhysBrain 的 2D 点接入",
-      "why_not": "坐标编码（原图像素 / 0–1000）未由主办方确认"
+      "id": "object_localization",
+      "what": "实体瓶定位 / 深度 / 抓取位姿 / 交付点 D1–D3",
+      "why_not": "未实现；菜单卡号 ≠ 实物 ID"
+    },
+    {
+      "id": "slots_in_link",
+      "what": "放物区空占并入 VisionLink",
+      "why_not": "目前仅 CLI；调度/执行有需求再加"
+    },
+    {
+      "id": "multi_hand_rank",
+      "what": "多手、连续指向、“从我左边第二个”、4+ 张卡",
+      "why_not": "未验证；遇到时应返回 unknown 并澄清"
     },
     {
       "id": "gesture",
       "what": "挥手 / 点头 / 摇头 / 身体朝向",
       "why_not": "本轮范围外"
-    },
-    {
-      "id": "rank_expression",
-      "what": "“从我左边第二个”这类相对描述",
-      "why_not": "属于访客视角解析，未实现"
-    },
-    {
-      "id": "scale_beyond_three",
-      "what": "4 项以上菜单的精度",
-      "why_not": "逻辑支持最近邻，但未压测"
     }
   ],
   "io_contract": {
-    "inbound_from_language_or_scheduler": {
-      "utterance": "string，完整原话，禁止被提示词改写",
-      "turn_id": "string",
-      "reference": {
-        "kind": "pointing | item",
-        "raw_text": "string，本次待解析的局部表达",
-        "rank": "int|null"
+    "frame": {
+      "fields": {
+        "frame_id": "string，唯一，≤128 字符",
+        "camera_id": "string，≤128 字符",
+        "captured_at_ms": "int，采集时刻（毫秒）",
+        "image_path": "string，不可变文件路径（唯一文件名，禁止覆盖式 latest.jpg）",
+        "image_sha256": "string，64 位十六进制",
+        "width": "int",
+        "height": "int"
       },
-      "audio_start_ms": "int，录音开始（同一单调时钟）",
-      "audio_end_ms": "int，录音结束",
-      "scene_id": "string|null，可选的视觉证据编号"
+      "rules": [
+        "帧文件一经登记不可变；篡改会被 sha256 校验拦截",
+        "帧分辨率必须等于会话 img_size，否则 resolve 直接返回 error",
+        "tip_px 属于该帧原生像素坐标；视觉不做缩放，调用方不得混用缩放版本坐标"
+      ]
     },
-    "outbound_to_scheduler": {
-      "schema_version": "string",
-      "turn_id": "string",
-      "status": "unique | ambiguous | unknown | error",
-      "brand": "string|null，例如 雪碧",
-      "card_id": "int|null",
-      "evidence": {
-        "tip_px": "[u, v]|null",
-        "card_center_px": "[u, v]|null",
-        "dist_px": "number|null"
-      },
-      "reason": "string，人类可读原因"
+    "inbound_from_language": {
+      "session": "session.json 路径或其字典（初始化阶段由视觉生成并给出）",
+      "image_or_frame": "照片路径（今天）或采集循环产出的帧（相机接入后）",
+      "reference": "可选，当前不参与判定；排序/左右/外观条件仍由 Agent 澄清",
+      "time_window": "人声起止毫秒（同一单调时钟），用于 frames_between 取同期帧"
+    },
+    "outbound_raw_result": {
+      "status": "unique | ambiguous | unknown | error（会话链路当前不产生 ambiguous，字段保留）",
+      "tip_reliable": "bool，所有分支必有；只有 true 表示证据可靠",
+      "target_name": "string|null，品牌名（可口可乐/雪碧/芬达）",
+      "target_id": "int|null，菜单卡号，不是实物瓶 ID",
+      "tip_px": "[u,v]|null，帧原生像素坐标",
+      "reason": "string，人类可读原因",
+      "tip_warning": "string|缺省，可靠性告警",
+      "evidence": "dict|缺省，hit(inside_bbox/nearest_axis) / card_pos_from / dist / limit 等"
+    },
+    "wrapping_on_language_side": {
+      "step1": "raw = link.resolve(frame, reference=None)",
+      "step2": "obs = observation_from_ml(raw, frame, pending)",
+      "step3": "agent.provide_vision(obs, frame=frame, image_bytes=link.frame_bytes(frame))",
+      "guarantee": "Agent 核对 request_id/session_id/turn_id/order_version 与 frame_id/image_sha256；旧轮次/错帧自动拒收"
     }
   },
   "status_semantics": {
-    "unique": "明确指到某一张；调度可采用该品牌",
-    "ambiguous": "两张卡证据太接近；调度应追问",
-    "unknown": "看不到手或指在卡片区外；调度不得猜测",
-    "error": "图片读失败 / 校准无效等硬故障；调度应报警，禁止当作“没识别到物品”"
+    "unique_reliable": "tip_reliable=true：采用该品牌",
+    "unique_unreliable": "tip_reliable=false：澄清（证据是猜的）",
+    "ambiguous": "会话链路当前不产生；若出现按澄清处理",
+    "unknown": "没手或指太偏：澄清（重指或说名称），禁止猜测",
+    "error": "硬故障：报故障，禁止当作“访客没指”"
   },
   "hard_constraints": [
     "视觉从不修改数量，数量只由语音与调度负责",
-    "视觉不发起追问，只返回 ambiguous 并给原因",
-    "同一视觉请求只产生一次模型调用，避免多处重复请求",
-    "时间对齐必须用录音起止时间，不能拿 ASR 完成时刻去抓最新帧",
-    "任何“输入不可用”都必须显式报 error，禁止伪装成 unknown"
+    "视觉不发起追问，只返回状态与原因",
+    "同一视觉请求只产生一次模型调用，避免重复请求",
+    "时间对齐必须用录音人声起止时间，不能拿 ASR 完成时刻去抓最新帧",
+    "任何“输入不可用”都必须显式报 error，禁止伪装成 unknown",
+    "帧必须与判定同版本：错帧、错哈希、分辨率不符都会被拒绝"
   ],
   "commands": {
     "check_deps": "python zhike/vision/menu_locator.py --check",
     "selftest": "python zhike/vision/menu_locator.py --selftest",
-    "single_image": "python zhike/vision/menu_locator.py --calib <ref.jpg> --image <test.jpg> --mode fingertip --debug <out.png>",
-    "batch": "python zhike/vision/menu_locator.py --calib vision-test-data/photos-session1/test0.jpg --batch vision-test-data/photos-session1 --out vision-test-data/results-new",
-    "conf_tuning": "--mp-conf 0.20  降低手部检测阈值（默认 0.35；越低越容易“瞎猜”）"
+    "init_session": "python zhike/vision/menu_locator.py --init <空白.jpg> --save-session session.json [--slot …] [--manual-cards \"…\"]",
+    "single_image": "python zhike/vision/menu_locator.py --session session.json --image <test.jpg> [--debug <out.png>]",
+    "batch_session": "python zhike/vision/menu_locator.py --session session.json --batch <dir> --out <dir>",
+    "check_slots": "python zhike/vision/menu_locator.py --session session.json --check-slots <当前帧.jpg> [--prefer leftmost]",
+    "batch_calib": "python zhike/vision/menu_locator.py --calib <ref.jpg> --batch <dir> --out <dir>",
+    "integration_tests": "python -m unittest discover -s tests -v（需要 transitions==0.9.3）"
   },
   "artifacts": [
-    {
-      "path": "zhike/vision/menu_locator.py",
-      "what": "全部实现"
-    },
-    {
-      "path": "zhike/vision/SETUP.md",
-      "what": "安装 / 自检 / 已踩过的坑"
-    },
-    {
-      "path": "zhike/vision/models/hand_landmarker.task",
-      "what": "手部关键点模型 7,819,105 字节"
-    },
-    {
-      "path": "vision-test-data/photos-session1/",
-      "what": "第一组样张 25 张（test0 空白对照 + test1..24 指向）"
-    },
-    {
-      "path": "vision-test-data/results-final/",
-      "what": "当前唯一有效结果：report.csv + 24 张判定图"
-    },
-    {
-      "path": "vision-test-data/reference-standard-logos.jpg",
-      "what": "商标原图，用于色相标定"
-    },
-    {
-      "path": "视觉方案探讨记录_01_事实核对与待确认.md",
-      "what": "赛前资料核对与决策台账（D1–D8）"
-    }
-  ],
-  "batch_history": [
-    {
-      "batch": 1,
-      "method": "遮挡法（启发式）",
-      "result": "不可信，已删除",
-      "reason": "手指指两侧时不覆盖贴纸；面积统计口径不一致"
-    },
-    {
-      "batch": 2,
-      "method": "MediaPipe 指尖（用校准帧卡心）",
-      "result": "被后续取代",
-      "reason": "手持漂移导致“距卡心”虚高；判定结论与第 3 批一致"
-    },
-    {
-      "batch": 3,
-      "method": "MediaPipe 指尖 + 逐帧重定位卡片",
-      "result": "22 unique / 2 unknown",
-      "reason": "人工核对发现 test15 判错（指尖其实落在芬达框内，但离雪碧卡心更近）"
-    },
-    {
-      "batch": 4,
-      "method": "第 3 批 + 框内优先规则 + 默认置信度 0.10 + tip_reliable 标记",
-      "result": "当前有效：23 unique / 1 unknown",
-      "reason": "test15 修正为芬达；test11 从 unknown 变为雪碧；test14 仍 unknown（手被画面上沿切断）"
-    }
+    {"path": "zhike/vision/link.py", "what": "联动入口 VisionLink（未提交）"},
+    {"path": "zhike/vision/menu_locator.py", "what": "视觉本体：定位/校准/指尖/判定/会话/放物区/批量"},
+    {"path": "zhike/vision/SETUP.md", "what": "安装 / 自检 / 排错 / 已踩过的坑"},
+    {"path": "tests/test_vision_link.py", "what": "与语言 Agent 的端到端测试（5 项，未提交）"},
+    {"path": "vision-test-data/session-demo.json", "what": "会话文件示例（1280×960，本地）"},
+    {"path": "vision-test-data/results-final/", "what": "当前唯一有效基准：report.csv + 24 张判定图"},
+    {"path": "vision-test-data/photos-session1/", "what": "样张 25 张（test0 空白 + test1..24 指向）"},
+    {"path": "vision-test-data/reference-standard-logos.jpg", "what": "商标原图"},
+    {"path": "视觉方案探讨记录_01_事实核对与待确认.md", "what": "赛前资料核对与决策台账（D1–D8）"}
   ],
   "metrics_reported": {
     "sample_count": 24,
     "unique": 23,
     "unknown": 1,
-    "unknown_cause": "test14：手在画面上沿被切断（手腕在画外），关键点模型无法建立手部骨架；属正确 abstain",
-    "accuracy": "未评估：缺少完整人工地面真值。已人工核对并确认：test15 原判雪碧错误（真值芬达，已由框内优先规则修正）；test16 结论芬达正确但指尖标记偏移约 120px；test11 原为 unknown，降阈值后判雪碧"
+    "unknown_cause": "test14：手在画面上沿被切断，关键点模型无法建立手部骨架；属正确 abstain",
+    "regression": "基准 report.csv 复跑字节级一致；会话模式与校准模式逐张一致（品牌+状态 24/24）",
+    "speed": "24 张约 9 秒（CPU，模型只加载一次；12-10 实测）",
+    "accuracy": "未评估：缺少完整人工地面真值；只陈述 unique/unknown 计数与已知修正记录（test15 修正为芬达，test16 指尖标记偏移约 120px）"
   },
   "decision_rule": {
-    "rule_1": "指尖像素落在某张卡的外接框内（含 2% 水平 / 5% 垂直外扩）→ 直接判该卡",
-    "rule_2": "框外 → 取最近卡心，且距离不超过 0.8 × 卡片平均间距；超出则 unknown",
-    "why_bbox_first": "指尖可以落在左卡的框内、却离右卡卡心更近；只比最近卡心会系统性判错（test15 即此例）",
-    "reliability_flag": "tip_reliable=false 表示指尖 y 明显高于卡片带上沿，模型可能把手指中段当指尖，答案仅供参考"
+    "rule_1": "指尖像素落在某张卡的外接框内（含 2% 水平 / 5% 垂直外扩）→ 直接判该卡，tip_reliable=true",
+    "rule_2": "框外 → 取最近卡心，距离不超过 0.8 × 卡片平均间距；超出则 unknown",
+    "reliability_flag": "最近邻分支中指尖 y 明显高于卡片带上沿时 tip_reliable=false 并给 tip_warning"
   },
+  "process_notes": [
+    "menu_locator 导入时向 sys.path 注入工作区 .pydeps（mediapipe/numpy）；与语言模块同进程运行时需对齐依赖版本，或视觉独立进程，交流全为可 JSON 序列化字典",
+    "MediaPipe 的 C++ 层读不了中文路径，模型复制到 ASCII 临时目录（代码内置）",
+    "每张图重建 Landmarker 会慢 60 倍以上，代码复用实例",
+    "帧文件唯一命名、不可覆盖；禁止 latest.jpg 式写法"
+  ],
   "open_questions_for_language_team": [
-    {
-      "id": "vocab",
-      "question": "品类词典是否固定为这 3 个品牌，且说法唯一？",
-      "impact": "品牌名对不上就无法合并"
-    },
-    {
-      "id": "timestamps",
-      "question": "能否提供录音起止时间戳（毫秒）？",
-      "impact": "没有它只能抓最新帧，容易拍到收手之后"
-    },
-    {
-      "id": "asr_latency",
-      "question": "ASR 典型延迟多少秒？",
-      "impact": "决定“边说边拍 + 缓存”还是“说完再拍”"
-    },
-    {
-      "id": "quantity_split",
-      "question": "数量与指向是否各自独立成字段？",
-      "impact": "否则“两份”无法落在同一或不同物品上"
-    },
-    {
-      "id": "reply_template",
-      "question": "能否提供复述 / 追问的文案模板？",
-      "impact": "视觉只回品牌，文案必须由语音与调度提供"
-    },
-    {
-      "id": "modify_sentence",
-      "question": "是否会出现“不要两瓶，改成一瓶”这类修改句？",
-      "impact": "决定是否需要同轮多次解析"
-    },
-    {
-      "id": "naming",
-      "question": "你们已有公共字段命名吗？",
-      "impact": "避免两边各写一套字段"
-    }
+    {"id": "timestamps", "question": "录音的人声起止毫秒由你们提供（同一单调时钟，Windows 同机）？", "impact": "frames_between 取同期帧的前提"},
+    {"id": "process_model", "question": "联调时语言与视觉是否同进程运行？", "impact": "同进程需对齐 numpy/mediapipe 版本，否则视觉独立进程"},
+    {"id": "slots_need", "question": "放物区空/占是否需要并入 VisionLink（供调度选落点）？", "impact": "决定下一版接口范围"},
+    {"id": "naming", "question": "target_name / target_id 是否为最终公共字段命名？", "impact": "避免再改一层映射"}
   ],
   "timeline": [
-    {
-      "date": "2026-12-11",
-      "phase": "组装与基础调试",
-      "vision_deliverable": "无（等真机通电）"
-    },
-    {
-      "date": "2026-12-11 晚",
-      "phase": "真机探针 + 采第一组真实帧",
-      "vision_deliverable": "同一套命令跑通真图，产出标定记录"
-    },
-    {
-      "date": "2026-12-12 上午",
-      "phase": "文字 + 图片接口联调",
-      "vision_deliverable": "四态结果可被调度消费"
-    },
-    {
-      "date": "2026-12-12 下午",
-      "phase": "真实录音 + 同期画面",
-      "vision_deliverable": "按录音时间段取证据"
-    },
-    {
-      "date": "2026-12-12 晚",
-      "phase": "无运动闭环（解析→复述→确认）",
-      "vision_deliverable": "端到端演示路径"
-    },
-    {
-      "date": "2026-12-13 11:30",
-      "phase": "材料提交",
-      "vision_deliverable": "测试报告与数据目录"
-    },
-    {
-      "date": "2026-12-13 14:15",
-      "phase": "路演 8 分钟",
-      "vision_deliverable": "真机演示"
-    }
-  ],
-  "known_pitfalls": [
-    "MediaPipe 的 C++ 层读不了中文路径，必须复制模型到纯英文临时目录（代码已内置）",
-    "每张图重新创建 Landmarker 会慢 60 倍以上，必须复用实例（代码已内置）",
-    "手持拍摄时整幅画面会平移，用校准帧卡心算距离会把漂移算成偏差；应逐帧重定位",
-    "装了 mediapipe 1.x 或较新 0.10.3x 会没有 solutions.hands，只走 Tasks API"
+    {"date": "2026-12-11", "phase": "视觉多帧服务与语言端到端（照片）", "vision_deliverable": "VisionLink + 5 项联调测试全过", "status": "done"},
+    {"date": "2026-12-12 上午", "phase": "真机相机 + 同期帧联调（计划）", "vision_deliverable": "ingest 采集循环、frames_between 真实时间"},
+    {"date": "2026-12-12 下午", "phase": "语音 + 相机闭环（计划）", "vision_deliverable": "真实录音驱动同帧判定"},
+    {"date": "2026-12-12 晚", "phase": "端到端演示路径（计划）", "vision_deliverable": "解析→复述→确认（不动机器人）"},
+    {"date": "2026-12-13 11:30", "phase": "材料提交", "vision_deliverable": "测试报告与数据目录"},
+    {"date": "2026-12-13 14:15", "phase": "路演 8 分钟", "vision_deliverable": "现场演示"}
   ],
   "repo_visibility": {
     "in_repo": [
       "zhike/vision/menu_locator.py",
+      "zhike/vision/link.py（未提交）",
       "zhike/vision/SETUP.md",
+      "tests/test_vision_link.py（未提交）",
       "discuss/vision-handoff-human.md",
       "discuss/vision-handoff-agent.json",
       "vision-test-data/results-final/report.csv"

@@ -1,0 +1,113 @@
+{
+  "ok": true,
+  "schema": "session/1",
+  "created_at": "2026-12-12T13:47:40",
+  "axis": "x",
+  "img_size": [
+    1280,
+    960
+  ],
+  "brands": [
+    "可口可乐",
+    "雪碧",
+    "芬达"
+  ],
+  "cards": [
+    {
+      "cx": 409.984,
+      "cy": 414.0,
+      "bbox": [
+        272.0,
+        367.96799999999996,
+        547.968,
+        460.03200000000004
+      ],
+      "area": 25406.717952000017,
+      "hue": 0.0,
+      "id": 1,
+      "brand": "可口可乐"
+    },
+    {
+      "cx": 750.016,
+      "cy": 409.96799999999996,
+      "bbox": [
+        659.968,
+        367.96799999999996,
+        840.064,
+        451.968
+      ],
+      "area": 15128.064000000011,
+      "hue": 0.0,
+      "id": 2,
+      "brand": "雪碧"
+    },
+    {
+      "cx": 1001.9839999999999,
+      "cy": 403.968,
+      "bbox": [
+        851.968,
+        355.968,
+        1152.0,
+        451.968
+      ],
+      "area": 28803.072000000004,
+      "hue": 0.0,
+      "id": 3,
+      "brand": "芬达"
+    }
+  ],
+  "slots": [
+    {
+      "bbox": [
+        192.0,
+        480.0,
+        409.6,
+        556.8
+      ],
+      "id": 1
+    },
+    {
+      "bbox": [
+        537.6,
+        480.0,
+        755.1999999999999,
+        556.8
+      ],
+      "id": 2
+    },
+    {
+      "bbox": [
+        883.1999999999999,
+        480.0,
+        1100.8,
+        556.8
+      ],
+      "id": 3
+    }
+  ],
+  "cards_from": "manual",
+  "blank_image": "C:\\Users\\35653\\Desktop\\12月参赛\\Mycode_Vision\\robo-code-res\\vision-test-data\\photos-session1\\test0.jpg",
+  "tuning": {
+    "min_area_frac": 0.002,
+    "downscale": 4,
+    "dilate_iters": 2,
+    "pos_s_min": 0.45,
+    "pos_v_min": 0.25,
+    "bbox_margin_frac": 0.06,
+    "max_dist_frac": 0.6,
+    "ambiguity_band_frac": 0.15,
+    "expand_frac": 0.35,
+    "drop_min": 0.12,
+    "separation": 0.08,
+    "max_width": 1280,
+    "hand_diff_min": 0.1,
+    "hand_min_area_frac": 0.01,
+    "mp_min_conf": 0.1,
+    "card_merge_gap_frac": 0.004,
+    "slot_diff_thr": 0.06,
+    "slot_occupancy_frac": 0.12
+  },
+  "warnings": [
+    "卡片位置来自手工框定（--manual-cards），未做自动识别；换机位后请重新框定"
+  ]
+}

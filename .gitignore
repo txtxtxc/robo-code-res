@@ -1,24 +1,33 @@
-# 屏蔽虚拟环境和 Python 缓存
+# Python 环境
 .venv/
+env/
+venv/
+.pydeps/
+.pydeps-linux/
 __pycache__/
 *.pyc
 
-# 屏蔽大文件（文档和图片）
+# AI 模型和数据集
+*.pt
+*.pth
+*.onnx
+*.h5
+*.pkl
+*.bin
+*.csv
+*.parquet
+
+# 压缩包和多媒体
+*.zip
+*.tar.gz
+*.7z
 *.pdf
 *.png
 *.jpg
 *.jpeg
+*.mp4
+*.exe
 
-# 本地 Python 依赖目录（mediapipe 等，约 300MB，不能入库）
-.pydeps/
-.pydeps_old/
-.pydeps*/
-
-# MediaPipe 模型文件（7.5MB，按 SETUP.md 自行下载）
-zhike/vision/models/*.task
-
-# 临时/中间产物
-.pdftext/
-.aclreports/
-.piptmp*/
-__pycache__/
+# 其他环境缓存
+node_modules/
+.ipynb_checkpoints/
