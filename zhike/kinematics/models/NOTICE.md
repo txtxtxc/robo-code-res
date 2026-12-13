@@ -1,0 +1,1 @@
+Kinematics-only URDF derived from LiteCommunity-DeepCybo/lite_hackthon_repo, lite_ik_node component (Apache-2.0). See SOURCE.json for original path, pinned commit and SHA256. Original joints, axes, origins and limits retained; visual/collision/inertial elements removed, links reduced to names. This is an offline test model, not the installed robot model or collision scene.

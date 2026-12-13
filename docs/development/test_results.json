@@ -226,6 +226,29 @@
       "outcome": "passed",
       "scope": "team_ctl_language",
       "note": "Understanding122 + Ubuntu59 in personal; team expected122+68 checked separately. No real model or hardware."
+    },
+    {
+      "id": "RUN-JACOBIAN-IK-INITIAL-20261213",
+      "stage": "DEV-029",
+      "date": "2026-12-13",
+      "kind": "offline_unit_mock",
+      "outcome": "failed",
+      "tests": 13,
+      "failed_tests": 1,
+      "note": "New boolean-input test caught numpy coercion; motion HTTP9 passed separately.",
+      "evidence": "docs/development/jacobian-ik-tests-2026-12-13.json"
+    },
+    {
+      "id": "RUN-JACOBIAN-IK-FINAL-20261213",
+      "stage": "DEV-029",
+      "date": "2026-12-13",
+      "kind": "offline_unit_mock",
+      "outcome": "passed",
+      "kinematics_tests": 13,
+      "motion_http_tests": 9,
+      "total_related_tests": 22,
+      "evidence": "docs/development/jacobian-ik-tests-final-2026-12-13.json",
+      "field_acceptance": "not_run"
     }
   ],
   "measurements": [

@@ -14,7 +14,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 SUITES = ("language", "visual_language_agent", "ubuntu_edition", "orchestration",
-          "execution", "motion_agent", "infrastructure", "protocol", "voice_console", "qianduan_demo1")
+          "execution", "kinematics", "motion_agent", "infrastructure", "protocol", "voice_console", "qianduan_demo1")
 
 
 def main():
