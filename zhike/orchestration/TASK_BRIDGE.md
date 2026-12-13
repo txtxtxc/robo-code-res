@@ -59,6 +59,22 @@ observation_ttl_ms=5000, max_tasks=20)`；客户端只需 `submit(command)`、
 复用旧画面。部分完成数量需在 UI 明示，后续新轮次应明确用户剩余需求，不能整单自动重试。
 同一 session/turn/input_revision 一经 dispatch，无论成功或失败都不可重新 prepare 重放。
 
+### 每份任务前重新观察
+
+`refresh_observations(frame, observations)` 只在 `state=running`、`active_command_id=null`
+且仍有待发命令时接受。Runtime 在首个取放耗时超过 5 秒时，应先 poll 获得该命令终态，
+再取一张新图并识别；刷新成功后再 poll 派发下一份。不放宽原 TTL。
+
+刷新必须有新的 frame_id、有效 hash、同一会话/轮次及未过期的可靠观测。
+每个剩余任务的 item_id/source_id/target_id 必须与原确认完全一致，不能临时换物或换料位；
+已经全部执行完的物料无需继续出现在画面中。若缺目标、身份变化、重复候选、帧绑定错误或
+时间失效，队列进入 failed，旧观测清空，不得再 poll 绕过。重新规划应明确剩余需求。
+
+刷新不改变原始 commands 或 confirmation，它仅更新下一次发送前的来源身份与时效证明；
+原指令的 reference_id 仍指向用户确认时的意图原图，最新核对帧由 `scene_evidence` 单独记录。
+真正运动规划若需要当前图像/位姿，仍由主运动 Agent 在执行期使用真实感知处理。
+快照新增 `next_index`（零起始）、`remaining_tasks`、`scene_evidence` 供 Runtime 判断刷新边界。
+
 `completed` 只表示所有控制命令报告完成。快照 `placement_verified`、`safe_for_pickup`
 始终为 false；实物交付核验尚需独立来源。协调器本身不持久化；页面重连应继续使用同一
 服务对象，服务进程重启后必须先向主运动 Agent 核对 journal 和在途状态，不能自动恢复投递。

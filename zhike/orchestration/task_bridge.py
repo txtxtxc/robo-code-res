@@ -48,6 +48,7 @@ class TaskCoordinator:
         self._confirmation = None
         self._commands = []
         self._observations = []
+        self._scene_evidence = None
         self._index = 0
         self._active = None
         self._error = None
@@ -59,7 +60,9 @@ class TaskCoordinator:
         with self._lock:
             return deepcopy({"state": self._state, "confirmation": self._confirmation,
                 "order": list(self._order.values()), "commands": self._commands,
-                "completed_tasks": self._index, "active_command_id": self._active,
+                "completed_tasks": self._index, "next_index": self._index,
+                "remaining_tasks": max(0, len(self._commands) - self._index),
+                "scene_evidence": self._scene_evidence, "active_command_id": self._active,
                 "feedback": self._feedback, "error": self._error,
                 "execution_authorized": False, "requires_operator_confirmation": True,
                 "placement_verified": False, "safe_for_pickup": False})
@@ -177,9 +180,57 @@ class TaskCoordinator:
             self._base_order, self._order = deepcopy(base), order
             self._input_key, self._session, self._revision = key, session, next_revision
             self._commands, self._observations, self._confirmation = commands, selected, confirmation
+            self._scene_evidence = {"frame_id": frame_id, "image_sha256": sha, "refreshed_at_ms": self.clock()}
             self._index, self._active, self._error, self._feedback = 0, None, None, None
             self._invalidated = False
             self._state = "prepared" if commands else "empty"
+            return self.snapshot()
+
+    def refresh_observations(self, frame, observations):
+        """Reobserve remaining units without changing the confirmed plan identity.
+
+        This is a freshness check, never a way to substitute another target or
+        source. Failure blocks the queue so old evidence cannot be reused.
+        """
+        with self._lock:
+            if (self._state != "running" or self._active is not None or self._invalidated
+                    or self._index >= len(self._commands)):
+                raise TaskBridgeError("NOT_AT_REFRESH_BOUNDARY")
+            try:
+                if not isinstance(frame, dict) or not isinstance(observations, list):
+                    raise TaskBridgeError("REFRESH_FRAME_REQUIRED")
+                frame_id = _required(frame.get("frame_id"), "frame_id")
+                sha = frame.get("image_sha256")
+                if not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{64}", sha):
+                    raise TaskBridgeError("FRAME_HASH_REQUIRED")
+                if frame_id == self._scene_evidence["frame_id"]:
+                    raise TaskBridgeError("NEW_FRAME_REQUIRED")
+                if isinstance(frame.get("_image"), bytes) and hashlib.sha256(frame["_image"]).hexdigest() != sha:
+                    raise TaskBridgeError("FRAME_CONTENT_MISMATCH")
+                expected = {(cmd["tasks"][0]["item_id"], cmd["tasks"][0]["source_id"],
+                             cmd["tasks"][0]["target_id"]) for cmd in self._commands[self._index:]}
+                selected = []
+                for item, source, target in sorted(expected):
+                    candidates = [o for o in observations if isinstance(o, dict) and o.get("item_id") == item]
+                    if len(candidates) != 1:
+                        raise TaskBridgeError("REFRESH_MISSING_OR_AMBIGUOUS_TARGET")
+                    observation = deepcopy(candidates[0])
+                    binding = {"item_id": item, "source_id": source, "target_id": target,
+                        "session_id": self._confirmation["session_id"],
+                        "turn_id": self._confirmation["turn_id"], "frame_id": frame_id,
+                        "image_sha256": sha}
+                    if any(observation.get(k) != v for k, v in binding.items()) or observation.get("reliable") is not True:
+                        raise TaskBridgeError("REFRESH_TARGET_CHANGED")
+                    self._check_age(observation)
+                    selected.append(observation)
+                self._observations = selected
+                self._scene_evidence = {"frame_id": frame_id, "image_sha256": sha,
+                                        "refreshed_at_ms": self.clock()}
+                self._error = None
+            except (TaskBridgeError, TypeError, ValueError) as exc:
+                self._observations = []
+                self._state, self._error = "failed", str(exc)
+                raise
             return self.snapshot()
 
     def _check_age(self, observation):

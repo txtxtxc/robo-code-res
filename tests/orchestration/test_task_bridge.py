@@ -217,6 +217,57 @@ class TaskBridgeTests(unittest.TestCase):
         self.assertIsNone(self.c.snapshot()["active_command_id"])
         self.assertEqual(1, len(self.motion.sent))
 
+    def refreshed(self):
+        self.now += 8000  # a real first grasp took longer than the 5s TTL
+        self.c.poll()
+        frame = {"frame_id": "fresh2", "image_sha256": hashlib.sha256(b"new scene").hexdigest(),
+                 "_image": b"new scene"}
+        observations = deepcopy(self.obs)
+        for observation in observations:
+            observation.update(frame_id=frame["frame_id"], image_sha256=frame["image_sha256"],
+                               captured_at_ms=self.now)
+        return frame, observations
+
+    def test_slow_first_unit_can_continue_with_identity_preserving_refresh(self):
+        original = self.start()
+        frame, observations = self.refreshed()
+        updated = self.c.refresh_observations(frame, observations)
+        self.assertEqual(1, updated["next_index"])
+        self.assertEqual(2, updated["remaining_tasks"])
+        self.assertEqual(original["confirmation"], updated["confirmation"])
+        self.assertEqual(original["commands"], updated["commands"])
+        self.c.poll()
+        self.assertEqual(2, len(self.motion.sent))
+        self.assertEqual("running", self.c.snapshot()["state"])
+
+    def test_refresh_cannot_substitute_target_source_frame_or_session(self):
+        for key, value in (("target_id", "new-object"), ("source_id", "S9"), ("session_id", "other"),
+                           ("turn_id", "other"), ("frame_id", "old"), ("image_sha256", "b" * 64),
+                           ("reliable", False), ("captured_at_ms", 10000)):
+            with self.subTest(key=key):
+                self.setUp(); self.start()
+                frame, observations = self.refreshed()
+                observations[0][key] = value
+                with self.assertRaises(TaskBridgeError): self.c.refresh_observations(frame, observations)
+                self.c.poll()
+                self.assertEqual("failed", self.c.snapshot()["state"])
+                self.assertEqual(1, len(self.motion.sent))
+
+    def test_refresh_missing_target_or_bad_image_blocks_old_evidence(self):
+        self.start(); frame, observations = self.refreshed()
+        with self.assertRaises(TaskBridgeError): self.c.refresh_observations(frame, [])
+        self.c.poll(); self.assertEqual(1, len(self.motion.sent))
+        self.setUp(); self.start(); frame, observations = self.refreshed()
+        frame["_image"] = b"different bytes"
+        with self.assertRaises(TaskBridgeError): self.c.refresh_observations(frame, observations)
+        self.c.poll(); self.assertEqual(1, len(self.motion.sent))
+
+    def test_refresh_never_changes_an_inflight_command(self):
+        self.start()
+        with self.assertRaises(TaskBridgeError): self.c.refresh_observations(self.frame, self.obs)
+        self.assertEqual("running", self.c.snapshot()["state"])
+        self.assertEqual(1, len(self.motion.sent))
+
     def test_poll_before_prepare_is_safe(self):
         self.assertEqual("idle", self.c.poll()["state"])
         self.assertEqual([], self.motion.sent)
