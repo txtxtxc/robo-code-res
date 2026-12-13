@@ -270,6 +270,30 @@
       "evidence": "docs/development/motion-reliability-integration-final-2026-12-13.json",
       "hardware_acceptance": "not_run",
       "linux_runtime_acceptance": "not_run"
+    },
+    {
+      "id": "RUN-TARGET-STREAM-FIRST-60",
+      "stage": "DEV-031",
+      "date": "2026-12-13",
+      "executed_at": null,
+      "source_kind": "offline_automated",
+      "total_tests": 60,
+      "outcome": "passed",
+      "duration_s": 1.698,
+      "evidence": "docs/development/target-stream-offline-2026-12-13.json",
+      "note": "ROS node import/launch and on-robot 310s acceptance not executed. Field scheduled source not yet available."
+    },
+    {
+      "id": "RUN-TARGET-STREAM-FINAL-72",
+      "stage": "DEV-031",
+      "date": "2026-12-13",
+      "executed_at": null,
+      "source_kind": "offline_automated",
+      "total_tests": 72,
+      "outcome": "passed",
+      "duration_s": 1.674,
+      "evidence": "docs/development/target-stream-offline-2026-12-13.json",
+      "note": "ROS node import/launch and on-robot 310s acceptance not executed. Field scheduled source not yet available."
     }
   ],
   "measurements": [

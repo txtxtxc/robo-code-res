@@ -1,0 +1,22 @@
+{
+  "source_kind": "user_reported_summary_not_raw_data",
+  "date": "2026-12-13",
+  "timezone": "Asia/Shanghai",
+  "target_stream": {
+    "duration_s": 310,
+    "rx_hz": 16.92,
+    "max_gap_ms": 332.7,
+    "gaps_over_60ms": 3506,
+    "DWELL_transitions": 16,
+    "FAULT_transitions": 1
+  },
+  "joint_states": {
+    "frames": 30984,
+    "max_receive_gap_ms": 15.9,
+    "max_transport_ms": 6.1,
+    "gaps_over_50ms": 0
+  },
+  "verification": "Not reproduced on robot by this patch author. Source-time matching supports upstream delay, not a unique blocking function.",
+  "field_status": "failed; FAULT retained; no bottle grasp acceptance",
+  "failed_experiment_source_available": false
+}
