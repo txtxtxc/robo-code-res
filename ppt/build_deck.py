@@ -175,6 +175,51 @@ def add_links(slide, x, y, w, items, size=10.5):
     return cx
 
 
+COVER_SRC = os.path.join(HERE, "source", "封面_排版完成.pptx")
+
+
+def _copy_slide(src_prs, src_idx, dst_prs):
+    """把源演示文稿的一页整页复制过来（保留图片、字体、颜色）。"""
+    import copy
+
+    from pptx.opc.constants import RELATIONSHIP_TYPE as RT
+    from pptx.oxml.ns import qn
+
+    src = src_prs.slides[src_idx]
+    dst = dst_prs.slides.add_slide(dst_prs.slide_layouts[6])
+    spTree = dst.shapes._spTree
+    for shp in list(dst.shapes):                       # 清掉版式自带的占位符
+        shp._element.getparent().remove(shp._element)
+
+    # 背景：先铺一张白底（本套 deck 每页都有），再贴内容
+    bg = dst.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, dst_prs.slide_width, dst_prs.slide_height)
+    bg.fill.solid(); bg.fill.fore_color.rgb = WHITE
+    bg.line.fill.background(); bg.shadow.inherit = False
+
+    for shape in src.shapes:
+        el = copy.deepcopy(shape._element)
+        spTree.insert_element_before(el, "p:extLst")
+        for blip in el.iter(qn("a:blip")):             # 图片要重新挂关系（rId 会变）
+            rid = blip.get(qn("r:embed"))
+            if not rid:
+                continue
+            part = src.part.related_part(rid)
+            blip.set(qn("r:embed"), dst.part.relate_to(part, RT.IMAGE))
+    return dst
+
+
+def page_cover(prs):
+    """封面：整页复制 ppt/source/封面_排版完成.pptx，并挪到最前面。"""
+    from pptx import Presentation
+    src = Presentation(COVER_SRC)
+    slide = _copy_slide(src, 0, prs)
+    lst = prs.slides._sldIdLst
+    ids = list(lst)
+    lst.remove(ids[-1])
+    lst.insert(0, ids[-1])
+    return slide
+
+
 def page1(prs):
     s = blank(prs)
     header(s, TITLE, SUBTITLE, ACCENT)
@@ -249,11 +294,7 @@ def page1(prs):
                (HANDOVER_BRACE, 15, True, DEEP),
                (HANDOVER_POST, 12, False, GREY)], 0)])
 
-    add_links(s, 0.70, 6.62, 11.90, [
-        ("程序", "hand_sketch.py", "../zhike/vision/hand_sketch.py"),
-        ("界面", "hand_sketch_gui.py", "../zhike/vision/hand_sketch_gui.py"),
-        ("判定", "menu_locator.py", "../zhike/vision/menu_locator.py"),
-    ])
+
 
     s.notes_slide.notes_text_frame.text = (
         "蛇形读法：上排 ①→④，右端转弯向下，下排 ⑤→⑧ 向左。八步是一条线，每一步都被前一步的实测逼出来。\n"
@@ -298,8 +339,7 @@ def page_steps(prs):
               "它看不出来的时候，我们宁可说「不知道」，也不猜一张。", 11, False, GREY, 0)])
 
     add_links(s, 0.70, 7.02, 11.90, [
-        ("生成这张图的程序", "hand_sketch.py", "../zhike/vision/hand_sketch.py"),
-        ("图形界面", "hand_sketch_gui.py", "../zhike/vision/hand_sketch_gui.py"),
+        ("两个 bat 都在这里：", "打开程序文件夹", ".."),
     ])
 
     s.notes_slide.notes_text_frame.text = (
@@ -367,12 +407,15 @@ def page_log(prs):
 prs = Presentation()
 prs.slide_width = Inches(13.333)
 prs.slide_height = Inches(7.5)
+page_cover(prs)
 page1(prs)
 page_steps(prs)
 page_log(prs)
-out = "ppt/视觉设计演化_三页.pptx"
+out = "ppt/视觉设计演化_四页.pptx"
 prs.save(out)
 print("saved", out, "slides:", len(prs.slides))
+
+
 
 
 

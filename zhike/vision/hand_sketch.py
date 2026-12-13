@@ -153,11 +153,30 @@ def draw(pil, hands, scale: int, lines: bool, numbers: bool):
     return out
 
 
+def _writable_tmp(namespace: str) -> str:
+    """找一个真能写的临时目录：系统 TEMP 优先，不可写就退到脚本目录下。"""
+    cands = []
+    temp = os.environ.get("TEMP") or os.environ.get("TMP")
+    if temp:
+        cands.append(os.path.join(temp, namespace))
+    cands.append(os.path.join(HERE, "_tmp_" + namespace))
+    for cand in cands:
+        try:
+            os.makedirs(cand, exist_ok=True)
+            probe = os.path.join(cand, ".w")
+            with open(probe, "wb") as f:
+                f.write(b"x")
+            os.remove(probe)
+            return cand
+        except Exception:
+            continue
+    return HERE
+
+
 def selfcheck() -> int:
     """合成一张图（画一条“手臂”），确认依赖、模型、绘制三段都在位。"""
     from PIL import Image, ImageDraw
-    tmp_dir = os.path.join(os.environ.get("TEMP", "."), "hand_sketch_selfcheck")
-    os.makedirs(tmp_dir, exist_ok=True)
+    tmp_dir = _writable_tmp("hand_sketch_selfcheck")
     path = os.path.join(tmp_dir, "sample.jpg")
     im = Image.new("RGB", (640, 480), (238, 236, 232))
     d = ImageDraw.Draw(im)
