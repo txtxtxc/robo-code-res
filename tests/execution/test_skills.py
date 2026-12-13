@@ -69,10 +69,10 @@ class JointCompileTest(unittest.TestCase):
             {"arms": ["left"], "named": {"left_elbow_pitch": 0.1}, "speed_scale": 0.9}, limits)
         self.assertAlmostEqual(compiled["arguments"]["speed_scale"], 0.5)
         self.assertTrue(any("上限" in note for note in compiled["notes"]))
-        compiled_low = cm.compile_joint_stage(
-            {"arms": ["left"], "named": {"left_elbow_pitch": 0.1}, "speed_scale": 0.01}, limits)
-        self.assertAlmostEqual(compiled_low["arguments"]["speed_scale"], 0.05)
-        self.assertTrue(any("下限" in note for note in compiled_low["notes"]))
+        with self.assertRaises(cm.InvalidCommand) as denied:
+            cm.compile_joint_stage({"arms": ["left"], "named": {"left_elbow_pitch": 0.1},
+                                    "speed_scale": 0.01}, limits)
+        self.assertIn("speed_scale", str(denied.exception))
 
     def test_trajectory_duration_limit(self):
         with self.assertRaises(InvalidCommand):

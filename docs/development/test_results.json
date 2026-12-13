@@ -249,6 +249,27 @@
       "total_related_tests": 22,
       "evidence": "docs/development/jacobian-ik-tests-final-2026-12-13.json",
       "field_acceptance": "not_run"
+    },
+    {
+      "id": "RUN-MOTION-RELIABILITY-INTEGRATION-INITIAL-20261213",
+      "stage": "DEV-030",
+      "date": "2026-12-13",
+      "outcome": "failed",
+      "kind": "offline_unit_mock",
+      "evidence": "docs/development/motion-reliability-integration-2026-12-13.json",
+      "note": "Protocol2 mock scheduler failures; other5 suites passed. Historical result retained."
+    },
+    {
+      "id": "RUN-MOTION-RELIABILITY-INTEGRATION-FINAL-20261213",
+      "stage": "DEV-030",
+      "date": "2026-12-13",
+      "outcome": "passed",
+      "kind": "offline_unit_mock_loopback_http_and_local_os_subprocess_locks",
+      "total_tests": 607,
+      "new_execution_regressions": 21,
+      "evidence": "docs/development/motion-reliability-integration-final-2026-12-13.json",
+      "hardware_acceptance": "not_run",
+      "linux_runtime_acceptance": "not_run"
     }
   ],
   "measurements": [

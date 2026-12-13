@@ -14,6 +14,7 @@ from .errors import ConfigError
 from .executor import ExecutionExecutor
 from .health import build_snapshot
 from .journal import Journal, default_journal_path
+from .file_lock import ProcessLease
 
 SUPPORTED_PROTOCOL_VERSIONS = ("1.0", "1.1")
 
@@ -34,14 +35,29 @@ class RobotAdapter:
             journal_cfg.get("path") or default_journal_path(),
             fsync=bool(journal_cfg.get("fsync", True)),
         )
-        self._recovered: list[dict] = []
-        if journal_cfg.get("recover_on_startup", True):
-            self._recovered = self.journal.recover_pending(self.clock.now_ms())
-        self.driver = create_driver(self.config, self.clock, gateway=self.config.get("gateway"))
-        self.executor = ExecutionExecutor(self.config, self.driver, self.journal, self.clock)
-        self.inspector = ArtifactInspector(self.config)
-        self._closed = False
-        self._health_prev: dict | None = None
+        # Claim ownership before recovering any pending records: a second
+        # adapter must not relabel a live executor's jobs as recovered unknown.
+        self._owner_lease = ProcessLease(self.config.get("control_owner_lock") or
+                                         self.journal.path + ".owner.lock")
+        self._owner_lease.acquire()
+        self.driver = None
+        try:
+            self._recovered = []
+            if journal_cfg.get("recover_on_startup", True):
+                self._recovered = self.journal.recover_pending(self.clock.now_ms())
+            self.driver = create_driver(self.config, self.clock, gateway=self.config.get("gateway"))
+            self.inspector = ArtifactInspector(self.config)
+            self._closed = False
+            self._health_prev = None
+            self.executor = ExecutionExecutor(self.config, self.driver, self.journal, self.clock,
+                                              owner_lease=self._owner_lease)
+        except Exception:
+            try:
+                if self.driver is not None:
+                    self.driver.close()
+            finally:
+                self._owner_lease.release()
+            raise
 
     # ---- 配置 -----------------------------------------------------------
     def _validate_config(self) -> None:

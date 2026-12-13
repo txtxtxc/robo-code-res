@@ -10,6 +10,7 @@ import argparse
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 from zhike import protocol
@@ -59,6 +60,9 @@ def drive(adapter, clock, command_id, step_ms=50, max_steps=4000):
         if feedback.get("state") in TERMINAL:
             break
         clock.advance(step_ms)
+        # Give the executor thread time to consume each virtual-time update.
+        # Busy-spinning can exhaust max_steps before the first disk write finishes.
+        time.sleep(0.001)
         feedback = adapter.poll(command_id)
         if not trace or trace[-1]["state"] != feedback.get("state"):
             trace.append({"state": feedback.get("state"), "ts_ms": feedback.get("ts_ms")})

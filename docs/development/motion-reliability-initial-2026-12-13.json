@@ -1,0 +1,37 @@
+{
+  "schema": "fullchain-offline-check/1",
+  "kind": "offline_unit_and_mock",
+  "live_hardware_called": false,
+  "real_model_called": false,
+  "total_tests": 325,
+  "suites": [
+    {
+      "suite": "execution",
+      "tests": 238,
+      "outcome": "passed",
+      "exit_code": 0,
+      "elapsed_s": 15.46
+    },
+    {
+      "suite": "motion_agent",
+      "tests": 9,
+      "outcome": "passed",
+      "exit_code": 0,
+      "elapsed_s": 14.946
+    },
+    {
+      "suite": "infrastructure",
+      "tests": 53,
+      "outcome": "passed",
+      "exit_code": 0,
+      "elapsed_s": 1.989
+    },
+    {
+      "suite": "voice_console",
+      "tests": 25,
+      "outcome": "passed",
+      "exit_code": 0,
+      "elapsed_s": 4.724
+    }
+  ]
+}
