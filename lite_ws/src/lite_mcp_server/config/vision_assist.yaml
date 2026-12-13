@@ -1,0 +1,33 @@
+# Vision Assist MCP 配置。换机器/换赛场只改这一段：端口、physbrain 地址、沙箱目录。
+server:
+  host: 127.0.0.1      # 跨机开放时改 0.0.0.0，并**必须**配 tokens（否则拒绝启动）
+  port: 8810
+  path: /mcp
+  tokens: []           # 也可用环境变量 VISION_ASSIST_MCP_TOKEN（逗号分隔可给多个）
+
+# 连 physbrain_mcp 的客户端参数（不是本服务监听参数）。
+# 默认连接本机 physbrain_mcp；远端地址用未入库的本地配置覆盖。
+# token 不写入仓库，启动前设置 PHYSBRAIN_MCP_TOKEN。
+physbrain:
+  url: http://127.0.0.1:8800/mcp
+  token: ""
+  timeout_s: 90         # pb_locate 在 2B 模型上通常 2-6 s，这里给排队留足
+  probe_timeout_s: 8    # 探活：要等 physbrain 内部对 Ollama 的连接超时
+  probe_cache_s: 15
+
+# 图片/会话/调试图的沙箱目录：所有路径参数必须落在这些目录内。
+images:
+  allow_dirs:
+    - /tmp
+  max_width: 960        # 处理前统一缩到这个宽度以内（固定机位下够用且快）
+
+# guard 预留接入（本服务**不安装 guard**，只读外部进程写的 guard/1 决策文件）。
+guard:
+  decision_file: /tmp/guard_decision.json
+  stale_after_s: 10     # 决策超过这个年龄视为 stale（30 fps 下 10 s 已很宽）
+
+# mediapipe 隔离依赖目录（pip --target 安装的那个）；换机器没装隔离目录就留空，
+# 会退回系统环境 import mediapipe（系统环境可用时）。
+mediapipe:
+  deps_dir: /home/txc/lite-community/lite_ws/.vision_deps
+  task_model: ""        # 空=自动找 attach/models/hand_landmarker.task
