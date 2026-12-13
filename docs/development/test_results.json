@@ -216,6 +216,16 @@
       "evidence": "docs/development/fullchain-integration-final-2026-12-13.json",
       "field_acceptance": "not_run",
       "real_model_test": "not_run"
+    },
+    {
+      "id": "RUN-LANGUAGE-INTEGRATION-20261213",
+      "stage": "DEV-028-L",
+      "date": "2026-12-13",
+      "kind": "offline_unit_mock",
+      "total_tests": 190,
+      "outcome": "passed",
+      "scope": "team_ctl_language",
+      "note": "Understanding122 + Ubuntu59 in personal; team expected122+68 checked separately. No real model or hardware."
     }
   ],
   "measurements": [
